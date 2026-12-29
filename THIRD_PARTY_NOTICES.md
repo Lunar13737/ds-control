@@ -35,6 +35,14 @@ Build/test only: Node 26.13.1, Vite 7.3.8, React Vite plugin 5.2.0, TypeScript, 
 
 The GLB is not stored in Git. The build downloads it from the pinned upstream commit (or reads an external cache) and requires the model SHA-256 above before emitting `models/DualSenseController.glb`. Both the complete model and its CC BY attribution are bundled for offline use; `--no-ui` does not download it.
 
+## Opus
+
+Source: https://opus-codec.org, version 1.6.1, commit `22244de5a79bd1d6d623c32e72bf1954b56235be`; the float sources are in `Vendor/opus` (what was left out: `Vendor/opus/VERSION.txt`). It encodes the controller's speaker sound and decodes its microphone over Bluetooth, and is linked into the program on both systems. BSD 3-Clause, Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic and others; full text in `Vendor/opus/COPYING`, in both packages as `Opus-COPYING.txt`.
+
+## Swift runtime and ICU (Windows)
+
+The Windows package carries the runtime libraries of Swift 6.4.3 as files of their own (`swift*.dll`, `Foundation*.dll`, `dispatch.dll`, `BlocksRuntime.dll`, `_FoundationICU.dll`), unchanged from the toolchain. Source: https://github.com/swiftlang; Apache License 2.0 with the Runtime Library Exception, full text in `Vendor/licenses/Swift-LICENSE.txt`. `_FoundationICU.dll` contains ICU 76.1 (https://github.com/unicode-org/icu) and its data; Unicode License V3 and the licenses it lists, full text in `Vendor/licenses/ICU-LICENSE.txt`. Both texts are in the package under the same names. `VCRUNTIME140*.dll` and `MSVCP140.dll` are Microsoft's Visual C++ runtime, unchanged. macOS brings all of these itself.
+
 ## Application icon
 
 Drawn for this project (TASTE-903 direction C): the SVG sources in `assets/icon/` are original work under the project licence, rasterised by `scripts/generate-app-icon.swift` with the system’s own SVG renderer (NSImage). Reproduce on the same macOS for byte-identical output. No icon generation dependency is shipped. When the menu bar image is missing (a build run outside the package), the app falls back to Apple’s SF Symbol `gamecontroller`, a system asset under Apple’s terms.
@@ -265,7 +273,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 - Fonts, subset to the characters used, from Google Fonts under the SIL Open Font License 1.1: Noto Sans SC, Barlow,
   Barlow Condensed and JetBrains Mono. License: https://openfontlicense.org
 - People: [Humaaans](https://www.humaaans.com) by Pablo Stanley, parts rearranged and recoloured.
-- Background icons: [Lucide](https://lucide.dev) (ISC).
+- Background icons: [Lucide](https://lucide.dev) (ISC; some derive from Feather, MIT).
 - Three.js (MIT); the built site carries its license text in `three/LICENSE.txt`.
 - The controller is the model named above, CC BY 4.0, with its textures removed.
+- The built site shows all of this with the full license texts on `licenses.html`, linked from its footer.
 - The music and sound effects are synthesised by this project's own scripts; no samples are used.

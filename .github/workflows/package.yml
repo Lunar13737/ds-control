@@ -54,6 +54,13 @@ jobs:
           test "$identity" = "$published" || { echo "::error::The certificate in the release environment is ${identity:-none}, not the published one ($published)"; exit 1; }
           echo "IDENTITY=$identity" >> "$GITHUB_ENV"
       - run: bash scripts/package-app.sh --identity "${IDENTITY:--}"
+      # In the file people download, not only in the folder it was made from.
+      - name: The license texts are in the DMG
+        run: |
+          dmg="$(ls dist/latest/*.dmg)"
+          hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$RUNNER_TEMP/package"
+          node scripts/check-package-licenses.mjs mac "$RUNNER_TEMP/package/DS Control.app/Contents/Resources"
+          hdiutil detach "$RUNNER_TEMP/package"
       - uses: actions/upload-artifact@v7
         with:
           name: macos
@@ -84,6 +91,18 @@ jobs:
         working-directory: ui
       - run: ./scripts/win/build-app.ps1 -Setup
         shell: powershell
+      # In the installer people download: the package is a resource inside it.
+      - name: The license texts are in the installer
+        shell: powershell
+        run: |
+          $made = (Get-Item .build\windows-app\DS-Control-*-windows-x64.exe).FullName
+          $stream = [Reflection.Assembly]::LoadFile($made).GetManifestResourceStream('package.zip')
+          Add-Type -AssemblyName System.IO.Compression
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = New-Object IO.Compression.ZipArchive $stream
+          [IO.Compression.ZipFileExtensions]::ExtractToDirectory($zip, "$env:RUNNER_TEMP\package")
+          node scripts/check-package-licenses.mjs windows "$env:RUNNER_TEMP\package"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v7
         with:
           name: windows

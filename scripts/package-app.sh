@@ -4,7 +4,7 @@ root="$(cd "$(dirname "$0")/.." && pwd -P)"
 build_stamp="$(date -u +%Y%m%d%H%M%S)"
 revision="$(git -C "$root" rev-parse --short HEAD)"
 # Local editor settings and unrelated notes are not build inputs.
-build_inputs=(Sources Drivers Vendor scripts ui assets locales browser-extension agent-skill docs/agent-setup.md VERSION Package.swift Package.resolved THIRD_PARTY_NOTICES.md)
+build_inputs=(Sources Drivers Vendor scripts ui assets locales browser-extension agent-skill docs/agent-setup.md VERSION Package.swift Package.resolved LICENSE THIRD_PARTY_NOTICES.md)
 if ! git -C "$root" diff --quiet HEAD -- "${build_inputs[@]}" || [ -n "$(git -C "$root" ls-files --others --exclude-standard -- "${build_inputs[@]}")" ]; then revision="$revision-dirty"; fi
 build_id="$build_stamp-$revision"
 product_name="DS Control Wireless"
@@ -150,10 +150,13 @@ rm -rf "$app/Contents/Resources/locales"
 mkdir -p "$app/Contents/Resources/locales"
 cp "$root"/locales/*.json "$app/Contents/Resources/locales/"
 rm -rf "$app/Contents/Resources/input-icons"   # KEY-ICONS: a second copy, for the hint bars the App drew itself
+# The license texts that go with every copy, with or without the interface (scripts/check-package-licenses.mjs checks them).
+cp "$root/LICENSE" "$app/Contents/Resources/DS-Control-MIT.txt"
+cp "$root/Vendor/opus/COPYING" "$app/Contents/Resources/Opus-COPYING.txt"
+cp "$root/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/THIRD_PARTY_NOTICES.md"
 if $with_ui; then
   ditto "$root/ui/dist" "$app/Contents/Resources/ui"
   cp "$root/ui/LICENSE" "$app/Contents/Resources/UI-LICENSE.txt"
-  cp "$root/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/THIRD_PARTY_NOTICES.md"
   # Preserve installed package notices, including scoped and transitive packages.
   mkdir -p "$app/Contents/Resources/licenses"
   while IFS= read -r -d '' notice; do
@@ -161,6 +164,7 @@ if $with_ui; then
     mkdir -p "$app/Contents/Resources/licenses/$(dirname "$relative")"
     cp "$notice" "$app/Contents/Resources/licenses/$relative"
   done < <(find "$root/ui/node_modules" -type f \( -iname 'license*' -o -iname 'notice*' -o -iname 'copying*' \) -print0)
+  node "$root/scripts/check-package-licenses.mjs" mac "$app/Contents/Resources"
 else
   rm -rf "$app/Contents/Resources/ui"
 fi

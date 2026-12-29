@@ -153,10 +153,16 @@ Mirror (Join-Path $root 'agent-skill') (Join-Path $app 'agent-skill')
 Copy-Item (Join-Path $root 'docs\agent-setup.md') $app -Force
 Copy-Item (Join-Path $root 'THIRD_PARTY_NOTICES.md'), (Join-Path $PSScriptRoot 'elevated.ps1') $app -Force
 Copy-Item (Join-Path $root 'ui\LICENSE') (Join-Path $app 'UI-LICENSE.txt') -Force
+# The license texts that go with every copy (scripts/check-package-licenses.mjs checks them below).
+Copy-Item (Join-Path $root 'LICENSE') (Join-Path $app 'DS-Control-MIT.txt') -Force
+Copy-Item (Join-Path $root 'Vendor\opus\COPYING') (Join-Path $app 'Opus-COPYING.txt') -Force
+Copy-Item (Join-Path $root 'Vendor\licenses\Swift-LICENSE.txt'), (Join-Path $root 'Vendor\licenses\ICU-LICENSE.txt') $app -Force
 $licenses = Join-Path $app 'licenses'
 if (Test-Path $licenses) { Remove-Item $licenses -Recurse -Force }
 & robocopy.exe (Join-Path $root 'ui\node_modules') $licenses 'license*' 'notice*' 'copying*' /S /NJH /NJS /NDL /NFL /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw 'the licenses could not be copied' }
+& node (Join-Path $root 'scripts\check-package-licenses.mjs') windows $app | Out-Host
+if ($LASTEXITCODE -ne 0) { throw 'a license text is missing from the package' }
 # The texts of elevated.ps1, out of the dictionaries; the installer knows a folder of DS Control by this file.
 $texts = [ordered]@{}
 foreach ($language in @(@('zh', 'zh-Hans'), @('en', 'en'))) {
