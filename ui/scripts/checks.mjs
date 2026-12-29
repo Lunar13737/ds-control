@@ -94,7 +94,8 @@ async function startChrome() {
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { chrome.kill(); setImmediate(() => process.exit(1)) })
   const endpoint = await new Promise((resolve, reject) => {
     let text = ''
-    const timer = setTimeout(() => reject(new Error('Chrome 没有起来')), 20_000)
+    // 云端的机器第一次开 Chrome 能超过 20 秒（2026-12-29）。
+    const timer = setTimeout(() => reject(new Error(`Chrome 90 秒没有起来：${text.slice(-600) || '它什么也没说'}`)), 90_000)
     chrome.stderr.on('data', chunk => {
       text += chunk
       const found = text.match(/DevTools listening on (ws:\/\/\S+)/)
