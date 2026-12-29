@@ -13,9 +13,6 @@ import "../background_scripts/tab_operations.js";
 import * as marks from "../background_scripts/marks.js";
 
 import {
-  BookmarkCompleter,
-  DomainCompleter,
-  HistoryCompleter,
   MultiCompleter,
   SearchEngineCompleter,
   TabCompleter,
@@ -43,23 +40,17 @@ const randomArray = globalThis.crypto.getRandomValues(new Uint8Array(32)); // 32
 const secretToken = randomArray.reduce((a, b) => a.toString(16) + b.toString(16));
 chrome.storage.session.set({ vimiumSecret: secretToken });
 
+// DS Control (TSK-VIMIUM): open tabs and search engines only; bookmarks and history are not read.
 const completionSources = {
-  bookmarks: new BookmarkCompleter(),
-  history: new HistoryCompleter(),
-  domains: new DomainCompleter(),
   tabs: new TabCompleter(),
   searchEngines: new SearchEngineCompleter(),
 };
 
 const completers = {
   omni: new MultiCompleter([
-    completionSources.bookmarks,
-    completionSources.history,
-    completionSources.domains,
     completionSources.tabs,
     completionSources.searchEngines,
   ]),
-  bookmarks: new MultiCompleter([completionSources.bookmarks]),
   tabs: new MultiCompleter([completionSources.tabs]),
 };
 
@@ -333,9 +324,6 @@ const BackgroundCommands = {
       chrome.tabs.remove(tab.id);
     });
   },
-  restoreTab: createRepeatCommand(async (request) => {
-    await chrome.sessions.restore(null);
-  }),
   async togglePinTab({ count, tab }) {
     await forCountTabs(count, tab, (tab) => {
       chrome.tabs.update(tab.id, { pinned: !tab.pinned });
@@ -628,9 +616,11 @@ const sendRequestHandlers = {
     });
   },
 
-  launchSearchQuery({ query, openInNewTab }) {
-    const disposition = openInNewTab ? "NEW_TAB" : "CURRENT_TAB";
-    chrome.search.query({ disposition, text: query });
+  launchSearchQuery({ query, openInNewTab, tab }) {
+    // DS Control (TSK-VIMIUM): the search engine of the settings, as Chrome's own needs a permission.
+    const url = TabOperations.searchUrl(query);
+    if (openInNewTab) return TabOperations.openUrlInNewTab({ url, tab });
+    return TabOperations.openUrlInCurrentTab({ url, tabId: tab.id });
   },
 
   domReady(_, sender) {
@@ -799,57 +789,6 @@ globalThis.runTests = () => open(chrome.runtime.getURL("tests/dom_tests/dom_test
 // Begin initialization.
 //
 
-// True if the major version of Vimium has changed.
-// - previousVersion: this will be null for new installs.
-function majorVersionHasIncreased(previousVersion) {
-  const currentVersion = Utils.getCurrentVersion();
-  if (previousVersion == null) return false;
-  const currentMajorVersion = currentVersion.split(".").slice(0, 2).join(".");
-  const previousMajorVersion = previousVersion.split(".").slice(0, 2).join(".");
-  return Utils.compareVersions(currentMajorVersion, previousMajorVersion) == 1;
-}
-
-// Show notification on upgrade.
-async function showUpgradeMessageIfNecessary(onInstalledDetails) {
-  const currentVersion = Utils.getCurrentVersion();
-  // We do not show an upgrade message for patch/silent releases. Such releases have the same
-  // major and minor version numbers.
-  if (
-    !majorVersionHasIncreased(onInstalledDetails.previousVersion) ||
-    Settings.get("hideUpdateNotifications")
-  ) {
-    return;
-  }
-
-  // NOTE(philc): These notifications use the system notification UI. So, if you don't have
-  // notifications enabled from your browser (e.g. in Notification Settings in OSX), then
-  // chrome.notification.create will succeed, but you won't see it.
-  const notificationId = "VimiumUpgradeNotification";
-  await chrome.notifications.create(
-    notificationId,
-    {
-      type: "basic",
-      iconUrl: chrome.runtime.getURL("icons/icon128.png"),
-      title: "DSV Upgrade",
-      message:
-        `DSV has been upgraded to version ${currentVersion}. Click here for more information.`,
-      isClickable: true,
-    },
-  );
-  if (!chrome.runtime.lastError) {
-    chrome.notifications.onClicked.addListener(async function (id) {
-      if (id != notificationId) return;
-      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-      const tab = tabs[0];
-      TabOperations.openUrlInNewTab({
-        tab,
-        tabId: tab.id,
-        url: "https://github.com/Lunar13737/ds-control/releases",
-      });
-    });
-  }
-}
-
 async function injectContentScriptsAndCSSIntoExistingTabs() {
   const manifest = chrome.runtime.getManifest();
   const contentScriptConfig = manifest.content_scripts[0];
@@ -911,8 +850,6 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     !bgUtils.isFirefox() &&
     (["chrome_update", "shared_module_update"].includes(details.reason));
   if (shouldInjectContentScripts) injectContentScriptsAndCSSIntoExistingTabs();
-
-  await showUpgradeMessageIfNecessary(details);
 });
 
 // Note that this event is not fired when an incognito profile is started.
@@ -926,7 +863,6 @@ Object.assign(globalThis, {
   // Exported for tests:
   HintCoordinator,
   BackgroundCommands,
-  majorVersionHasIncreased,
   nextZoomLevel,
 });
 

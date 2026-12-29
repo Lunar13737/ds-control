@@ -318,26 +318,6 @@ const allCommands = [
   },
 
   {
-    name: "Vomnibar.activateBookmarks",
-    desc: "Open a bookmark",
-    group: "vomnibar",
-    options: {
-      query: "The text to prefill the Vomnibar with.",
-    },
-    topFrame: true,
-  },
-
-  {
-    name: "Vomnibar.activateBookmarksInNewTab",
-    desc: "Open a bookmark in a new tab",
-    group: "vomnibar",
-    options: {
-      query: "The text to prefill the Vomnibar with.",
-    },
-    topFrame: true,
-  },
-
-  {
     name: "Vomnibar.activateTabSelection",
     desc: "Search through your open tabs",
     group: "vomnibar",
@@ -500,15 +480,7 @@ const allCommands = [
     background: true,
     // Don't close (in one command invocation) more than the number of tabs that can be re-opened by
     // the browser.
-    repeatLimit: chrome.sessions?.MAX_SESSION_RESULTS || 25,
-  },
-
-  {
-    name: "restoreTab",
-    desc: "Restore closed tab",
-    group: "tabs",
-    background: true,
-    repeatLimit: 20,
+    repeatLimit: 25,
   },
 
   {

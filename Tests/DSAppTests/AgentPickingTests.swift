@@ -36,6 +36,20 @@ final class AgentPickingTests: XCTestCase {
         XCTAssertEqual(two.map(\.browser), ["Edge", "Chrome"]); XCTAssertEqual(two.map(\.version), ["1", "2"])
     }
 
+    /// The folder's manifest is Chrome's: comments in it, and more than one key that begins with "version".
+    func testABrowserWithAnOlderExtensionIsTheOneToUpdate() throws {
+        let folder = try ConfigFixture.directory()
+        try #"{ // DS Control\n "manifest_version": 3, "version": "2.4.2.10", "version_name": "x" }"#.write(to: folder.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        var opened: [String] = []
+        let parts = BrowserParts.none(folder: folder, opened: { opened.append($0) })
+        func peer(_ id: Int, _ version: String?) -> WebLink.Peer { WebLink.Peer(id: id, browserPid: 9, appPid: 7, extensionVersion: version) }
+        XCTAssertEqual(parts.offered, "2.4.2.10"); XCTAssertNil(BrowserParts.none().offered)
+        XCTAssertEqual(parts.outdated([peer(1, "2.4.2.10"), peer(2, nil), peer(3, "2.4.2.9")])?.peer.id, 3)
+        for version in ["2.4.2.10", "2.4.3", nil] { XCTAssertNil(parts.outdated([peer(1, version)])) }
+        _ = parts.openForUpdate([peer(3, "2.4.2.9")]); XCTAssertEqual(opened, ["extensions 7"])
+        XCTAssertEqual(parts.answer("status")?["outdated"] as? Bool, false)
+    }
+
     func testOnlyWebPagesAreOpened() {
         var opened: [String] = []
         let bridge = BrowserParts.none(opened: { opened.append($0) }).bridge(WebLink(server: nil))

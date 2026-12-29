@@ -17,7 +17,6 @@ const defaultOptions = {
   linkHintNumbers: "0123456789",
   filterLinkHints: false,
   hideHud: false,
-  hideUpdateNotifications: false,
   userDefinedLinkHintCss: `\
 div > .vimiumHintMarker {
 /* linkhint boxes */

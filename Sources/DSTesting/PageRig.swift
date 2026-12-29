@@ -64,7 +64,7 @@ extension BrowserParts {
     static func none(server: any LocalSocketServer = NoChannel(), installed: [(name: String, ready: Bool)] = [], folder: URL? = nil,
                      opened: @escaping (String) -> Void = { _ in }) -> BrowserParts {
         BrowserParts(server: server, owner: { _ in nil }, name: { $0 == 7 ? "Edge" : nil }, installed: { installed }, register: { _ in }, folder: { folder },
-                     openForInstall: { opened("install"); return !installed.isEmpty }, reveal: { opened($0.lastPathComponent); return true },
+                     openExtensions: { opened($0.map { "extensions \($0)" } ?? "install"); return !installed.isEmpty }, reveal: { opened($0.lastPathComponent); return true },
                      open: { page, _ in opened(page.absoluteString); return true }, place: .absent(because: "a test"))
     }
     struct NoChannel: LocalSocketServer {

@@ -34,6 +34,8 @@ package final class WebControl {
     package private(set) var route: Route?
     /// The person asked for the layer in a browser whose extension is not connected.
     package var onMissingExtension: () -> Void = {}
+    /// A browser came or went, or its extension said hello.
+    package var onPeers: () -> Void = {}
     private var scrolled = ScrollRatchet(), atEdge = false
     private weak var coordinator: InputCoordinator?
     /// PICK-AGENT: notified when the user's own selection layer closes so a queued Agent pick can proceed.
@@ -200,6 +202,7 @@ package final class WebControl {
 
     private func peersChanged() {
         if let peer, link.peers[peer] == nil { closeQuietly() }
+        onPeers()
     }
 
     /// Closes the layer without sending anything more to the page.

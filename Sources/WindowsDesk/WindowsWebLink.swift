@@ -43,7 +43,7 @@ extension BrowserParts {
         register: { WindowsWebLink.register($0) }, folder: { WindowsWebLink.extensionFolder },
         // Its extensions page is not opened from outside (Chrome shows a new tab instead): the steps name the address,
         // which Edge knows too.
-        openForInstall: { WindowsBrowser.all.first { $0.path != nil }?.open("about:blank") ?? false },
+        openExtensions: { process in (process.flatMap { WindowsBrowser.of($0) } ?? WindowsBrowser.all.first { $0.path != nil })?.open("about:blank") ?? false },
         reveal: { WindowsPanels.reveal($0) },
         open: { page, process in WindowsBrowser.of(process).map { $0.open(page.absoluteString) } ?? WindowsPanels.open(page) },
         // The page's own guess knows neither the screen's scale nor its zoom.

@@ -21,8 +21,8 @@ package struct BrowserParts {
     package let register: (_ log: @escaping (String) -> Void) -> Void
     /// The unpacked extension to load.
     package let folder: () -> URL?
-    /// Opens the browser for the install, at its extensions page where a program may.
-    package let openForInstall: () -> Bool
+    /// Opens the browser with this process, or the first one here, at its extensions page where a program may.
+    package let openExtensions: (ProcessID?) -> Bool
     package let reveal: (URL) -> Bool
     /// Opens a web page in the browser with this process, or in the usual one.
     package let open: (URL, ProcessID) -> Bool
@@ -30,10 +30,10 @@ package struct BrowserParts {
     package let place: Part<(CGPoint, CGSize) -> CGPoint?>
     package init(server: any LocalSocketServer, owner: @escaping (ProcessID) -> ProcessID?, name: @escaping (ProcessID) -> String?,
                  installed: @escaping () -> [(name: String, ready: Bool)], register: @escaping (@escaping (String) -> Void) -> Void, folder: @escaping () -> URL?,
-                 openForInstall: @escaping () -> Bool, reveal: @escaping (URL) -> Bool, open: @escaping (URL, ProcessID) -> Bool,
+                 openExtensions: @escaping (ProcessID?) -> Bool, reveal: @escaping (URL) -> Bool, open: @escaping (URL, ProcessID) -> Bool,
                  place: Part<(CGPoint, CGSize) -> CGPoint?>) {
         self.server = server; self.owner = owner; self.name = name; self.installed = installed; self.register = register; self.folder = folder
-        self.openForInstall = openForInstall; self.reveal = reveal; self.open = open; self.place = place
+        self.openExtensions = openExtensions; self.reveal = reveal; self.open = open; self.place = place
     }
 
     /// The browsers the extension is connected from, with its version.
@@ -44,6 +44,23 @@ package struct BrowserParts {
     }
     /// Whether it is connected from any browser: asked four times a second by the guide, so no names are looked up.
     package var linked: Bool { WebControl.shared.link.peers.values.contains { $0.extensionVersion != nil } }
+    /// The version in the extension's folder: what a browser has once it loads the extension again. Read as text, as Chrome
+    /// takes comments in a manifest and JSON does not.
+    package var offered: String? {
+        guard let text = folder().flatMap({ try? String(contentsOf: $0.appendingPathComponent("manifest.json"), encoding: .utf8) }),
+              let found = text.range(of: #""version"\s*:\s*"[0-9.]+""#, options: .regularExpression) else { return nil }
+        return text[found].split(separator: "\"").last.map(String.init)
+    }
+    /// The first browser that still runs an older extension than the folder holds: an update put a new one there, and the
+    /// browser goes on with the old one until it is loaded again. One that is newer is somebody's own and is left alone.
+    package func outdated(_ peers: [WebLink.Peer] = Array(WebControl.shared.link.peers.values)) -> (peer: WebLink.Peer, offered: String)? {
+        let running = peers.filter { $0.extensionVersion != nil }
+        guard !running.isEmpty, let offered else { return nil }
+        return running.sorted { $0.id < $1.id }.first { $0.extensionVersion?.compare(offered, options: .numeric) == .orderedAscending }.map { ($0, offered) }
+    }
+    package func openForUpdate(_ peers: [WebLink.Peer] = Array(WebControl.shared.link.peers.values)) -> Bool {
+        openExtensions(outdated(peers).flatMap { $0.peer.appPid ?? $0.peer.browserPid })
+    }
     package var state: CLIWebState { CLIWebState(connected: connected(), browsers: installed(), folder: folder()?.path) }
 
     /// The page's `webExtension`.
@@ -53,12 +70,13 @@ package struct BrowserParts {
             request.finish(true, answer)
         }]
     }
-    /// `status`, or `install`, which also says what could be opened; nil for anything else.
+    /// `status`; `install` and `update`, which also say what could be opened; nil for anything else.
     package func answer(_ action: Any?) -> [String: Any]? {
-        guard let action = action as? String, ["status", "install"].contains(action) else { return nil }
+        guard let action = action as? String, ["status", "install", "update"].contains(action) else { return nil }
         let version = connected().first?.version, folder = folder()
-        var answer: [String: Any] = ["connected": version != nil, "version": version ?? NSNull(), "browser": !installed().isEmpty, "folder": folder?.path ?? NSNull()]
-        if action == "install" { answer["openedBrowser"] = openForInstall(); answer["shownFolder"] = folder.map(reveal) ?? false }
+        var answer: [String: Any] = ["connected": version != nil, "version": version ?? NSNull(), "outdated": outdated() != nil, "browser": !installed().isEmpty, "folder": folder?.path ?? NSNull()]
+        if action == "install" { answer["openedBrowser"] = openExtensions(nil); answer["shownFolder"] = folder.map(reveal) ?? false }
+        if action == "update" { answer["openedBrowser"] = openForUpdate() }
         return answer
     }
 

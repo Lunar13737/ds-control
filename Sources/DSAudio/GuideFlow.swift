@@ -39,6 +39,8 @@ package final class GuideFlow {
         package var microphone = "", listening = false
         /// The browser extension Reach needs in a web page is connected.
         package var linked = false
+        /// The browser whose extension is older than the one in the folder (empty: none), and the version in the folder.
+        package var outdated = "", offered = ""
         /// The keys that hold and switch voice input now, as `dsctl` writes them.
         package var holdKey = "", toggleKey = ""
         /// The keyboard driver of Windows (`VoiceDriver`): its state, and how the last install ended.
@@ -46,7 +48,7 @@ package final class GuideFlow {
         package init() {}
         var object: [String: Any] {
             ["pad": pad, "permissions": permissions, "app": app, "recording": recording, "keyboard": keyboard, "aida": aida,
-             "picking": picking, "front": front, "microphone": microphone, "listening": listening, "linked": linked,
+             "picking": picking, "front": front, "microphone": microphone, "listening": listening, "linked": linked, "outdated": outdated,
              "holdKey": holdKey, "toggleKey": toggleKey, "driver": driver, "driverResult": driverResult]
         }
     }
@@ -88,6 +90,8 @@ package final class GuideFlow {
         package var driver: (String) -> Void = { _ in }
         /// Opens the browser and shows the extension's folder; false when either could not be done.
         package var installExtension: () -> Bool = { false }
+        /// Opens the browser that runs the old extension, at its extensions page where that can be done.
+        package var updateExtension: () -> Bool = { false }
         /// Quits and opens the app again; false when it cannot (Input Monitoring given after launch, macOS).
         package var relaunch: () -> Bool = { false }
         /// The page's `padCue`; answers why not, or nil (`PadRequests.handle`).
@@ -124,6 +128,8 @@ package final class GuideFlow {
     private var ready = false, pagePad = false, held: [String] = [], hold: Cancellation?, facts = Facts(), found = Found(), watch: Cancellation?, search: Cancellation?, searching = false
     /// One step by itself, out of turn: how far the guide has got stays as it is.
     private var aside: String?, told = false, linking: Cancellation?
+    /// The version of the extension the step was last brought up for, and whether it is up for that now.
+    private var renewed = "", renewing = false, renewal: Cancellation?
     /// Empty until it is known, so that the step is not passed over or begun on a guess.
     private var github = "", asking = false
     /// The language is still to be chosen.
@@ -162,7 +168,22 @@ package final class GuideFlow {
         linking = AppEngine.loop.schedule(after: linkTime) { [weak self] in
             guard let self, !visible, !tucked else { return }
             if port.facts().linked { told = false; return }
-            aside = "chrome"; show()
+            aside = "chrome"; renewing = false; show()
+        }
+    }
+    /// A browser goes on with the extension it had before an update: the same step, which then says how to load it again.
+    /// Once for a version in a run of the app, and never again for that version once the user has said so. It waits until
+    /// the user is through with what is open, as the guide takes the keyboard.
+    package func outdatedExtension() {
+        guard renewal == nil, !port.facts().outdated.isEmpty else { return }
+        renewal = AppEngine.loop.schedule(after: linkTime, repeating: linkTime) { [weak self] in
+            guard let self else { return }
+            let now = port.facts()
+            let over = now.outdated.isEmpty || now.offered == renewed || local.value(Self.section, "extensionUpdate") as? String == now.offered
+            if !over, visible || tucked || now.recording || now.picking || now.keyboard || now.aida { return }
+            renewal?.cancel(); renewal = nil
+            if over { return }
+            renewed = now.offered; aside = "chrome"; renewing = true; show()
         }
     }
     private func show() {
@@ -287,9 +308,9 @@ package final class GuideFlow {
             guard ["install", "restart"].contains(text) else { reply(nil, "bad message"); return }
             port.driver(text); read()
         case "extension":
-            if text == "no" { local.set(Self.section, "extension", "no"); close() }
-            else if text != "install" { reply(nil, "bad message"); return }
-            else if !port.installExtension() { reply(nil, "cannot"); return }
+            if text == "no" { if renewing { local.set(Self.section, "extensionUpdate", renewed) } else { local.set(Self.section, "extension", "no") }; close() }
+            else if !["install", "update"].contains(text) { reply(nil, "bad message"); return }
+            else if !(text == "update" ? port.updateExtension() : port.installExtension()) { reply(nil, "cannot"); return }
         case "agent":
             guard found.agents.contains(text) else { reply(nil, "bad message"); return }
             AidaSettings(local: local).set(agent: text)

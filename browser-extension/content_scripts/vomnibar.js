@@ -24,23 +24,6 @@ const Vomnibar = {
     });
   },
 
-  activateBookmarks(sourceFrameId, registryEntry) {
-    const options = Object.assign({}, registryEntry.options, {
-      completer: "bookmarks",
-      selectFirst: true,
-    });
-    this.open(sourceFrameId, options);
-  },
-
-  activateBookmarksInNewTab(sourceFrameId, registryEntry) {
-    const options = Object.assign({}, registryEntry.options, {
-      completer: "bookmarks",
-      selectFirst: true,
-      newTab: true,
-    });
-    this.open(sourceFrameId, options);
-  },
-
   activateEditUrl(sourceFrameId) {
     this.open(sourceFrameId, {
       completer: "omni",

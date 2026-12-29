@@ -13,6 +13,8 @@ export type GuideState = {
   microphone: string; listening: boolean
   /** The browser that can take DS Control's extension (empty: none), the extension's folder, and whether it is connected. */
   browser: string; folder: string; linked: boolean
+  /** The browser that still runs an older extension than the folder holds (empty: none). */
+  outdated: string
   /** Only this one step, out of turn. */
   alone: boolean
   /** The language is still to be chosen: a computer new to DS Control, and nothing chosen in an installer. */
@@ -28,7 +30,7 @@ export type GuideState = {
 }
 export const nothing: GuideState = {
   open: false, step: '', system: 'mac', shell: '', document: '', pad: false, app: false, recording: false, keyboard: false, aida: false, picking: false, front: false, microphone: '', listening: false,
-  browser: '', folder: '', linked: false, alone: false, asks: false,
+  browser: '', folder: '', linked: false, outdated: '', alone: false, asks: false,
   permissions: {}, holdKey: '', toggleKey: '', driver: 'notNeeded', driverResult: '', doubao: false, agents: [], github: '',
 }
 
@@ -66,6 +68,9 @@ const rest = (ms: number): Beat => ({ keys: [], ms })
 const allowed = (now: GuideState) => Object.values(now.permissions).length > 0 && Object.values(now.permissions).every(state => state === 'authorized')
 const driven = (now: GuideState) => now.driver === 'ready' || now.driver === 'notNeeded'
 
+/** The extension is there, and as new as the one in the folder. */
+const fresh = (now: GuideState) => now.linked && !now.outdated
+
 /** A key pressed while L1 is held, as all of these are. */
 const withL1 = (id: string, key: ControllerInputId, ms = 450): Drill => ({ id, demo: [press(600, 'leftShoulder'), press(ms, 'leftShoulder', key), press(300, 'leftShoulder'), rest(900)] })
 
@@ -101,7 +106,7 @@ export const steps: readonly Step[] = [
   ] },
   { id: 'apps', chapter: 'tools', leaves: true, done: (now, { had }) => !!had.front && !now.front, demo: [press(200, 'rightShoulder'), rest(1500)] },
   // Before Reach, which needs it in a web page.
-  { id: 'chrome', chapter: 'tools', leaves: true, here: now => !!now.browser, already: now => now.linked, done: now => now.linked },
+  { id: 'chrome', chapter: 'tools', leaves: true, here: now => !!now.browser, already: fresh, done: fresh },
   { id: 'reach', chapter: 'tools', leaves: true, done: (now, { had }) => !!had.picking && !now.picking, demo: [press(160, 'leftShoulder'), rest(140), press(160, 'leftShoulder'), rest(1500)] },
   { id: 'zoom', chapter: 'tools', drills: [withL1('in', 'rightStickUp', 1000), withL1('out', 'rightStickDown', 1000)] },
   { id: 'memo', chapter: 'tools', done: (now, { had }) => !!had.recording && !now.recording, demo: [press(160, 'rightShoulder'), rest(140), press(160, 'rightShoulder'), rest(1500)] },

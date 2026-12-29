@@ -165,7 +165,9 @@ function Lessons({ post }: { post: Post }) {
   }, [now, at, done, say, succeed])
 
   // A step that is done stays long enough to be read, then goes on.
-  const ended = done && at ? line(`${at.id}.ok.title`) : ''
+  /** The browser with the old extension; it is gone for a moment while it is loaded again. */
+  const renew = at?.id === 'chrome' ? now.outdated || seen.current.was.outdated : ''
+  const ended = done && at ? line(`${renew ? 'chrome.renew' : at.id}.ok.title`) : ''
   useEffect(() => {
     if (!ended) return
     const timer = setTimeout(next, 1900 + ended.length * letter)
@@ -243,7 +245,7 @@ function Lessons({ post }: { post: Post }) {
   }, [at, done, text, succeed])
 
   const relaunch = Object.values(now.permissions).includes('needsRestart')
-  const stage = at?.id === 'driver' ? `driver.${now.driver}` : at?.id === 'parts' ? `parts.${asks[asking].id}` : at?.drills ? `${at.id}.${at.drills[asking].id}` : linked ? `${at!.id}.linked` : at?.id === 'mic' && !now.microphone ? 'mic.none' : at?.id ?? ''
+  const stage = renew ? 'chrome.renew' : at?.id === 'driver' ? `driver.${now.driver}` : at?.id === 'parts' ? `parts.${asks[asking].id}` : at?.drills ? `${at.id}.${at.drills[asking].id}` : linked ? `${at!.id}.linked` : at?.id === 'mic' && !now.microphone ? 'mic.none' : at?.id ?? ''
   const title = !at ? '' : done ? ended
     : at.id === 'perm' && relaunch ? line('perm.relaunch.title')
     : at.id === 'agent' && none && !now.agents.length ? line('agent.none.title')
@@ -252,7 +254,7 @@ function Lessons({ post }: { post: Post }) {
     : at.id === 'chrome' && placed ? t('extension.steps.title')
     : at.id === 'github' && none ? line('github.self.title')
     : at.id === 'ask' && !now.agents.length ? line('ask.later.title')
-    : has(`${stage}.title`) ? line(`${stage}.title`, { browser: now.browser }) : ''
+    : has(`${stage}.title`) ? line(`${stage}.title`, { browser: renew || now.browser }) : ''
   useEffect(() => { lesson.current.talk = performance.now() + 60 + pieces(title).length * letter }, [title])
 
   if (!at) return <div className="guide ds-stage" />
@@ -283,7 +285,7 @@ function Lessons({ post }: { post: Post }) {
       // The place kept is the next step: after the restart it goes on from there.
       : now.driver === 'restart' ? <>{pick(t('guide.driver.restart.action'), () => { void say('step', kept(following, known)).then(() => say('driver', 'restart')) })}{pick(t('guide.driver.later.action'), () => go(following, known), 'secondary')}</>
       : now.driver === 'failed' ? agent(t('guide.driver.agent.action')) : null,
-    chrome: <>{pick(t(placed ? 'extension.again.action' : 'extension.install.action'), () => void say('extension', 'install').then(worked => { if (worked) setPlaced(true); else fail() }))}{stuck && agent(t('guide.copy.action'))}</>,
+    chrome: renew ? <>{pick(t('extension.reload.action'), () => void say('extension', 'update').then(worked => { if (!worked) fail() }))}{stuck && agent(t('guide.copy.action'))}</> : <>{pick(t(placed ? 'extension.again.action' : 'extension.install.action'), () => void say('extension', 'install').then(worked => { if (worked) setPlaced(true); else fail() }))}{stuck && agent(t('guide.copy.action'))}</>,
     mic: <>{pick(t(now.microphone ? 'guide.mic.next.action' : 'guide.mic.later.action'))}{agent(t('guide.mic.agent.action'))}</>,
     more: pick(t('guide.more.next.action')),
     agent: now.agents.length ? now.agents.map((name, i) => <Fragment key={name}>{pick(line('agent.use.action', { agent: agentName(name) }), () => void say('agent', name).then(worked => worked ? succeed() : fail()), i ? 'secondary' : 'primary')}</Fragment>)
@@ -293,8 +295,8 @@ function Lessons({ post }: { post: Post }) {
   }
   const waiting = count ? t('guide.parts.count.status', { at: asking + 1, count }) : id === 'reach' && now.picking ? t('guide.reach.busy.status') : id === 'pair' && blind(now) && !linked ? t('guide.pair.blind.status') : id === 'memo' && now.recording ? t('guide.memo.busy.status') : id === 'agent' && now.agents.length || id === 'github' && !copied && !none ? '' : has(`${stage}.wait.status`) ? line(`${stage}.wait.status`) : ''
   const wrong = id === 'driver' ? (now.driver !== 'missing' || !now.driverResult ? '' : line(now.driverResult === 'declined' ? 'driver.declined.text' : 'driver.stuck.text'))
-    : stuck && has(`${id}.stuck.text`) ? line(`${id}.stuck.text`) : ''
-  const note = id === 'agent' && now.agents.length ? t('guide.agent.found.text') : (id === 'agent' || id === 'github') && none ? '' : has(`${stage}.text`) && !placed ? line(`${stage}.text`) : ''
+    : stuck && has(`${renew ? stage : id}.stuck.text`) ? line(`${renew ? stage : id}.stuck.text`) : ''
+  const note = renew ? t('extension.reload.status') : id === 'agent' && now.agents.length ? t('guide.agent.found.text') : (id === 'agent' || id === 'github') && none ? '' : has(`${stage}.text`) && !placed ? line(`${stage}.text`) : ''
   const mood: Mood = done ? 'done' : sorry ? 'failed' : ''
   const names = (keys: string) => spell(keys, key => t.of('key', `${key}.name`))
   const move = (id === 'move' || id === 'right') && !done, keys = has(`${stage}.keys.text`) ? `${stage}.keys.text` : `${id}.keys.text`
@@ -319,6 +321,7 @@ function Lessons({ post }: { post: Post }) {
         {id === 'chrome' && placed && !done && <>{wrong && <Notice>{wrong}</Notice>}<Steps items={[t('extension.step.developer.status'), t('extension.step.drag.status')]} />
           <ul className="guide-list guide-copies">{now.system === 'win' && <li><span>{t('guide.chrome.page.label')}</span><CopyButton text="chrome://extensions" show /></li>}
             {wrong && <li><span>{t('guide.chrome.folder.label')}</span><CopyButton text={now.folder} show /></li>}</ul></>}
+        {renew && !done && now.system === 'win' && <ul className="guide-list guide-copies"><li><span>{t('guide.chrome.page.label')}</span><CopyButton text="chrome://extensions" show /></li></ul>}
         {at.drills && !done && <ol className="guide-parts guide-drills">{at.drills.map((one, i) => <li key={one.id} data-on={i < asking || undefined} data-now={i === asking || undefined} aria-current={i === asking ? 'step' : undefined}>{line(`${id}.${one.id}.label`)}</li>)}</ol>}
         {id === 'zoom' && <p className="guide-sample" data-large={large || undefined} aria-hidden="true">{t('guide.zoom.sample.text')}</p>}
         {id === 'more' && <ul className="guide-list guide-others">{others.map(name => <li key={name}><span>{line(`more.${name}.label`)}</span><b className="guide-keys"><KeyText text={line(`more.${name}.keys.text`)} /></b></li>)}</ul>}

@@ -188,6 +188,9 @@ package final class AppRun {
             facts.app = window.inFront; facts.recording = MemoSession.shared.recording != nil
             facts.keyboard = coordinator.padKeyboard.isOpen; facts.aida = page?.aida?.visible == true
             facts.picking = coordinator.webOpen; facts.linked = browsers.linked
+            if let old = browsers.outdated() {
+                facts.outdated = browsers.connected([old.peer]).first?.browser ?? ""; facts.offered = old.offered
+            }
             (facts.microphone, facts.listening) = parts.page.microphoneLock.named(hid.transport)
             if let driver = guide.driver.value?.status {
                 facts.driver = driver["state"] as? String ?? ""; facts.driverResult = driver["result"] as? String ?? ""
@@ -200,6 +203,7 @@ package final class AppRun {
         port.relaunch = parts.page.relaunch; port.pad = { pad.handle($0, $1) }
         port.driver = { if $0 == "install" { guide.driver.value?.install() } else if $0 == "restart" { _ = guide.driver.value?.restart() } }
         port.installExtension = { let answer = browsers.answer("install"); return answer?["openedBrowser"] as? Bool == true && answer?["shownFolder"] as? Bool == true }
+        port.updateExtension = { browsers.openForUpdate() }
         port.document = guide.document
         // The one setting of 设置 › 通用 › 语言, which the Windows installer writes too: whoever chose there is not asked again.
         port.languageChosen = { store.current.appearance.language != "system" }
@@ -218,6 +222,7 @@ package final class AppRun {
         let flow = GuideFlow(port: port, surface: panel, local: local)
         panel.attach(flow); PageBridge.guide = flow
         WebControl.shared.onMissingExtension = { [weak flow] in flow?.missingExtension() }
+        WebControl.shared.onPeers = { [weak flow] in flow?.outdatedExtension() }
         page.cards.cards.append((reach: { flow.reach }, pad: { flow.pad($0) }))
         // L1 + R1 is the guide's own in the step that teaches it.
         let aida = coordinator.toggleAida

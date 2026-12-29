@@ -2,8 +2,8 @@
   "manifest_version": 3,
   // DS Control (TSK-VIMIUM): renamed and versioned as a modified Vimium 2.4.2; see README.md.
   "name": "DSV",
-  "version": "2.4.2.1",
-  "version_name": "2.4.2-dscontrol.1",
+  "version": "2.4.2.2",
+  "version_name": "2.4.2-dscontrol.2",
   "description": "Pick links, buttons and fields on any page with a DualSense, through DS Control. Based on Vimium 2.4.2 (MIT).",
   // Fixes the extension id (linmkdmahhciadlmedajkpcmmaappehn) for an unpacked install, so DS Control's native
   // messaging host manifest can name it in allowed_origins. Public key only.
@@ -28,21 +28,16 @@
   "host_permissions": [
     "<all_urls>"
   ],
+  // DS Control (TSK-VIMIUM): bookmarks, history, sessions, notifications, favicon and search are not asked for; the
+  // parts of Vimium that needed them are left out.
   "permissions": [
     "tabs",
-    "bookmarks",
-    "history",
     "storage",
-    "sessions",
-    // Notifications are used to show a message when Vimium's major version has been upgraded.
-    "notifications",
     // We're using the scripting permission to 1) inject our content scripts and CSS into existing
     // tabs when Vimium is first installed, and 2) inject the user's link hints CSS when a page
     // loads. This permission was required when moving to manifest V3.
     "scripting",
-    "favicon", // The favicon permission is not yet supported by Firefox.
     "webNavigation",
-    "search",
     // DS Control (TSK-VIMIUM): talks to the DS Control app through its native messaging host.
     "nativeMessaging"
   ],
@@ -137,11 +132,10 @@
         "pages/help_dialog_page.html",
         "pages/doc_search_completion.html",
         "pages/command_listing.html",
-        "resources/tlds.txt",
+        "resources/tlds.txt"
         // This allows one to script the reloading of Vimium.
         // This should only be enabled in development.
-        // "pages/reload.html",
-        "_favicon/*"
+        // "pages/reload.html"
       ],
       "matches": [
         "<all_urls>"

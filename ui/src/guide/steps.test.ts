@@ -28,6 +28,9 @@ describe('the steps of the first-run guide', () => {
     expect(path(now({ github: 'signedOut' }))).toContain('github')
     // Only with a browser that can take it, and as long as it is not connected.
     expect(path(now({ browser: 'Google Chrome' }))).toContain('chrome'); expect(path(now({ browser: 'Google Chrome', linked: true }))).not.toContain('chrome')
+    // One left from before an update is loaded again; between the two it is not there at all.
+    expect(path(now({ browser: 'Google Chrome', linked: true, outdated: 'Google Chrome' }))).toContain('chrome')
+    expect(plays('chrome', { linked: true, outdated: 'Google Chrome' }, { linked: false }, { linked: true })).toEqual([false, false, true])
   })
   it('begins with pairing, connected or not, and looks for it again once it can be seen', () => {
     const at = (id: string) => steps.indexOf(step(id))

@@ -166,6 +166,25 @@ final class GuideTests: XCTestCase {
         guide.close()
     }
 
+    /// After an update a browser still runs the old extension: said once for that version, and not over what is open.
+    func testAnOlderExtensionBringsUpTheStepOnceForAVersion() {
+        var updates = 0
+        let guide = flow { $0.updateExtension = { updates += 1; return true } }
+        func quiet(_ flow: GuideFlow) { flow.outdatedExtension(); RunLoop.main.run(until: Date().addingTimeInterval(0.2)); XCTAssertFalse(window.shown) }
+        guide.linkTime = 0.03
+        facts.linked = true; quiet(guide)   // as new as the folder's
+        (facts.outdated, facts.offered) = ("Microsoft Edge", "2"); facts.recording = true; quiet(guide)
+        facts.recording = false; wait { window.shown }
+        _ = ask(guide, "ready"); XCTAssertEqual(window.state["step"] as? String, "chrome"); XCTAssertEqual(window.state["outdated"] as? String, "Microsoft Edge")
+        XCTAssertEqual(window.state["alone"] as? Bool, true); XCTAssertNil(ask(guide, "extension", "update")); XCTAssertEqual(updates, 1)
+        guide.close(); quiet(guide)
+        // Said no to: not for this version in the next run either, but for the one after it, and a missing one is still said.
+        let next = flow(); next.linkTime = 0.03; next.outdatedExtension(); wait { window.shown }; XCTAssertNil(ask(next, "extension", "no"))
+        let last = flow(); last.linkTime = 0.03; quiet(last)
+        facts.offered = "3"; last.outdatedExtension(); wait { window.shown }; last.close()
+        facts.linked = false; facts.outdated = ""; last.missingExtension(); wait { window.shown }; last.close()
+    }
+
     /// GITHUB-START: known when the guide opens, and looked at again only in its own step.
     func testGitHubIsWaitedForInItsOwnStep() {
         var signedIn = false, asked = 0

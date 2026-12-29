@@ -178,7 +178,8 @@ It is not in the Chrome Web Store, and a browser lets no program install it, so 
 2. Turn on **Developer mode**, at the top right (Edge: on the left).
 3. Drag the extension's folder into the page, or press the first button at the top left (*Load unpacked*) and choose the folder.
 
-Never move or delete that folder afterwards: the browser loads the extension from it. After an update of DS Control, press *Reload* on DSV's card.
+Never move or delete that folder afterwards: the browser loads the extension from it. After an update of DS Control, press *Reload* on DSV's card when
+DS Control asks for it, then refresh the pages that were already open.
 
 Check again: `dsctl web` says connected.
 

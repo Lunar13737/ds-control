@@ -56,8 +56,8 @@ It is a modified [Vimium](https://github.com/philc/vimium), an open-source exten
 | Read and change data on all websites | Finds what can be clicked on a page and marks it. It cannot know in advance which sites you will use it on |
 | Tabs, navigation, scripting | Switches tabs, handles pages inside pages |
 | Talking to an app on this computer | Connects to DS Control |
-| Bookmarks, history, recently closed tabs, search, site icons | Only Vimium's own keyboard features, such as its search box. All those shortcuts are off by default, and L1 twice does not need them |
-| Notifications | Vimium's note after an update |
+
+Since 0.6.7 it no longer asks for bookmarks, history, recently closed tabs, search, site icons or notifications; Vimium's keyboard commands that needed them are gone. An extension from before keeps them until it is loaded again.
 
 To stop it, turn it off or remove it in `chrome://extensions`.
 

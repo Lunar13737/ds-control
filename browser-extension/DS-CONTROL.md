@@ -8,9 +8,11 @@
 2. Chrome 地址栏打开 `chrome://extensions`，右上角打开「开发者模式」。
 3. 「加载已解压的扩展程序」，选「应用程序 › DS Control 浏览器扩展」（安装器每次安装或更新时放好，里面有 `安装说明.html`）。从源码运行时选这个 `browser-extension/` 目录。
 4. 确认扩展 ID 是 `linmkdmahhciadlmedajkpcmmaappehn`。不一致说明 `manifest.json` 的 `key` 被改过，宿主会拒绝连接。
-5. 想确认连上了：在 DS Control「诊断 → 最近按键」打开「记录按键」，再在 `chrome://extensions` 里重新加载扩展，列表里会出现「🌐 浏览器扩展已连接（2.4.2.1）」。打包版的 runtime.log 不记这类行。最直接的检验是在 Chrome 里双击 L1。
+5. 想确认连上了：在 DS Control「诊断 → 最近按键」打开「记录按键」，再在 `chrome://extensions` 里重新加载扩展，列表里会出现「🌐 浏览器扩展已连接（2.4.2.2）」。打包版的 runtime.log 不记这类行。最直接的检验是在 Chrome 里双击 L1。
 
-原 Vimium 的键盘快捷键默认全部取消（`unmapAll`）；想用键盘的话可在扩展选项页自己加映射。
+原 Vimium 的键盘快捷键默认全部取消（`unmapAll`）；想用键盘的话可在扩展选项页自己加映射。打开书签、恢复关掉的标签这几个命令去掉了，搜索框也不再列出书签和历史记录：DSV 不要这些权限。
+
+改了扩展的代码就把 `manifest.json` 的 `version` 加一：DS Control 靠它发现浏览器还在用旧版，提醒用户重新加载。
 
 ## 用法
 

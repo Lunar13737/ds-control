@@ -12,7 +12,7 @@ import { useBridge } from '../workshop/bridge'
 import { useUndo } from '../pad/undo'
 import { changeText, settingValue } from '../settings/SettingRows'
 
-export interface WebExtensionStatus { connected: boolean; version: string | null; browser: boolean; folder: string | null; openedBrowser?: boolean; shownFolder?: boolean }
+export interface WebExtensionStatus { connected: boolean; version: string | null; outdated?: boolean; browser: boolean; folder: string | null; openedBrowser?: boolean; shownFolder?: boolean }
 /** How often the card asks whether the extension has connected, while it is guiding. */
 export const pollMilliseconds = 2000
 
@@ -46,46 +46,51 @@ export function WebExtensionCard({ model, bare }: { model?: DSControlModel; bare
   const [status, setStatus] = useState<WebExtensionStatus | null>(null)
   const [guiding, setGuiding] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const wasConnected = useRef(false)
-  const ask = (action: 'status' | 'install') => client.request<WebExtensionStatus>('webExtension', { action })
+  /** What is being guided: the extension loaded again after an update, not installed. */
+  const [renewing, setRenewing] = useState(false)
+  const wasReady = useRef(false)
+  const ask = (action: 'status' | 'install' | 'update') => client.request<WebExtensionStatus>('webExtension', { action })
 
   useEffect(() => {
     if (client.isActive) void ask('status').then(setStatus).catch(() => undefined)
   }, [client]) // eslint-disable-line react-hooks/exhaustive-deps
-  // While guiding, keep asking until the extension says hello.
+  const ready = !!status?.connected && !status.outdated
+  // While guiding, keep asking until the extension says hello, the new one after an update.
   useEffect(() => {
-    if (!guiding || status?.connected) return
+    if (!guiding || ready) return
     const timer = setInterval(() => { void ask('status').then(setStatus).catch(() => undefined) }, pollMilliseconds)
     return () => clearInterval(timer)
-  }, [guiding, status?.connected]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [guiding, ready]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (status?.connected && !wasConnected.current && guiding) cue('activate')
-    wasConnected.current = !!status?.connected
-  }, [status?.connected, guiding, cue])
+    if (ready && !wasReady.current && guiding) cue('activate')
+    wasReady.current = ready
+  }, [ready, guiding, cue])
 
+  const update = !!status?.outdated
   const install = async () => {
     setProblem(null)
     try {
-      const answer = await ask('install')
+      const answer = await ask(update ? 'update' : 'install')
       setStatus(answer)
       if (!answer.openedBrowser) { setProblem(t('extension.noBrowser.error')); cue('deny'); return }
-      if (!answer.shownFolder) { setProblem(t('extension.noFolder.error')); cue('deny'); return }
-      setGuiding(true); cue('open')
+      if (!update && !answer.shownFolder) { setProblem(t('extension.noFolder.error')); cue('deny'); return }
+      setGuiding(true); setRenewing(update); cue('open')
     } catch (error) { setProblem(error instanceof Error ? error.message : String(error)); cue('deny') }
   }
   if (!status) return null
-  const button = <Button kind={status.connected ? 'secondary' : 'primary'} size="default" icon={<Puzzle size={14} aria-hidden="true" />} onClick={() => void install()}>
-    {t(guiding || status.connected ? 'extension.again.action' : 'extension.install.action')}</Button>
+  const button = <Button kind={ready ? 'secondary' : 'primary'} size="default" icon={<Puzzle size={14} aria-hidden="true" />} onClick={() => void install()}>
+    {t(update ? 'extension.reload.action' : guiding || status.connected ? 'extension.again.action' : 'extension.install.action')}</Button>
   const body = <>
     <Rows><Row title={t('extension.status.label')}>
-      <span role="status">{status.connected ? t('extension.connected.status', { version: status.version }) : t('extension.disconnected.status')}</span>
+      <span role="status">{update ? t('extension.outdated.status', { version: status.version }) : status.connected ? t('extension.connected.status', { version: status.version }) : t('extension.disconnected.status')}</span>
     </Row>
     {model && !bare && <WebColorRow model={model} hint />}</Rows>
-    {guiding && !status.connected && <>
+    {(update || guiding && renewing && !ready) && <Notice>{t('extension.reload.status')}</Notice>}
+    {guiding && !ready && !renewing && <>
       <Steps title={t('extension.steps.title')} items={[t('extension.step.developer.status'), t('extension.step.drag.status')]} />
       <Notice>{t('extension.waiting.status')}</Notice>
     </>}
-    {guiding && status.connected && <Notice>{t('extension.done.status')}</Notice>}
+    {guiding && ready && <Notice>{t('extension.done.status')}</Notice>}
     {problem && <Notice tone="error">{problem}</Notice>}
   </>
   if (bare) return <>{body}<Inline>{button}</Inline></>

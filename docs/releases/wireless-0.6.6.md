@@ -38,6 +38,13 @@ DS Control is free and has no paid certificate from Apple or Microsoft, so your 
 - The virtual keyboard can cover an input method's list of candidates.
 - Computers you switch between all need the same version of DS Control.
 
+## Licenses
+
+DS Control is released under the [MIT license](https://github.com/Lunar13737/ds-control/blob/v0.6.6/LICENSE). To encode and decode the controller's Bluetooth sound it contains
+[Opus](https://opus-codec.org) 1.6.1, under the [BSD 3-Clause license](https://github.com/Lunar13737/ds-control/blob/v0.6.6/Vendor/opus/COPYING). The files below were packed
+without these two texts, so they are given here; from 0.6.7 the packages carry them. Everything else DS Control uses:
+[third-party notices](https://github.com/Lunar13737/ds-control/blob/v0.6.6/THIRD_PARTY_NOTICES.md).
+
 Something off? [Tell us](https://github.com/Lunar13737/ds-control/issues/new/choose).
 
 ---
@@ -72,5 +79,9 @@ DS Control 是免费软件，没有购买苹果或微软的证书，所以第一
 - Agent 要填入的文字很长时，预览的末尾在屏幕上显示不下。
 - 虚拟键盘可能挡住输入法的候选窗。
 - 需要互相切换的几台电脑，请安装同一个版本的 DS Control。
+
+## 许可
+
+DS Control 使用 [MIT 许可](https://github.com/Lunar13737/ds-control/blob/v0.6.6/LICENSE)。手柄的蓝牙声音由 [Opus](https://opus-codec.org) 1.6.1 编码和解码，它使用 [BSD 3-Clause 许可](https://github.com/Lunar13737/ds-control/blob/v0.6.6/Vendor/opus/COPYING)。这一版的安装包里漏放了这两份许可全文，所以在这里补上；从 0.6.7 起，安装包会自带。其他第三方内容见[第三方声明](https://github.com/Lunar13737/ds-control/blob/v0.6.6/THIRD_PARTY_NOTICES.md)。
 
 遇到问题请[告诉我们](https://github.com/Lunar13737/ds-control/issues/new/choose)。

@@ -67,8 +67,9 @@ extension BrowserParts {
         server: MacLocalSocketServer(), owner: { WebLink.owningApp(of: $0) },
         name: { NSRunningApplication(processIdentifier: $0)?.localizedName },
         installed: { WebExtensionInstall.browsers() }, register: { WebExtensionInstall.register($0) }, folder: { WebExtensionInstall.folder() },
-        openForInstall: {
-            guard let app = WebExtensionInstall.browser(), let page = URL(string: "chrome://extensions") else { return false }
+        openExtensions: { process in
+            let running = process.flatMap { NSRunningApplication(processIdentifier: $0)?.bundleURL }
+            guard let app = running ?? WebExtensionInstall.browser(), let page = URL(string: "chrome://extensions") else { return false }
             return WebExtensionInstall.open(page, in: app)
         },
         reveal: { NSWorkspace.shared.activateFileViewerSelecting([$0]); return true },
