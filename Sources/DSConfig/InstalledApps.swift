@@ -13,6 +13,11 @@ package enum InstalledApps {
         package init(id: String, name: String, path: String) { self.id = id; self.name = name; self.path = path }
         /// Every name its settings may have it under, without `win:` (`RunningApp.names`): on Windows a program is its path or its file.
         package var names: [String] { InstalledApps.names(id) }
+        /// Whether a running program with this id is this app: on Windows either may be known by its path or by its file.
+        package func isCalled(_ running: String?) -> Bool {
+            guard let running else { return false }
+            return InstalledApps.names(running).contains { other in names.contains { $0.caseInsensitiveCompare(other) == .orderedSame } }
+        }
     }
     static func names(_ id: String) -> [String] {
         guard id.hasPrefix(AppRef.winPrefix) else { return [id] }
@@ -81,6 +86,24 @@ package enum InstalledApps {
     static func named(_ text: String) -> App? {
         let found = all.filter { $0.name.caseInsensitiveCompare(text) == .orderedSame }
         return found.count == 1 ? found[0] : nil
+    }
+    package enum Called: Equatable { case one(App), several([String]), none }
+    /// The app to start for these words: its id, its name or its program (`chrome.exe`, `chrome`), else the one whose name has them.
+    package static func called(_ words: String) -> Called {
+        // Known by these in any language: the Start menu has the first in the user's, and its windows go by the second.
+        let isFiles = AppRef.readingSystem == .win && ["file explorer", "windows explorer"].contains(words.lowercased())   // l10n: data (a program's names)
+        let text = isFiles ? "explorer.exe" : words
+        let all = Self.all.filter { $0.id != Configuration.selfApp && $0.id != AppRef.winPrefix + Configuration.selfApp }
+        let ways: [(App) -> Bool] = [
+            { $0.id.caseInsensitiveCompare(text) == .orderedSame }, { $0.name.caseInsensitiveCompare(text) == .orderedSame },
+            { isCalled(text, $0.id) || isCalled(text + ".exe", $0.id) }, { $0.name.localizedCaseInsensitiveContains(text) },
+        ]
+        for way in ways {
+            let found = all.filter(way)
+            if found.count == 1 { return .one(found[0]) }
+            if !found.isEmpty { return .several(found.prefix(6).map { app in found.contains { $0.id != app.id && $0.name == app.name } ? app.name + " (" + app.id + ")" : app.name }) }
+        }
+        return .none
     }
     /// Whether the list could be read at all: an empty one says nothing about an id.
     package static var known: Bool { !all.isEmpty }

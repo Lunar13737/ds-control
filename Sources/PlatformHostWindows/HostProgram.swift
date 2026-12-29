@@ -16,7 +16,7 @@ extension PlatformHost {
     public static func installedApps() -> [InstalledApp]? { WindowsApps.startMenu().map(\.0) }
     /// The Skill is written for a Mac: what is called or done otherwise here, the longer ones first.
     public static let skillWords = [
-        ("`open -a` only brings the target forward", "Starting a program only brings it forward"), ("run `open -a`", "bring the app forward"),
+        ("run `open -a`", "bring the app forward"),
         ("`~/.config/ds-pad/config.json`", "`%APPDATA%\\DS Control\\config.json`"), (", never `defaults write` for DS Control,", ", never its registry entries,"),
         ("and Accessibility is already granted", "and nothing has to be granted"), ("via macOS Accessibility", "via UI Automation"),
         ("(System Settings, Finder, Notes, Slack, Xcode, etc.,", "(Settings, File Explorer, Notepad, Slack, etc.,"),

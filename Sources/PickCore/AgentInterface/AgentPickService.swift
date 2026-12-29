@@ -37,6 +37,9 @@ package final class AgentPickService {
         /// How long bringing a pinned or `--app` background target forward may take. The answer comes from the
         /// system's front-app notification; this is the one deadline, not a polling interval.
         package var activationTimeout = 0.85
+        /// How long a started app may take to show its window (below `ToolWire.clientTimeout`), and how long its window may
+        /// stay behind the others before it is taken as it is: an action brings it forward.
+        package var startTimeout = 12.0, startBehind = 1.5
         /// Stick deflection thresholds used only when navigating candidates inside `guide` tier.
         package var guideStickPush: Float = 0.6
         package var guideStickRecentre: Float = 0.35
@@ -64,6 +67,8 @@ package final class AgentPickService {
     package var runningApps: () -> [AppRef] = { [] }
     /// Brings an app forward; takes the bring-forward's announcement (F7: nothing is performed unannounced).
     package var activateApp: (Announced, ProcessID) -> Bool = { _, _ in false }
+    /// Starts an installed app by its id, with the App's own `open`; false when it was refused.
+    package var openApp: (Announced, String) -> Bool = { _, _ in false }
     /// The stronger bring-forward (LaunchServices) tried once when the first did not take; nil: none (tests).
     package var escalateActivation: ((Announced, ProcessID) -> Bool)?
 

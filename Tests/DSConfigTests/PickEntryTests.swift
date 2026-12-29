@@ -114,6 +114,7 @@ final class PickEntryTests: XCTestCase {
         XCTAssertEqual(ToolWire.clientTimeout(for: ["pick", "insert", ", *feishu.cn"]), ToolWire.pickClientTimeout)
         XCTAssertEqual(ToolWire.clientTimeout(for: ["pick", "scroll", "down", "2"]), ToolWire.pickClientTimeout)
         XCTAssertEqual(ToolWire.clientTimeout(for: ["pick", "1:0", "1:1", "--why", "试试这个", "--json"]), ToolWire.pickClientTimeout)
+        XCTAssertEqual(ToolWire.clientTimeout(for: ["pick", "target", "chrome"]), ToolWire.pickClientTimeout)
         XCTAssertEqual(ToolWire.clientTimeout(for: ["pick"]), 15)
         XCTAssertEqual(ToolWire.clientTimeout(for: ["pick", "Search", "--kind", "button"]), 15)
         XCTAssertEqual(ToolWire.clientTimeout(for: ["pick", "cancel"]), 15)

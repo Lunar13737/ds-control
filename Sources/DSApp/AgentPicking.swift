@@ -149,6 +149,8 @@ package final class AgentPicking {
         service.timing.scrollSettleDelay = parts.scrollSettles
         service.frontmost = apps.front; service.runningApps = apps.running
         service.activateApp = apps.activate; service.escalateActivation = apps.activateHarder.value
+        // As a key or the wheel opens it.
+        service.openApp = { [weak coordinator] _, id in coordinator.map { $0.host.pointer().dryRun || $0.host.open(id) } ?? false }
         service.observeQuit = apps.onQuit; service.windowOwnerAt = apps.owner
         service.screens = screen.frames
         service.nativeScroll = { _, dx, dy, point in input.scroll(dx, dy, point) }

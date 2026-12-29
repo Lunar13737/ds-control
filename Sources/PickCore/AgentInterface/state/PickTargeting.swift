@@ -103,8 +103,11 @@ extension AgentPickService {
             let names = found.map(displayName).joined(separator: ", ")
             return .failure(CLIPickListError(code: "AMBIGUOUS_TARGET", reason: Self.cliMsg("cli.pick.err.appAmbiguous.error", ["query": query, "matches": names])))
         }
-        let available = candidates.prefix(12).map(displayName).joined(separator: ", ")
-        return .failure(CLIPickListError(code: "NOT_FOUND", reason: Self.cliMsg("cli.pick.err.appNotFound.error", ["query": query, "running": available])))
+        return .failure(CLIPickListError(code: "NOT_FOUND", reason: Self.cliMsg("cli.pick.err.appNotFound.error", ["query": query, "running": runningNames(candidates)])))
+    }
+
+    private func runningNames(_ apps: [AppRef]) -> String {
+        apps.isEmpty ? Self.cliMsg("cli.pick.running.none.label") : apps.prefix(12).map(displayName).joined(separator: ", ")
     }
 
     /// The words the reply adds when `--app <query>` was not the bound app's own name or bundle id: which app it is.
@@ -160,6 +163,12 @@ extension AgentPickService {
             done(.success(()))
             return
         }
+        beginActivation(target, why: why, onProgress: onProgress, done) { [self] proof, id in bringForward(proof, target: target, id: id) }
+    }
+
+    /// Announces it, holds it while the person works, then `perform`s it: a bring-forward, or the start of an app.
+    private func beginActivation(_ target: AppRef, why: String?, onProgress: ((String) -> Void)?, _ done: @escaping (Result<Void, CLIPickListError>) -> Void,
+                                 perform: @escaping (Announced, Int) -> Void) {
         if let stale = pendingActivation { settleActivation(stale.id, ok: false) }
         activationSerial += 1
         let id = activationSerial
@@ -169,14 +178,73 @@ extension AgentPickService {
             guard pendingActivation?.id == id else { return }
             switch announced {
             case .failure(let err): settleActivation(id, ok: false, error: err)
-            case .success(let proof): releaseActivation(proof, target: target, id: id, onProgress: onProgress)
+            case .success(let proof): releaseActivation(proof, target: target, id: id, onProgress: onProgress, perform: perform)
             }
+        }
+    }
+
+    // MARK: Starting an app
+
+    /// The process of an app that has none yet.
+    package static let noProcess: ProcessID = 0
+
+    /// `pick target <app>` for an installed app that is not open: started with the App's own `open` (a key's or a wheel's),
+    /// announced and held like a bring-forward, and answered once its window is there.
+    private func startApp(_ query: String, _ done: @escaping (Result<AppRef, CLIPickListError>) -> Void) {
+        var refusal: CLIPickListError?
+        let refused: (CLIPickOutcome) -> Void = { if case .refused(let code, let reason, _, _) = $0 { refusal = CLIPickListError(code: code, reason: reason) } }
+        guard checkScreenOpen(refused), checkNotBusyOrClearLinger(refused), checkStillnessAllowed(refused) else {
+            done(.failure(refusal ?? Self.personBusy()))
+            return
+        }
+        let app: InstalledApps.App
+        switch InstalledApps.called(query) {
+        case .one(let found): app = found
+        case .several(let names):
+            done(.failure(CLIPickListError(code: "AMBIGUOUS_TARGET", reason: Self.cliMsg("cli.pick.err.appSeveralInstalled.error", ["query": query, "matches": names.joined(separator: ", ")]))))
+            return
+        case .none:
+            done(.failure(CLIPickListError(code: "NOT_FOUND", reason: Self.cliMsg("cli.pick.err.appNotInstalled.error", ["query": query, "running": runningNames(candidateRunningApps())]))))
+            return
+        }
+        var started: AppRef?
+        beginActivation((Self.noProcess, app.id, app.name), why: nil, onProgress: nil, { result in
+            done(result.flatMap { started.map { .success($0) } ?? .failure(Self.notStarted(app.name)) })
+        }) { [self] proof, id in
+            guard openApp(proof, app.id) else { settleActivation(id, ok: false, error: Self.notStarted(app.name)); return }
+            awaitStart(of: app, id: id, since: uptime()) { started = $0 }
+        }
+    }
+
+    private static func notStarted(_ app: String) -> CLIPickListError {
+        CLIPickListError(code: "NOT_PICKABLE", reason: cliMsg("cli.pick.err.appNotStarted.error", ["app": app]))
+    }
+
+    /// No system tells of a new window, so it is looked for until it is in front, or was seen and stays behind.
+    private func awaitStart(of app: InstalledApps.App, id: Int, since start: Double, seen: Double? = nil, _ found: @escaping (AppRef) -> Void) {
+        guard pendingActivation?.id == id else { return }
+        if let presence, !presence.state.controlling {   // The person took over meanwhile.
+            settleActivation(id, ok: false, error: CLIPickListError(code: "TAKEOVER", reason: Self.cliMsg("cli.pick.err.takeover.error")))
+            return
+        }
+        let now = uptime(), running = candidateRunningApps().first { app.isCalled($0.bundle) }
+        if let running, frontmost()?.pid == running.pid || now - (seen ?? now) >= timing.startBehind {
+            found(running)
+            settleActivation(id, ok: true)
+            return
+        }
+        guard now - start < timing.startTimeout else {
+            settleActivation(id, ok: false, error: Self.notStarted(app.name))
+            return
+        }
+        after(timing.waitPollInterval) { [self] in
+            onMain { [self] in awaitStart(of: app, id: id, since: start, seen: running == nil ? nil : seen ?? now, found) }
         }
     }
 
     /// The bring-forward waits while the person works, like every Agent action; a takeover or cancel meanwhile
     /// refuses it (it has no session to answer for it).
-    private func releaseActivation(_ proof: Announced, target: AppRef, id: Int, onProgress: ((String) -> Void)?) {
+    private func releaseActivation(_ proof: Announced, target: AppRef, id: Int, onProgress: ((String) -> Void)?, perform: @escaping (Announced, Int) -> Void) {
         let live = { [weak self] in self?.pendingActivation?.id == id }
         let stop: (String, String) -> Void = { [weak self] code, reason in
             self?.settleActivation(id, ok: false, error: CLIPickListError(code: code, reason: reason))
@@ -188,7 +256,7 @@ extension AgentPickService {
                 return
             }
             switch end {
-            case .released: bringForward(proof, target: target, id: id)
+            case .released: perform(proof, id)
             case .busy: settleActivation(id, ok: false, error: Self.personBusy())
             }
         }
@@ -208,33 +276,43 @@ extension AgentPickService {
         }
     }
 
-    /// `dsctl pick target [<app> | clear]`. Binding an app (not a browser read through the extension) switches its
+    /// `dsctl pick target [<app> | clear]`. An installed app that is not open is started first. Binding an app (not a browser read through the extension) switches its
     /// accessibility tree on once (`prepare`, the adapter's only writer outside actions) and the reply says what it did.
     package func pickTarget(query: String?, clear: Bool, _ done: @escaping (Result<CLIPickTargetInfo, CLIPickListError>) -> Void) {
         onMain { [self] in
-            var bound: AppRef?
-            if clear {
-                pinnedApp = nil
-            } else if let query, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                switch matchApp(query: query) {
-                case .failure(let err):
-                    done(.failure(err))
-                    return
-                case .success(let matched):
-                    pinnedApp = matched
-                    bound = matched
-                }
-            }
-            if let pinned = pinnedApp, !isAppStillRunning(pinned) {
-                pinnedApp = nil
-            }
-            guard let bound, pinnedApp?.pid == bound.pid, !isBrowser(bound.bundle), let ax = axSource else {
-                done(.success(targetInfo(prepared: nil)))
+            let words = query?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if clear || words.isEmpty {
+                if clear { pinnedApp = nil }
+                bindTarget(nil, done)
                 return
             }
-            ax.prepare(pid: bound.pid) { [self] result in
-                onMain { done(.success(self.targetInfo(prepared: Self.prepared(result)))) }
+            switch matchApp(query: words) {
+            case .success(let matched): bindTarget(matched, done)
+            case .failure(let err) where err.code != "NOT_FOUND" || ["previous", "prev"].contains(words.lowercased()): done(.failure(err))
+            case .failure:
+                startApp(words) { [self] result in
+                    switch result {
+                    case .success(let started): bindTarget(started, done)
+                    case .failure(let err):
+                        presence?.stepEnded(.failed(PickMiss(err.code, name: words)))
+                        done(.failure(err))
+                    }
+                }
             }
+        }
+    }
+
+    private func bindTarget(_ bound: AppRef?, _ done: @escaping (Result<CLIPickTargetInfo, CLIPickListError>) -> Void) {
+        if let bound { pinnedApp = bound }
+        if let pinned = pinnedApp, !isAppStillRunning(pinned) {
+            pinnedApp = nil
+        }
+        guard let bound, pinnedApp?.pid == bound.pid, !isBrowser(bound.bundle), let ax = axSource else {
+            done(.success(targetInfo(prepared: nil)))
+            return
+        }
+        ax.prepare(pid: bound.pid) { [self] result in
+            onMain { done(.success(self.targetInfo(prepared: Self.prepared(result)))) }
         }
     }
 

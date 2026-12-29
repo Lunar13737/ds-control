@@ -24,7 +24,7 @@ package enum ToolWire {
     package static let readTimeout: TimeInterval = 2
 
     /// `dsctl pick <id>...`, `pick fill`, `pick insert`, and `pick scroll` may wait up to 60 s for the user on the
-    /// controller (`confirm` / `guide` / queue); `pick run` may step through multiple confirmations.
+    /// controller (`confirm` / `guide` / queue), and `pick target` for the person to stop before it starts an app; `pick run` may step through multiple confirmations.
     package static func clientTimeout(for words: [String]) -> TimeInterval {
         let plain = (try? CLIArgs.parse(words)).map { [$0.command] + $0.words } ?? words.filter { !$0.hasPrefix("--") }
         if plain.first == "go" { return goClientTimeout }
@@ -33,7 +33,7 @@ package enum ToolWire {
         if second == PickRegistry.scriptSubcommand {
             return pickRunClientTimeout
         }
-        if PickVocabulary.isElementID(plain[1]) || PickRegistry.actingSubcommands.contains(second) {
+        if PickVocabulary.isElementID(plain[1]) || PickRegistry.actingSubcommands.contains(second) || second == "target" {
             return pickClientTimeout
         }
         return clientTimeout
