@@ -44,9 +44,11 @@ function explain(topic) {
 }
 
 // ── 顶栏、首屏的安装提示词 ──
+// 语言写进网址：网址里写的最优先，只改记住的那份，带 ?lang= 进来的人就怎么点都不变；浏览器不让存东西时也靠它。
+const inLanguage = next => { const url = new URL(location.href); url.searchParams.set('lang', next); url.hash = ''; return url.href }
 const pressed = (id, words, act) => { const b = make('button', { type: 'button', id }, words); b.addEventListener('click', act); return b }
 $('menu').append(pressed('play', T.play, () => film(!playing)), make('a', { href: '#install' }, T.install), make('a', { href: '#all', className: 'wide' }, T.all), make('a', { href: REPO, target: '_blank', rel: 'noopener', className: 'wide' }, 'GitHub'))
-{ const b = pressed('lang', T.other, () => { const next = LANG === 'en' ? 'zh' : 'en'; try { sessionStorage.setItem('lang', next); localStorage.setItem('lang', next); sessionStorage.setItem('at', scrollY < P() * (TOTAL - 0.5) ? scrollY / P() : ['install', 'all', 'worry', 'why', 'tower', 'foot'].findLast(id => $(id).getBoundingClientRect().top < innerHeight / 2) ?? '') ; history.replaceState(null, '', location.pathname + location.search) } catch {} location.reload() }); b.setAttribute('aria-label', T.otherLabel); $('menu').append(b) }
+{ const b = pressed('lang', T.other, () => { const next = LANG === 'en' ? 'zh' : 'en'; try { sessionStorage.setItem('lang', next); localStorage.setItem('lang', next); sessionStorage.setItem('at', scrollY < P() * (TOTAL - 0.5) ? scrollY / P() : ['install', 'all', 'worry', 'why', 'tower', 'foot'].findLast(id => $(id).getBoundingClientRect().top < innerHeight / 2) ?? '') ; } catch {} location.replace(inLanguage(next)) }); b.setAttribute('aria-label', T.otherLabel); $('menu').append(b) }
 $('hello').append(make('h1', { className: 'sr' }, COPY.sub), copier('install', T.demoInstall), make('p', { className: 'lead' }, T.hello))
 $('wait').textContent = T.wait
 

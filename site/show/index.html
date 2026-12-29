@@ -27,7 +27,7 @@ import { FILM, LENGTH, LOOP, TOTAL, COPY, LANG, posAt } from './score.js'
 
 const query = new URLSearchParams(location.search), alone = query.has('tower'), film = !alone && (query.has('film') || query.has('t'))
 document.documentElement.lang = LANG === 'en' ? 'en' : 'zh-Hans'; ['roll', 'play', 'lang'].forEach((id, i) => { document.getElementById(id).textContent = COPY.nav[i] })
-document.getElementById('lang').onclick = () => { const next = LANG === 'en' ? 'zh' : 'en'; try { sessionStorage.setItem('lang', next) } catch {} location.reload() }
+document.getElementById('lang').onclick = () => { const next = LANG === 'en' ? 'zh' : 'en'; try { sessionStorage.setItem('lang', next) } catch {} const url = new URL(location.href); url.searchParams.set('lang', next); location.replace(url.href) }
 { // 页脚
   const F = COPY.foot, foot = document.getElementById('foot'), add = (tag, parent, text, href) => { const n = document.createElement(tag); if (text) n.textContent = text; if (href) { n.href = href; n.target = '_blank'; n.rel = 'noopener' } parent.append(n); return n }
   const home = add('div', foot), list = add('div', foot), thanks = add('div', foot); add('strong', home, 'DS Control'); add('a', home, COPY.repo, 'https://' + COPY.repo)
