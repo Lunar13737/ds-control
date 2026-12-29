@@ -5,7 +5,7 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'docs/agent-prompts.json', 'ui/package-lock.json', '.github/workflows/site.yml']
+    paths: ['site/**', 'docs/agent-prompts.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'ui/package-lock.json', '.github/workflows/site.yml']
   workflow_dispatch:
 
 permissions:

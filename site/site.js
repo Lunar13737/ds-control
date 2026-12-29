@@ -95,12 +95,12 @@ addEventListener('keydown', e => { if (e.key === 'Escape') { if (playing) film(f
     return make('li', {}, make('div', { className: 'row' }, more, t.prompt && copier(t.prompt, T.demo)), body)
   })
   $('all').append(make('div', { className: 'in' }, make('h2', {}, T.list), make('p', { className: 'sub' }, T.listSub), make('ul', { className: 'rows' }, rows)))
-  $('worry').append(make('div', { className: 'in' }, make('h2', {}, T.worry), make('dl', {}, T.worries.map(([q, a]) => make('div', {}, make('dt', {}, q), make('dd', {}, a))))))
+  $('worry').append(make('div', { className: 'in' }, make('h2', {}, T.worry), make('dl', {}, T.worries.map(([q, a, more]) => make('div', {}, make('dt', {}, q), make('dd', {}, a, more && ' ', more && make('a', { href: `${REPO}/blob/main/docs/PRIVACY.${more[1]}`, target: '_blank', rel: 'noopener' }, more[0])))))))
   // 斜着切开的一屏：两半一样大、叠在一起，各露一边，横跨切口的标题就跟着换色。右半那份标题只是给眼睛看的
   $('why').append(...T.whys.map(([word, game, say], i) => make('div', { className: 'half ' + ['fog', 'concrete'][i] }, make('div', { className: 'in' }, make(i ? 'p' : 'h2', { className: 'big', 'aria-hidden': String(!!i) }, T.why), make('p', { className: 'sub', 'aria-hidden': String(!!i) }, T.whySub), make('section', {}, make('b', { 'aria-hidden': 'true' }, word), make('h3', {}, game), make('p', {}, say))))))
   // 页脚：仓库、友情链接、鸣谢，和宣传片的样片一样
   const F = COPY.foot, link = (words, href) => make('a', { href, target: '_blank', rel: 'noopener' }, words)
-  $('foot').append(make('div', {}, make('strong', {}, 'DS Control'), link(COPY.repo, REPO)), make('div', {}, make('h2', {}, F.friends), F.links.map(([name, note, href]) => { const a = link(name, href); a.append(make('span', {}, note)); return a })), make('div', {}, make('h2', {}, F.thanks), make('p', {}, F.words)), make('p', { className: 'credit' }, COPY.credit))
+  $('foot').append(make('div', {}, make('strong', {}, 'DS Control'), link(COPY.repo, REPO)), make('div', {}, make('h2', {}, F.friends), F.links.map(([name, note, href]) => { const a = link(name, href); a.append(make('span', {}, note)); return a })), make('div', {}, make('h2', {}, F.thanks), make('p', {}, F.words)), make('p', { className: 'credit' }, T.credit.map(part => Array.isArray(part) ? link(...part) : part)))
 }
 
 // ── 舞台 ──
