@@ -3,6 +3,7 @@
 **New in 0.6.7**
 
 - **Free Dive opens apps.** When the app it needs is not open, it now starts it, on both systems. When something fails, AIDA says the actual reason.
+- **Hop on Windows keeps its passphrase.** It was lost whenever DS Control was closed. Enter it once more after this update, and it stays.
 - **The browser extension asks for less.** It no longer wants bookmarks, history, recently closed tabs, search, site icons or notifications.
   If you gave Vimium's own shortcuts keys yourself, opening bookmarks and reopening closed tabs are gone.
 - **It tells you when the extension is to be reloaded.** After this update, press Reload on DSV in `chrome://extensions` once, then refresh the pages you had open.
@@ -38,8 +39,6 @@ DS Control is free and has no paid certificate from Apple or Microsoft, so your 
 - On Windows, the installer also puts in a keyboard driver, so that the controller can start Doubao, which listens only to real keyboards. Windows asks once
   whether to allow it, and you restart the computer once after that. You can leave it out and add it later in
   Settings › Controller; everything else works without it.
-- If you switch between computers with Hop: after this update, enter the passphrase again on each Windows computer. Earlier versions
-  did not keep it there after DS Control was closed.
 - The Windows version is newer, and parts of it have had less time on real hardware.
 - In a few full-screen games and programs that keep putting themselves on top, our floating windows can be covered or flicker.
 - When an Agent is about to insert a very long text, the end of the preview does not fit on the screen.
@@ -55,6 +54,7 @@ Something off? [Tell us](https://github.com/Lunar13737/ds-control/issues/new/cho
 **0.6.7 更新**
 
 - **Free Dive 能打开软件了。** 要用的软件没打开时，它会自己打开，两个系统都可以。出错时，AIDA 会说出真正的原因。
+- **Windows 会记住多机切换的配对口令。** 以前退出 DS Control 口令就丢了。这次更新后再填一次，以后就不用了。
 - **浏览器扩展要的权限更少。** 不再要书签、历史记录、最近关闭的标签、搜索、网站图标和通知。如果你自己给 Vimium 的快捷键设过按键，打开书签和恢复标签这两类不能用了。
 - **扩展有新版时会提醒你。** 这次更新后，到 `chrome://extensions` 点一次 DSV 的“重新加载”，再刷新已经打开的网页。
 - **许可。** 两个安装包都带上了 DS Control 和内置组件的许可全文。
@@ -81,7 +81,6 @@ DS Control 是免费软件，没有购买苹果或微软的证书，所以第一
 ## 使用前请了解
 
 - 在 Windows 上，安装程序会一起装上键盘驱动：豆包只响应真实键盘，有了它，手柄才能启动豆包语音输入。Windows 会询问一次是否允许，装好后需要重启一次电脑。也可以先不装，以后在设置 › 手柄中补装，其他功能不受影响。
-- 用多机切换的话：这次更新后，要在每台 Windows 电脑上重新填一次配对口令。以前的版本在 Windows 上退出 DS Control 就会丢掉口令。
 - Windows 版较新，部分功能在真机上试用的时间还不长。
 - 少数全屏游戏和一直把自己放在最前面的软件，可能会盖住悬浮窗，或让它闪烁。
 - Agent 要填入的文字很长时，预览的末尾在屏幕上显示不下。
