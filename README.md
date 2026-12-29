@@ -23,7 +23,9 @@ You talk to Agents all day. You don't have to be hunched over a keyboard to do i
 
 Voice, haptics and adaptive triggers **all work over Bluetooth**. You can only really lean back without a cable.
 
-[Let your Agent install it](#let-your-agent-install-it) · [What it does](#what-it-does) · [Seven themes](#seven-themes) · [First three minutes](#first-three-minutes) · [Install it yourself](#install-it-yourself) · [For Agents](#for-agents) · [What works where](#what-works-where) · [Questions](#questions) · [Build from source](#build-from-source) · [Contributing](#contributing) · [Why it’s called DS Control](#why-its-called-ds-control) · [Thanks](#thanks) · [License](#license)
+**You need** a DualSense or DualSense Edge, and a Mac with Apple silicon (macOS 14 or newer) or a 64-bit Windows 11 PC. Your own dictation app turns speech into text; for Chinese we suggest Doubao. On Windows, Doubao and the controller's microphone need an extra driver, and the microphone over Bluetooth is still experimental. The mouse, talking, reminders and memos all work without an Agent.
+
+[Install](#let-your-agent-install-it) · [What it does](#what-it-does) · [First three minutes](#first-three-minutes) · [What works where](#what-works-where) · [Permissions and data](docs/PRIVACY.md) · [Questions](#questions) · [Contributing](#contributing)
 
 ## Let your Agent install it
 
@@ -110,15 +112,15 @@ https://raw.githubusercontent.com/Lunar13737/ds-control/main/docs/agent-setup.md
 
 <img src="docs/readme/en/dive.webp" alt="The Agent wants to open Expenses, drag a receipt and press Submit, and asks before each step; when it tries to delete the receipt it is blocked" width="100%">
 
-Computer use, gated by your controller. The Agent acts. You authorize every step.
+Computer use, gated by your controller. The Agent acts. By default, you authorize every step.
 
 <details>
 <summary><b>? Tell me more, and let my Agent show me</b></summary>
 <br>
 
 - **What it does**: you say “fill in the expenses for the Shanghai trip”, and the Agent clicks, types and drags.
-- **What you do**: before each step it frames what it is about to touch, and the controller knocks in your hands. ✕ allows, ○ denies.
-- **How much freedom**: for each app and each website, choose *do it*, *ask first*, or *point it out and let me press*. Loosening that takes a confirmation on the controller, so an Agent cannot do it alone.
+- **What you do**: by default, before each step it frames what it is about to touch, and the controller knocks in your hands. ✕ allows, ○ denies.
+- **How much freedom**: for each app and each website, choose *do it*, *ask first*, or *point it out and let me press*. Loosening that takes a confirmation on the controller, so an Agent cannot do it alone. This covers what is done through DS Control.
 - **Stop, now**: **Create + Options together**, at any time.
 
 <!-- prompt dive -->
@@ -261,7 +263,7 @@ Say it. It's saved. Double-tap R1 to start, double-tap R1 to stop, ✕ to save.
 <br>
 
 - **Where they go**: each memo is a plain text file on your own computer, and the recording is kept with it.
-- **Tidied by an Agent**: turn this on and an Agent gives each new memo a title and a few clear points.
+- **Tidied by an Agent**: off by default. Turn it on and the text of each new memo goes to the Agent you chose, which gives it a title and a few clear points.
 - **As an issue**: if you write software, a memo can go straight to a GitHub or GitLab repository. Without an account nothing is lost: it is simply a place for notes.
 
 <!-- prompt memo -->
@@ -361,7 +363,7 @@ You need a DualSense (the PS5 controller) and one of these computers:
 2. **Install**:
    - **macOS**: open the DMG and drag DS Control onto Applications.
    - **Windows**: double-click the file and press **Install**.
-3. **Let it through**: the first time, your system will probably warn you. DS Control is free and signed with its own certificate, not one bought from Apple or Microsoft.
+3. **Let it through**: the first time, your system will probably warn you. DS Control is free and has no certificate bought from Apple or Microsoft: the Mac app is signed with its own and not notarized by Apple, and the Windows app is not signed. Download it only from the release page above.
    - **macOS**: after dragging it over, paste this line into Terminal and press Return. DS Control then opens by itself:
      ```sh
      xattr -dr com.apple.quarantine "/Applications/DS Control.app" && open "/Applications/DS Control.app"
@@ -375,7 +377,7 @@ You need a DualSense (the PS5 controller) and one of these computers:
 > [!NOTE]
 > **To talk with Doubao on Windows** you also need a driver, [usbip-win2](https://github.com/vadimgrn/usbip-win2), because Doubao only listens to real keyboards. DS Control brings it along and its installer offers it: it is installed only when you say so, and then the computer has to restart once. If you skip it, the first-run guide and the settings offer it again. Without it, holding the touchpad types nothing.
 
-Updating, removing and more: [macOS](docs/INSTALL.md) · [Windows](docs/INSTALL-windows.md) (in Chinese for now). `SHA256SUMS.txt` lets you check the file.
+Updating, removing and more: [macOS](docs/INSTALL.md) · [Windows](docs/INSTALL-windows.md) (in Chinese for now). Which permissions it asks for and where your data goes: [Permissions and data](docs/PRIVACY.md). `SHA256SUMS.txt` lets you check that the file arrived whole; it is on the same page as the file, so it cannot prove who published it.
 
 ## For Agents
 
@@ -400,12 +402,20 @@ The setup guide written for Agents: [docs/agent-setup.md](docs/agent-setup.md). 
 | The controller as a microphone over Bluetooth | ✓ | ✓ experimental |
 | Reach in apps, and in Chrome or Edge with the extension | ✓ | ✓ |
 | Free Dive and AIDA | ✓ | ✓ |
-| Agents AIDA can use | Claude Code, Codex, DeepSeek Harness, ZCode | Claude Code, Codex, DeepSeek Harness |
-| Controlling apps that run as administrator | – | with a small helper you choose to install |
+| Agents for AIDA and for tidying memos | Claude Code, Codex, DeepSeek Harness, ZCode | Claude Code, Codex, DeepSeek Harness |
+| Controlling apps that run as administrator | – | not by default; with [a small helper](docs/INSTALL-windows.md#第一次用) you install yourself |
 
 The Windows version is newer, and parts of it have had less time on real hardware. If something is off, [tell us](https://github.com/Lunar13737/ds-control/issues/new/choose).
 
 ## Questions
+
+<details>
+<summary><b>Where does my data go, and how do I remove everything?</b></summary>
+<br>
+
+DS Control has no server and sends nobody usage data. Your dictation app handles your voice; features that use an Agent send the text they need to the Agent you chose. Your memos and settings stay after you uninstall, and the keyboard driver on Windows is removed separately. Item by item: [Permissions and data](docs/PRIVACY.md).
+
+</details>
 
 <details>
 <summary><b>Does it cost anything?</b></summary>
@@ -443,7 +453,7 @@ Yes. While a game is in front, DS Control steps aside and hands the controller o
 <summary><b>What if I press the wrong thing?</b></summary>
 <br>
 
-Sending takes three steps, and an Agent waits for your nod. When you put the controller down, lock it with R3 + R2: until you unlock it, no button does anything.
+Sending takes three steps, and by default an Agent waits for your nod. When you put the controller down, lock it with R3 + R2: until you unlock it, no button does anything.
 
 </details>
 
@@ -460,7 +470,7 @@ cd ds-control
 swift run ds-pad          # macOS
 ```
 
-On Windows, `scripts\win\bootstrap.ps1` sets up the tools and `scripts\win\build-app.ps1` builds the app. To work on the interface alone you need neither Swift nor a controller: `cd ui && npm run dev`.
+On Windows, `scripts\win\bootstrap.ps1` sets up the tools and `scripts\win\build-app.ps1` builds the app. To work on the interface alone you need neither Swift nor a controller: `cd ui && npm ci && npm run dev`.
 
 ## Contributing
 

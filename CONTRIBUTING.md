@@ -20,7 +20,13 @@ You need Node (the exact version is in `ui/.nvmrc`) and, for the app itself, Swi
 | The interface | `cd ui && npm ci && npm run build` | the same |
 | Run it | `swift run ds-pad` | `powershell -ExecutionPolicy Bypass -File scripts\win\build-app.ps1` |
 
-You can work on the interface on any system and without a controller: `cd ui && npm run dev`.
+You can work on the interface on any system, without Swift and without a controller. In a fresh clone, one line runs it:
+
+```sh
+cd ui && npm ci && npm run dev
+```
+
+The address it prints is the whole interface with sample data; add `#host=win` to see it as on Windows. New here? A better sentence or a crooked layout is a good first change.
 
 ## One computer is enough
 
@@ -51,7 +57,7 @@ For the last row:
 
 ## Checks
 
-Run what your change touches. CI runs all of it on every pull request.
+Run what your change touches. CI picks its checks by what a pull request changes: one that only edits the documents does not build the app.
 
 ```sh
 node scripts/check-locale-length.mjs       # text length; these are reminders, not failures

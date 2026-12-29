@@ -13,6 +13,9 @@ its first-run guide, and want you to finish the setup. Many of them have never h
 - Download only from the addresses in this file, or from the vendor's own site.
 - Never turn off a system protection (Gatekeeper, SmartScreen, SIP, driver signing), and never type or ask for a password or a key.
 - Before something that needs an administrator, costs money or replaces what the user already has, say what it is and wait for a yes.
+- Before you start, tell the user in a few sentences what you will install and what will need them. What each permission is for and
+  where their data goes: <https://github.com/Lunar13737/ds-control/blob/main/docs/PRIVACY.md>. The browser extension, the keyboard
+  driver and an Agent for AIDA are optional: say so, and leave out what they do not want.
 - Never edit DS Control's files (`config.json`, `local.json`). Its command line, `dsctl`, is the only way to change it.
 - If you cannot run commands on this computer, say so first. Then guide the user through the same steps, one at a time.
 
@@ -49,8 +52,8 @@ answer, tell the user and stop; do not take the app from anywhere else.
    Windows: run the file; the user presses **Install** in its window. DS Control needs no
    administrator, but its installer also offers the keyboard driver of section 3, which does, and then a restart: tell the user
    both first and let them answer. After the restart DS Control opens by itself.
-3. The app is free and signed with its own certificate, not one bought from Apple or Microsoft, so the system may stop it the first
-   time. Say so before it happens. The user decides and clicks: on macOS, System Settings › Privacy & Security › **Open Anyway**
+3. The app is free and has no certificate from Apple or Microsoft (on macOS it is signed with its own and not notarized; on Windows
+   it is not signed), so the system may stop it the first time. Say so before it happens. The user decides and clicks: on macOS, System Settings › Privacy & Security › **Open Anyway**
    (there for about an hour after macOS stopped it), or this line in Terminal, which takes the download's mark off this one app and opens it:
    `xattr -dr com.apple.quarantine "/Applications/DS Control.app" && open "/Applications/DS Control.app"`; on
    Windows, **More info › Run anyway**. Do not remove the quarantine mark or change any security setting for them.

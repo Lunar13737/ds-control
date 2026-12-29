@@ -20,7 +20,13 @@
 | 界面 | `cd ui && npm ci && npm run build` | 一样 |
 | 运行 | `swift run ds-pad` | `powershell -ExecutionPolicy Bypass -File scripts\win\build-app.ps1` |
 
-只改界面的话，什么系统都行，也不需要手柄：`cd ui && npm run dev`。
+只改界面的话，什么系统都行，不需要 Swift，也不需要手柄。在全新的克隆里一行就能跑起来：
+
+```sh
+cd ui && npm ci && npm run dev
+```
+
+打开它给的网址就是整个界面，用的是示例数据；后面加 `#host=win` 看 Windows 上的样子。第一次来，可以从改一句文案或修一处排版开始。
 
 ## 有一台电脑就够
 
@@ -51,7 +57,7 @@ DS Control 在 macOS 和 Windows 上是同一份代码。功能只写一次，�
 
 ## 检查
 
-改了什么就跑什么。每个 PR，CI 会全部跑一遍。
+改了什么就跑什么。CI 会按改动的范围选要跑的检查：只改说明文字的 PR 不会编译应用。
 
 ```sh
 node scripts/check-locale-length.mjs       # 文案长度；这是提醒，不算失败

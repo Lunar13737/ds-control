@@ -23,7 +23,9 @@
 
 语音、震动、自适应扳机，**在蓝牙下全部可用**，不受线缆限制。
 
-[由 Agent 安装](#由-agent-安装) · [功能](#功能) · [七套主题](#七套主题) · [快速上手](#快速上手) · [自行安装](#自行安装) · [供 Agent 使用](#供-agent-使用) · [支持情况](#支持情况) · [常见问题](#常见问题) · [从源码构建](#从源码构建) · [参与贡献](#参与贡献) · [为什么叫 DS Control](#为什么叫-ds-control) · [致谢](#致谢) · [许可证](#许可证)
+**使用要求**：一只 DualSense 或 DualSense Edge，加一台 Mac（Apple 芯片，macOS 14 或更新）或 64 位的 Windows 11 电脑。语音输入由你自己的输入法识别，中文推荐豆包；在 Windows 上使用豆包和手柄的麦克风，需要另装一个驱动，蓝牙下的麦克风仍是实验功能。鼠标、语音输入、提醒和随手记都不需要 Agent。
+
+[安装](#由-agent-安装) · [功能](#功能) · [快速上手](#快速上手) · [支持情况](#支持情况) · [权限与数据](docs/PRIVACY.zh-Hans.md) · [常见问题](#常见问题) · [参与贡献](#参与贡献)
 
 ## 由 Agent 安装
 
@@ -110,15 +112,15 @@ https://raw.githubusercontent.com/Lunar13737/ds-control/main/docs/agent-setup.md
 
 <img src="docs/readme/zh-Hans/dive.webp" alt="Agent 打开报销、拖动发票、点击提交，每一步都先请求授权；尝试删除发票时被拒绝" width="100%">
 
-手柄门禁的 Computer Use。Agent 操作电脑，每一步由你授权。
+手柄门禁的 Computer Use。Agent 操作电脑，默认每一步由你授权。
 
 <details>
 <summary><b>？ 详细说明，并让 Agent 演示</b></summary>
 <br>
 
 - **Agent 执行**：说一句“填写上海出差的报销单”，Agent 会自行点击、填写和拖动。
-- **你来授权**：每次操作之前，屏幕会框出目标位置，手柄同时震动提示。✕ 授权，○ 拒绝。
-- **权限设置**：每个应用、每个网站都可以单独设为“直接做”“要确认”或“交给人选”。放宽权限需要你在手柄上确认，Agent 无法自行更改。
+- **你来授权**：默认情况下，每次操作之前，屏幕会框出目标位置，手柄同时震动提示。✕ 授权，○ 拒绝。
+- **权限设置**：每个应用、每个网站都可以单独设为“直接做”“要确认”或“交给人选”。放宽权限需要你在手柄上确认，Agent 无法自行更改。这些设置只管通过 DS Control 做的操作。
 - **立即停止**：**同时按住 Create + Options**，随时有效。
 
 <!-- prompt dive -->
@@ -258,7 +260,7 @@ https://raw.githubusercontent.com/Lunar13737/ds-control/main/docs/agent-setup.md
 <br>
 
 - **保存位置**：每条随手记都是普通的文本文件，与录音一起保存在你的电脑上。
-- **由 Agent 整理**：开启后，每次录音结束，Agent 会将内容整理为标题和要点。
+- **由 Agent 整理**：默认关闭。开启后，每次录音结束，文字会发给你选择的 Agent，由它整理为标题和要点。
 - **提交 issue**：issue 是开发者记录问题和想法的条目。随手记可以直接提交到 GitHub 或 GitLab 仓库。没有账号时，随手记同样可以独立使用。
 
 <!-- prompt memo -->
@@ -356,7 +358,7 @@ https://raw.githubusercontent.com/Lunar13737/ds-control/main/docs/agent-setup.md
 2. **安装**：
    - **macOS**：打开 DMG，把 DS Control 拖进“应用程序”（Applications）。
    - **Windows**：双击下载的文件，点「安装」。
-3. **允许运行**：首次打开时，系统通常会显示警告。DS Control 是免费软件，使用自签名证书，没有购买苹果或微软的证书。
+3. **允许运行**：首次打开时，系统通常会显示警告。DS Control 是免费软件，没有购买苹果或微软的证书：Mac 版用自签名证书，没有经过苹果公证；Windows 版没有签名。请只从上面的发布页下载。
    - **macOS**：拖好以后，把这一行粘贴到“终端”里，按回车，DS Control 就会自己打开：
      ```sh
      xattr -dr com.apple.quarantine "/Applications/DS Control.app" && open "/Applications/DS Control.app"
@@ -370,13 +372,13 @@ https://raw.githubusercontent.com/Lunar13737/ds-control/main/docs/agent-setup.md
 > [!NOTE]
 > **在 Windows 上使用豆包语音输入**，需要另外安装驱动 [usbip-win2](https://github.com/vadimgrn/usbip-win2)，因为豆包只响应真实键盘。DS Control 已附带该驱动，安装时会一起装：经你确认后才装，装完重启一次电脑。当时没装，之后可以在新手引导或设置里补装。未安装时，按住触控板不会出现文字。
 
-更新、卸载和更多细节：[macOS](docs/INSTALL.md) · [Windows](docs/INSTALL-windows.md)。`SHA256SUMS.txt` 可以核对文件。
+更新、卸载和更多细节：[macOS](docs/INSTALL.md) · [Windows](docs/INSTALL-windows.md)。要哪些权限、数据去哪：[权限与数据](docs/PRIVACY.zh-Hans.md)。`SHA256SUMS.txt` 可以核对文件有没有下载完整；它和安装包在同一个页面，不能证明是谁发布的。
 
 ## 供 Agent 使用
 
 DS Control 附带命令行工具 `dsctl`，以及指导 Agent 使用它的 Skill。应用会为电脑上已有的 Agent 自动安装 Skill，可以在设置中关闭。
 
-**目前支持四种 Agent Harness**：Claude Code、Codex、DeepSeek Harness，以及 Mac 上的 ZCode。AIDA 和随手记整理都由它们运行。之后会支持更多，见[蓝图](ROADMAP.zh-Hans.md#接下来)。
+**目前支持四种 Agent Harness**：Claude Code、Codex、DeepSeek Harness，以及 Mac 上的 ZCode。AIDA 和随手记整理都由它们运行，各系统能用哪些见[支持情况](#支持情况)。之后会支持更多，见[蓝图](ROADMAP.zh-Hans.md#接下来)。
 
 之后用日常语言说明需求即可：
 
@@ -395,12 +397,20 @@ DS Control 附带命令行工具 `dsctl`，以及指导 Agent 使用它的 Skill
 | 在蓝牙下使用手柄麦克风 | ✓ | ✓ 实验功能 |
 | 在应用中使用 Reach；安装扩展后支持 Chrome、Edge | ✓ | ✓ |
 | Free Dive 和 AIDA | ✓ | ✓ |
-| AIDA 支持的 Agent | Claude Code、Codex、DeepSeek Harness、ZCode | Claude Code、Codex、DeepSeek Harness |
-| 操作以管理员身份运行的程序 | – | 需要自行选择安装辅助程序 |
+| AIDA 和随手记整理支持的 Agent | Claude Code、Codex、DeepSeek Harness、ZCode | Claude Code、Codex、DeepSeek Harness |
+| 操作以管理员身份运行的程序 | – | 默认不行，[另装辅助程序](docs/INSTALL-windows.md#第一次用)后可以 |
 
 Windows 版推出较晚，部分功能在真机上的测试还不充分。如遇问题，请[告诉我们](https://github.com/Lunar13737/ds-control/issues/new/choose)。
 
 ## 常见问题
+
+<details>
+<summary><b>我的数据会传到哪里？怎么卸载干净？</b></summary>
+<br>
+
+DS Control 没有服务器，也不会把使用数据发给任何人。语音由你的输入法处理；用到 Agent 的功能，会把相关文字发给你选择的 Agent。卸载后会保留随手记和设置，Windows 的键盘驱动也需要另行卸载。逐项说明见[权限与数据](docs/PRIVACY.zh-Hans.md)。
+
+</details>
 
 <details>
 <summary><b>需要付费吗？</b></summary>
@@ -438,7 +448,7 @@ DS Control 完全免费，也没有付费版。你使用的 Agent 可能由其�
 <summary><b>如何避免误触？</b></summary>
 <br>
 
-发送需要三个动作，Agent 操作前需要你授权。暂时不用时，按 R3 + R2 锁住手柄，解锁之前按键均不生效。
+发送需要三个动作，Agent 操作前默认需要你授权。暂时不用时，按 R3 + R2 锁住手柄，解锁之前按键均不生效。
 
 </details>
 
@@ -455,7 +465,7 @@ cd ds-control
 swift run ds-pad          # macOS
 ```
 
-在 Windows 上，`scripts\win\bootstrap.ps1` 安装工具，`scripts\win\build-app.ps1` 构建应用。如果只修改界面，则不需要 Swift 和手柄：`cd ui && npm run dev`。
+在 Windows 上，`scripts\win\bootstrap.ps1` 安装工具，`scripts\win\build-app.ps1` 构建应用。如果只修改界面，则不需要 Swift 和手柄：`cd ui && npm ci && npm run dev`。
 
 ## 参与贡献
 
