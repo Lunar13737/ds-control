@@ -9,6 +9,23 @@ For the maintainer. A release is a tag `v<VERSION>` on `main`, a package for eac
 - **The website**: [site.yml](../.github/workflows/site.yml) puts it out after a merge to `main`. In Settings › Pages, Source is
   “GitHub Actions”.
 
+## When GitHub has no Mac free
+
+The macOS job then ends after 15 minutes without having begun, and the Windows package is there. Run it again, or make the
+macOS package on the maintainer's Mac:
+
+```sh
+node scripts/release-on-this-mac.mjs v<VERSION>      # --dry-run: everything but the draft
+```
+
+It takes the tag fresh from GitHub, signs with the published certificate, checks the package, adds the Windows package of
+that tag's run and makes the draft. Read it, then press Publish.
+
+**That Mac is not a runner of this repository, and must not become one.** GitHub advises against runners of one's own on
+[public repositories](https://docs.github.com/en/actions/reference/security/secure-use): anyone can open a pull request that
+runs on them, and the approval of an environment does not keep them apart. The script starts only by hand, on a Mac that
+has the certificate and a `gh` login that may make releases.
+
 ## Before a Windows package: the microphone on real Windows
 
 Required whenever something changed since the last package in `Sources/DSAudio/USBIP*`, the voice part of
