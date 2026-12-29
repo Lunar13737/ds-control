@@ -66,7 +66,7 @@ export interface Microphone { enabled: boolean; fallback: string | null; current
 export type HandoffEdge = 'none' | 'left' | 'right' | 'top' | 'bottom'
 /** Multi-Mac (multi-mac-forwarding.md): `controllerLink` is the controller's real link on the Mac it is connected to, while one Mac drives the other. */
 /** HANDOFF-RECONNECT: why the two Macs do not link (only while there is no link). */
-export type HandoffProblem = 'passphrase' | 'refused' | 'unreachable' | 'denied'
+export type HandoffProblem = 'passphrase' | 'refused' | 'unreachable' | 'denied' | 'cipher'
 /** HOP-MANY: one typed address: the computer linked there, or why none is. */
 export interface HandoffHost { address: string; peer: string | null; problem?: HandoffProblem | null; peerVersion?: number | null }
 /** HOP-WHEEL: a computer of the round, this one (`own`) included, clockwise from it. `key`: `""` this one, its address, or `=name`

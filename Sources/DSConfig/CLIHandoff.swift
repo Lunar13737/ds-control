@@ -64,7 +64,7 @@ package enum CLIHandoff {
         if let problem = host.problem, problems.contains(problem) { return L10n.of("cli.handoff.problem", problem + ".status") }
         return L10n.t("cli.handoff.searching.status")
     }
-    static let problems = ["passphrase", "refused", "unreachable", "denied"]
+    static let problems = ["passphrase", "refused", "unreachable", "denied", "cipher"]
     /// Linked, and where the controller is; or why not, and the next step.
     static func state(_ s: CLIHandoffState) -> [String] {
         var lines: [String] = []
@@ -264,7 +264,7 @@ package struct CLIHandoffState {
     /// The other Mac answered with another protocol version.
     package var peerVersion: Int?
     package var version: Int
-    /// `passphrase`, `refused`, `unreachable`, `denied`, nil.
+    /// `passphrase`, `refused`, `unreachable`, `denied`, `cipher`, nil.
     package var problem: String?
     package var listening: Bool
     /// `local`, `remote` (the controller drives the other Mac), `controlled` (the other Mac's controller drives this one).

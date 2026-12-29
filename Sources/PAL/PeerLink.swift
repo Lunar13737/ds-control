@@ -15,6 +15,8 @@ public enum PeerProblem: String, Sendable {
     case unreachable
     /// The system does not let DS Control use the local network.
     case denied
+    /// This computer's policy leaves out the encryption the link needs (a company's cipher order on Windows).
+    case cipher
 }
 
 public struct PeerLinkSettings: Equatable, Sendable {

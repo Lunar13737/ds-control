@@ -19,6 +19,11 @@ vi.mock('three', async importOriginal => ({ ...(await importOriginal<typeof impo
   shadowMap = { enabled: false }; properties = { get: () => ({}) }; getContext() { return { isContextLost: () => false } } setRenderTarget() {} setScissorTest() {} resetState() {}
 } }))
 vi.mock('three/examples/jsm/loaders/GLTFLoader.js', () => ({ GLTFLoader: class { load(_url: string, ready: typeof gpuBoundary.loaded[number]) { gpuBoundary.loaded.push(ready) } } }))
+// A frame tells the time of its window, but `performance.now()` here counts from the start of the worker, which has run other
+// files before. Every tween would stand before its start for as long as those took, drawing on each frame, and on a slow
+// machine a test never got past it. In a browser the two are one clock.
+const nextFrame = window.requestAnimationFrame.bind(window)
+window.requestAnimationFrame = run => nextFrame(() => run(performance.now()))
 class ResizeObserverBoundary { observe() {} unobserve() {} disconnect() {} }
 vi.stubGlobal('ResizeObserver', ResizeObserverBoundary)
 // jsdom has no modal dialogs; the page's own confirm only needs open/close.

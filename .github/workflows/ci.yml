@@ -144,6 +144,10 @@ jobs:
           swift-build: 6.4.3-RELEASE
       - run: ./scripts/win/webview2.ps1
         shell: powershell
+      # GitHub's image sets a cipher policy without the pre-shared key suites that Hop uses and every ordinary Windows has.
+      - name: The cipher suites Windows comes with
+        run: Remove-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002' -Name Functions -ErrorAction SilentlyContinue
+        shell: powershell
       # Prints how long the build and the tests took. Which is faster here, with -O or without, is not measured yet.
       - run: node scripts/swift-test-fast.mjs ${{ inputs.optimized && '-O' || '' }}
 
@@ -159,4 +163,5 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "$RESULTS"
-          case " $RESULTS " in *failure*|*cancelled*) exit 1 ;; esac
+          # Only these two pass: a job no machine was found for is "abandoned", neither failed nor cancelled (2026-12-29).
+          for result in $RESULTS; do case "$result" in success|skipped) ;; *) echo "::error::A check ended as $result"; exit 1 ;; esac; done

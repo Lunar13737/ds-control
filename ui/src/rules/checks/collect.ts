@@ -233,6 +233,8 @@ export const pageName = (): string => squash([...document.querySelectorAll('head
 
 /** 点第 `index` 个分页，等它停下来。 */
 export async function openTab(index: number): Promise<boolean> {
+  // On a slow machine the page can still be the empty one when it first holds still: its tabs come with its data.
+  for (let i = 0; i < 100 && !subTabs()[index]; i++) await wait(100)
   const tab = subTabs()[index]
   if (!tab) throw new Error(`no sub-tab ${index}`)
   tab.click()

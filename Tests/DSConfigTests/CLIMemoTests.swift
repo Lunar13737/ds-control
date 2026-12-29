@@ -131,7 +131,7 @@ final class CLIMemoTests: XCTestCase {
         for line in ["memo", "memo notes", "memo note 20261127-210512", "memo tags", "memo versions 20261127-210512", "memo undo 20261127-210512",
                      "memo restore 20261127-210512 1", "memo tag add 待办 --note 20261127-210512", "memo tag remove 工作", "memo tag rename 工作 事务",
                      "memo raise 20261127-210512 --to team/app", "memo remove 20261127-210512", "memo repo add https://github.com/team/app",
-                     "memo repo remove team/app", "memo folder /tmp"] {
+                     "memo repo remove team/app", "memo folder /"] {
             let reply = lab.dsctl(line)
             XCTAssertEqual(reply.code, "NEEDS_APP", "\(line): \(reply.text)")
         }

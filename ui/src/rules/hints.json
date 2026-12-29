@@ -187,6 +187,7 @@
     "handoff.computer.empty.hint": "情境",
     "handoff.computer.drop.hint": "情境",
     "handoff.passphrase.new.hint": "占位",
+    "handoff.problem.cipher.hint": "条件",
     "handoff.problem.denied.hint": "条件",
     "handoff.problem.passphrase.hint": "条件",
     "handoff.problem.refused.hint": "条件",
