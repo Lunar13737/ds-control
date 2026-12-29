@@ -71,6 +71,8 @@ final class AidaAgentsTests: XCTestCase {
             let rules = AidaTurn.rules(on: system), go = CLIGo.around(on: system)
             XCTAssertTrue(rules.contains("Free Dive is one of DS Control's main features")); XCTAssertTrue(rules.contains("\n\(go.begin)\n?\n")); XCTAssertTrue(rules.contains("\n\(go.end)\n"))
             XCTAssertTrue(rules.contains("A line that is only a number clicks that element"), "it once numbered its lines, and 1 and 2 were Restore and Close")
+            // Told where to look, it sent the user to a Free Dive window that there is not (2026-12-29).
+            XCTAssertTrue(rules.contains("starts it when it is not open")); XCTAssertTrue(rules.contains("Free Dive has no window"))
             // A chat that goes on was told the rules before they named it.
             XCTAssertTrue(AidaTurn.prompt("hi", front: nil, rules: false, on: system).contains("Free Dive: you working this computer"))
         }

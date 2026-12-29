@@ -202,6 +202,12 @@ final class CLITests: XCTestCase {
         XCTAssertEqual(try CLISpell.actionSpec(["open", "packaged"]), .open("win:aumid:Pkg_1!App"))
         XCTAssertEqual(try CLISpell.actionSpec(["open", "Google", "Chrome"]), .open(#"win:path:C:\Chrome\chrome.exe"#))
         XCTAssertEqual(try CLISpell.actionSpec(["open", "wt.exe"]), .open("wt.exe"))
+        // What Free Dive starts, and how the program is known once it runs.
+        for name in ["google chrome", "chrome.exe", "chrome", "Google"] {
+            guard case .one(let app) = InstalledApps.called(name) else { XCTFail(name); continue }
+            XCTAssertTrue(app.isCalled(#"win:path:D:\Other\CHROME.EXE"#)); XCTAssertTrue(app.isCalled("win:exe:chrome.exe")); XCTAssertFalse(app.isCalled("win:exe:edge.exe"))
+        }
+        XCTAssertEqual(InstalledApps.called("shutdown.exe"), .none, "only what is in the Start menu")
         // Its settings stand under the file's name: found there, and no second set is begun.
         let kept = try Configuration.candidate(Data(#"{"schemaVersion":2,"apps":{"app:chrome":{"base":{"circle":"copy"}}}}"#.utf8), cli: .init())
         for name in ["Google Chrome", "chrome.exe"] { XCTAssertEqual(try CLISpell.app(name, in: kept).id, "win:exe:chrome.exe", name) }

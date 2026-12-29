@@ -55,7 +55,7 @@ package final class PickPresenceControl {
     /// An announcement is being made. Returns how long the session-start cue lasts (0 when none played), so the
     /// announcement's own cue can follow it instead of cutting it off.
     package func announced(_ what: PickAnnouncement) -> Double {
-        let lead = apply(state.announced(pid: what.pid, bringsForward: what.kind == .activate, asks: what.asks, step: what.step,
+        let lead = apply(state.announced(pid: what.pid, bringsForward: what.kind == .activate && what.pid != AgentPickService.noProcess, asks: what.asks, step: what.step,
                                          why: what.why, token: what.token, boxes: what.boxes))
         let busy = isBusy()
         if busy { idleSerial += 1 } else { busyChanged(false) }

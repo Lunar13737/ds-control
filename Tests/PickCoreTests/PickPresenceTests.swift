@@ -469,6 +469,42 @@ final class PickPresenceTests: XCTestCase {
         XCTAssertEqual(rig.display.calls, ["target 42", "target none", "target 42", "target none"])
     }
 
+    /// 2026-12-29, Windows: "open GitHub" with Chrome closed ended at `No running app matches`.
+    func testATargetThatIsNotOpenIsStartedAnnouncedAndBound() {
+        let saved = InstalledApps.provider; defer { InstalledApps.provider = saved }
+        InstalledApps.provider = { [.init(id: "com.google.Chrome", name: "Google Chrome", path: ""), .init(id: "com.example.draw", name: "Draw One", path: ""),
+                                    .init(id: "com.example.draw2", name: "Draw Two", path: "")] }
+        let rig = Rig()
+        var time = 0.0, opened: [String] = [], apps: [AgentPickService.AppRef] = [(1, "com.example.chat", "Chat")]
+        var reply: Result<CLIPickTargetInfo, CLIPickListError>?
+        func ask(_ query: String) { reply = nil; rig.service.pickTarget(query: query, clear: false) { reply = $0 } }
+        func code() -> String? { if case .failure(let error)? = reply { return error.code }; return nil }
+        rig.service.uptime = { time }
+        rig.service.runningApps = { apps }
+        rig.service.openApp = { proof, id in XCTAssertTrue(proof.cueFelt); opened.append(id); return true }
+
+        ask("google chrome")
+        for _ in 0..<4 where opened.isEmpty { rig.runTimers() }
+        XCTAssertEqual(opened, ["com.google.Chrome"]); XCTAssertTrue(rig.cues.contains(.front)); XCTAssertNil(reply, "no window yet")
+        apps.append((50, "com.google.Chrome", "Google Chrome")); rig.front = apps[1]
+        rig.runTimers()
+        XCTAssertEqual(try? reply?.get().pinned?.pid, 50)
+        ask("google chrome")
+        XCTAssertEqual(opened.count, 1, "an open one is only bound")
+
+        ask("draw"); XCTAssertEqual(code(), "AMBIGUOUS_TARGET")
+        ask("nothing"); XCTAssertEqual(code(), "NOT_FOUND")
+        ask("previous"); XCTAssertEqual(opened.count, 1)
+
+        ask("draw one")
+        for _ in 0..<4 where opened.count == 1 { rig.runTimers() }
+        time = 60; rig.runTimers()
+        XCTAssertEqual(code(), "NOT_PICKABLE", "no window came"); XCTAssertEqual(rig.service.pinnedApp?.pid, 50, "the target stays")
+
+        rig.service.controllerHere = { false }
+        ask("draw two"); XCTAssertEqual(code(), "CONTROLLER_AWAY"); XCTAssertEqual(opened.count, 2)
+    }
+
     func testBindingReportsTheAccessibilitySwitch() {
         let rig = Rig()
         let ax = PickFakeSource()
