@@ -38,6 +38,8 @@ DS Control is free and has no paid certificate from Apple or Microsoft, so your 
 - On Windows, the installer also puts in a keyboard driver, so that the controller can start Doubao, which listens only to real keyboards. Windows asks once
   whether to allow it, and you restart the computer once after that. You can leave it out and add it later in
   Settings › Controller; everything else works without it.
+- If you switch between computers with Hop: after this update, enter the passphrase again on each Windows computer. Earlier versions
+  did not keep it there after DS Control was closed.
 - The Windows version is newer, and parts of it have had less time on real hardware.
 - In a few full-screen games and programs that keep putting themselves on top, our floating windows can be covered or flicker.
 - When an Agent is about to insert a very long text, the end of the preview does not fit on the screen.
@@ -79,6 +81,7 @@ DS Control 是免费软件，没有购买苹果或微软的证书，所以第一
 ## 使用前请了解
 
 - 在 Windows 上，安装程序会一起装上键盘驱动：豆包只响应真实键盘，有了它，手柄才能启动豆包语音输入。Windows 会询问一次是否允许，装好后需要重启一次电脑。也可以先不装，以后在设置 › 手柄中补装，其他功能不受影响。
+- 用多机切换的话：这次更新后，要在每台 Windows 电脑上重新填一次配对口令。以前的版本在 Windows 上退出 DS Control 就会丢掉口令。
 - Windows 版较新，部分功能在真机上试用的时间还不长。
 - 少数全屏游戏和一直把自己放在最前面的软件，可能会盖住悬浮窗，或让它闪烁。
 - Agent 要填入的文字很长时，预览的末尾在屏幕上显示不下。
