@@ -67,6 +67,9 @@ public final class WindowsPeerLink: PeerLink, @unchecked Sendable {
         // The other one closed during the handshake (a Windows server does on a wrong key), or Schannel said the
         // records do not decrypt: the passphrases differ.
         case 0xFFFF_FFFF, 0x8009_0330, 0x8009_030F, 0x8009_0326, 0x8009_0304: return .passphrase
+        // SEC_E_ALGORITHM_MISMATCH, dialling or answering: a policy sets this computer's cipher suites and has none with
+        // a pre-shared key (as GitHub's Windows Server images do). Windows as it is installed has them.
+        case 0x8009_0331: return .cipher
         default: return nil
         }
     }

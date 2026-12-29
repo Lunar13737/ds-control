@@ -138,7 +138,7 @@ final class CLIThisMacTests: XCTestCase {
         XCTAssertTrue(reply.text.contains("install the same DS Control"), reply.text)
 
         host.handoff.peerVersion = nil
-        for problem in ["passphrase", "refused", "unreachable", "denied"] {
+        for problem in ["passphrase", "refused", "unreachable", "denied", "cipher"] {
             host.handoff.problem = problem
             reply = host.dsctl("handoff")
             let at = try XCTUnwrap(reply.lines.firstIndex { $0.hasPrefix("Not linked") }, "\(problem): \(reply.text)")

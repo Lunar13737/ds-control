@@ -30,6 +30,7 @@ const problemText: Record<HandoffProblem, readonly [string, string]> = {
   refused: [t('handoff.problem.refused.status'), t('handoff.problem.refused.hint')],
   unreachable: [t('handoff.problem.unreachable.status'), t('handoff.problem.unreachable.hint')],
   denied: [t('handoff.problem.denied.status'), t('handoff.problem.denied.hint')],
+  cipher: [t('handoff.problem.cipher.status'), t('handoff.problem.cipher.hint')],
 }
 const minimumPassphrase = 8
 /** 20 characters from an unambiguous alphabet: about 98 bits, so the passphrase cannot be guessed from a captured handshake. */

@@ -103,6 +103,7 @@ final class WindowsPeerLinkTests: XCTestCase {
         XCTAssertEqual(WindowsPeerLink.problem(socket: 10061), .refused)
         for error: UInt32 in [10060, 10065, 10051, 11001] { XCTAssertEqual(WindowsPeerLink.problem(socket: error), .unreachable) }
         XCTAssertEqual(WindowsPeerLink.problem(handshake: 0x8009_0330), .passphrase)
+        XCTAssertEqual(WindowsPeerLink.problem(handshake: 0x8009_0331), .cipher)
         XCTAssertTrue(WindowsPeerLink.isThisComputer("127.0.0.1") && WindowsPeerLink.isThisComputer("localhost"))
         XCTAssertFalse(WindowsPeerLink.isThisComputer("192.168.1.20"))
     }

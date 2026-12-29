@@ -91,7 +91,7 @@ final class WindowsAidaTests: XCTestCase {
                                             clear: clear ? .init(solid: [], handle: .zero) : nil, card: clear ? nil : .init(margin: 18, least: (320, 320)))
             defer { window.close(); settled() }
             func frame() throws -> CGRect { settled(); var at = RECT(); GetWindowRect(try XCTUnwrap(FindWindowW(nil, Array(title.utf16) + [0])), &at); return CGRect(x: Double(at.left), y: Double(at.top), width: Double(at.right - at.left), height: Double(at.bottom - at.top)) }
-            let home = CGRect(x: 120, y: 90, width: 900, height: 1000)
+            let home = CGRect(x: 120, y: 90, width: 700, height: 600)   // Windows makes no window larger than the screen, and a CI machine has 1024 × 768
             window.put(home); XCTAssertEqual(try frame(), home); XCTAssertFalse(window.visible)
             guard clear else { continue }
             let over = DispatchSemaphore(value: 0)
