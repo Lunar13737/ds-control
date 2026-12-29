@@ -3,6 +3,21 @@ import DSBase
 import DSConfig
 import DSRuntime
 import Foundation
+import PAL
+
+/// The passphrase of Hop in a system's own store of secrets. A secret it did not take is said, or it is only missed after the next start.
+package final class SecretSettings: SettingsDefaults {
+    private let store: any SecretStore, say: (String) -> Void
+    package init(_ store: any SecretStore, say: @escaping (String) -> Void) { self.store = store; self.say = say }
+    package func data(forKey key: String) -> Data? { store.read(key) }
+    package func string(forKey key: String) -> String? { store.read(key).flatMap { String(data: $0, encoding: .utf8) } }
+    package func object(forKey key: String) -> Any? { string(forKey: key) }
+    package func bool(forKey key: String) -> Bool { false }
+    package func set(_ value: Any?, forKey key: String) {
+        let text = value as? String ?? ""
+        if !store.write(key, text.isEmpty ? nil : Data(text.utf8)) { say(L10n.t("app.main.secret.notKept.status")) }
+    }
+}
 
 package struct AppSettings {
     package let store: ConfigurationStore
@@ -12,7 +27,7 @@ package struct AppSettings {
     package let problem: String?
 
     /// `move`: brings in what an older version kept elsewhere, through the transaction, and answers the configuration after it.
-    package static func open(_ found: Configuration.Resolution, arguments: [String], writer: String, local: LocalStore,
+    package static func open(_ found: Configuration.Resolution, arguments: [String], writer: String, local: LocalStore, secrets: any SettingsDefaults,
                              move: Part<(_ path: String, _ transaction: ConfigTransaction) -> Configuration>, say: @escaping (String) -> Void) -> AppSettings {
         let named = arguments.firstIndex(of: "--config").flatMap { arguments.dropFirst($0 + 1).first }
         let asked = Paths.expandingTilde(named ?? found.path ?? AppFolders.configuration() + "/config.json")
@@ -25,6 +40,7 @@ package struct AppSettings {
         Assets.shared = Assets(root: folder)
         ConfigurationStore.writer = writer
         local.log = say
+        local.secrets = secrets
         local.use(directory: folder.path)
         // AC-CORE: every write goes through the transaction, into history/ beside the file; what is moved in too.
         let transaction = ConfigTransaction(history: ConfigHistory(directory: folder.appendingPathComponent("history", isDirectory: true)))

@@ -68,7 +68,7 @@ final class AppSettingsTests: XCTestCase {
         let path = Paths.standardized(folder.path) + "/config.json"
         var said: [String] = [], moved: String?
         func open(_ found: Configuration.Resolution, move: Part<(String, ConfigTransaction) -> Configuration> = .absent(because: "a test")) -> AppSettings {
-            AppSettings.open(found, arguments: ["--config", path], writer: "test", local: LocalStore(), move: move, say: { said.append($0) })
+            AppSettings.open(found, arguments: ["--config", path], writer: "test", local: LocalStore(), secrets: SecretSettings(FakeSecretStore(), say: { XCTFail($0) }), move: move, say: { said.append($0) })
         }
         let first = open(.init(configuration: .shipped, diagnostics: [], path: nil), move: .here({ path, _ in
             moved = path
@@ -81,6 +81,28 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertFalse(broken.fresh, "something is kept beside it: this is not the first time"); XCTAssertNotNil(broken.problem); XCTAssertEqual(said.last, "line 3")
     }
 
+    /// 2026-12-29: on Windows nothing kept the passphrase, and Hop was off after every quit and update.
+    func testThePassphraseIsThereAfterTheNextStart() throws {
+        let kept = (Assets.shared, Configuration.live, ConfigurationStore.writer)
+        let folder = try ConfigFixture.directory(), store = FakeSecretStore(), key = "handoffPassphrase"
+        defer { (Assets.shared, Configuration.live, ConfigurationStore.writer) = kept; try? FileManager.default.removeItem(at: folder) }
+        let path = Paths.standardized(folder.path) + "/config.json"
+        var said = 0
+        func launch() -> LocalStore {
+            let local = LocalStore()
+            _ = AppSettings.open(Configuration.resolve(arguments: ["--config", path]), arguments: ["--config", path], writer: "test", local: local,
+                                 secrets: SecretSettings(store, say: { _ in said += 1 }), move: .absent(because: "a test"), say: { _ in })
+            return local
+        }
+        XCTAssertNil(launch().string(forKey: key))
+        launch().set("not a real 口令", forKey: key)
+        XCTAssertEqual(launch().string(forKey: key), "not a real 口令"); XCTAssertEqual(said, 0)
+        launch().set("", forKey: key)
+        XCTAssertNil(store.secrets[key], "turned off: nothing is kept")
+        store.refuses = true
+        launch().set("another", forKey: key); XCTAssertEqual(said, 1, "a refusal is said")
+    }
+
     /// The Windows installer asks for the language before DS Control has run: the guide still begins, in that language.
     func testTheInstallersLanguageIsNotAnEarlierRun() throws {
         let kept = (Assets.shared, Configuration.live, ConfigurationStore.writer)
@@ -89,7 +111,7 @@ final class AppSettingsTests: XCTestCase {
         let path = Paths.standardized(folder.path) + "/config.json"
         func launch(_ body: String?) throws -> AppSettings {
             if let body { try Data(body.utf8).write(to: URL(fileURLWithPath: path)) }
-            return AppSettings.open(Configuration.resolve(arguments: ["--config", path]), arguments: ["--config", path], writer: "test", local: LocalStore(), move: .absent(because: "a test"), say: { XCTFail($0) })
+            return AppSettings.open(Configuration.resolve(arguments: ["--config", path]), arguments: ["--config", path], writer: "test", local: LocalStore(), secrets: SecretSettings(FakeSecretStore(), say: { XCTFail($0) }), move: .absent(because: "a test"), say: { XCTFail($0) })
         }
         let first = try launch(#"{"schemaVersion":1,"appearance":{"language":"en"}}"#)
         var expected = Configuration.shipped; expected.appearance.language = "en"
@@ -113,7 +135,7 @@ final class AppSettingsTests: XCTestCase {
             if let body { try Data("{\"schemaVersion\":1,\"triggers\":{\(body)}}".utf8).write(to: URL(fileURLWithPath: path)) }
             let found = Configuration.resolve(arguments: ["--config", path])
             XCTAssertEqual(found.diagnostics, [])
-            return AppSettings.open(found, arguments: ["--config", path], writer: "test", local: LocalStore(), move: .absent(because: "a test"), say: { XCTFail($0) }).store.current
+            return AppSettings.open(found, arguments: ["--config", path], writer: "test", local: LocalStore(), secrets: SecretSettings(FakeSecretStore(), say: { XCTFail($0) }), move: .absent(because: "a test"), say: { XCTFail($0) }).store.current
         }
         XCTAssertEqual(try launch("\"double:r1\":\"memo_record\"").triggers[chord], .aida_toggle)
         XCTAssertEqual(try Configuration.validated(Data(contentsOf: URL(fileURLWithPath: path))).triggers[chord], .aida_toggle, "it is in the file")

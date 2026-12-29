@@ -112,9 +112,8 @@ let source: CGEventSource? = CGEventSource(stateID: .hidSystemState)
 Desktop.dryRun=dryRun
 Desktop.coordinator.keyboard.dryRun=dryRun
 let appSettings:AppSettings? = appMode.map { _ in
-    LocalStore.shared.secrets = UserDefaults.standard
     // CFG-CORE: the UserDefaults settings move into the configuration and local.json, once.
-    return AppSettings.open(configurationResolution,arguments:args,writer:ConfigurationStore.appBuild,local:.shared,move:.here({path,transaction in
+    return AppSettings.open(configurationResolution,arguments:args,writer:ConfigurationStore.appBuild,local:.shared,secrets:UserDefaults.standard,move:.here({path,transaction in
         let migration=SettingsMigration.run(configurationResolution.configuration,defaults:.standard,local:LocalStore.shared,
                                             fileSound:configurationResolution.diagnostics.isEmpty) {
             try ConfigurationStore.commitAtLaunch($0,over:configurationResolution.configuration,path:path,actor:.import,transaction:transaction)

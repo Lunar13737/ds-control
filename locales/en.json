@@ -1195,6 +1195,7 @@
   "app.main.microphone.status": "Microphone: {name}",
   "app.main.migration.moved.status": "⚙️ Old settings moved to config file: {separator}",
   "app.main.migration.skipped.status": "⚠️ Invalid old settings, not moved: {separator}",
+  "app.main.secret.notKept.status": "⚠️ The Hop passphrase could not be saved; enter it again after the next start",
   "app.main.notDetected.name": "Not detected; check the USB cable",
   "app.main.overrideInvalid.status": "Config override invalid; using built-in defaults",
   "app.main.refresh.busy.status": "Refreshing; wait",
