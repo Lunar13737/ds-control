@@ -2,7 +2,7 @@
 // 手柄 ↓ 走遍每一站且每一下恰好一个提示、键帽切换（手柄 / 交换确认 / 键盘）、兼容键往返、○ 一层一层回到页签、进去再回来、
 // 翻页后没有残留。新迁移的页加一行 `stagePages` 即可（漏加时 rules/walk.test.tsx 会失败）；
 // 单跑一页：`npx vitest run src/test/stagePages -t 装备栏`。`part` 把页分给 stagePages.1–5.test.tsx，只为并行跑（vitest 按文件分工）。
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { backHome, compatKeyProblems, cueProblems, enterAndBack, keycapProblems, leftovers, mountApp, stageFixture, stateProblems, unnamed, unreached, walkDown } from './padRig'
 
 export interface StagePage {
@@ -48,6 +48,8 @@ export function runStagePages(part: StagePage['part']) {
       const rig = await mountApp(stageFixture())
       await rig.open(page, section)
       rig.mode()
+      // The dice are thrown as the page opens; their history has stations once they lie, sooner or later by the clock.
+      if (section === '掷骰子') await vi.waitFor(() => { if (!document.querySelector('textarea[readonly]')) throw new Error('still rolling') }, 15_000)
 
       expect(unnamed(), '读屏名称：每一站都要有名字（aria-label、文字或 label）').toEqual([])
       expect(stateProblems(), '当前状态：翻页条恰好一个选中，aria 状态值合法，一块清单最多一行 aria-current').toEqual([])
