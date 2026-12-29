@@ -3,6 +3,7 @@
 // 翻页后没有残留。新迁移的页加一行 `stagePages` 即可（漏加时 rules/walk.test.tsx 会失败）；
 // 单跑一页：`npx vitest run src/test/stagePages -t 装备栏`。`part` 把页分给 stagePages.1–5.test.tsx，只为并行跑（vitest 按文件分工）。
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { DiceWorld } from '../lab/dice/physics'
 import { backHome, compatKeyProblems, cueProblems, enterAndBack, keycapProblems, leftovers, mountApp, stageFixture, stateProblems, unnamed, unreached, walkDown } from './padRig'
 
 export interface StagePage {
@@ -41,15 +42,19 @@ export const stagePages: StagePage[] = [
 export function runStagePages(part: StagePage['part']) {
   const realHeight = window.innerHeight
   beforeAll(() => { Object.defineProperty(window, 'innerHeight', { configurable: true, value: 100_000 }) })
-  afterAll(() => { Object.defineProperty(window, 'innerHeight', { configurable: true, value: realHeight }) })
+  afterAll(() => { vi.restoreAllMocks(); Object.defineProperty(window, 'innerHeight', { configurable: true, value: realHeight }) })
 
   describe('ST-15 共享回归：已迁移的页', () => {
     for (const { page, section, enter } of stagePages.filter(page => page.part === part)) it(`${page}${section ? ` › ${section}` : ''}`, async () => {
+      // The dice are thrown as the page opens, by chance and by the clock: here they lie at once, so their history is always a station.
+      if (section === '掷骰子') {
+        vi.spyOn(DiceWorld.prototype, 'advance').mockImplementation(function (this: DiceWorld) { this.settled = true })
+        vi.spyOn(DiceWorld.prototype, 'results').mockReturnValue([4])
+      }
       const rig = await mountApp(stageFixture())
       await rig.open(page, section)
       rig.mode()
-      // The dice are thrown as the page opens; their history has stations once they lie, sooner or later by the clock.
-      if (section === '掷骰子') await vi.waitFor(() => { if (!document.querySelector('textarea[readonly]')) throw new Error('still rolling') }, 15_000)
+      if (section === '掷骰子') await vi.waitFor(() => expect(document.querySelector('textarea[readonly]'), 'the first throw is in the history').not.toBeNull())
 
       expect(unnamed(), '读屏名称：每一站都要有名字（aria-label、文字或 label）').toEqual([])
       expect(stateProblems(), '当前状态：翻页条恰好一个选中，aria 状态值合法，一块清单最多一行 aria-current').toEqual([])

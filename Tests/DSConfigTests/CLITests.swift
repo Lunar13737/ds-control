@@ -207,7 +207,14 @@ final class CLITests: XCTestCase {
             guard case .one(let app) = InstalledApps.called(name) else { XCTFail(name); continue }
             XCTAssertTrue(app.isCalled(#"win:path:D:\Other\CHROME.EXE"#)); XCTAssertTrue(app.isCalled("win:exe:chrome.exe")); XCTAssertFalse(app.isCalled("win:exe:edge.exe"))
         }
+        InstalledApps.provider = { [.init(id: "win:exe:explorer.exe", name: "Files here", path: ""), .init(id: "win:aumid:A!App", name: "Settings", path: ""), .init(id: "win:exe:b.exe", name: "Settings", path: "")] }
+        for name in ["File Explorer", "Windows Explorer", "explorer", "explorer.exe"] {
+            guard case .one(let app) = InstalledApps.called(name) else { XCTFail(name); continue }
+            XCTAssertEqual(app.id, "win:exe:explorer.exe"); XCTAssertTrue(app.isCalled(#"win:path:C:\Windows\explorer.exe"#))
+        }
+        XCTAssertEqual(InstalledApps.called("settings"), .several(["Settings (win:aumid:A!App)", "Settings (win:exe:b.exe)"]), "told apart by the id")
         XCTAssertEqual(InstalledApps.called("shutdown.exe"), .none, "only what is in the Start menu")
+        InstalledApps.provider = { [.init(id: #"win:path:C:\Chrome\chrome.exe"#, name: "Google Chrome", path: "")] }
         // Its settings stand under the file's name: found there, and no second set is begun.
         let kept = try Configuration.candidate(Data(#"{"schemaVersion":2,"apps":{"app:chrome":{"base":{"circle":"copy"}}}}"#.utf8), cli: .init())
         for name in ["Google Chrome", "chrome.exe"] { XCTAssertEqual(try CLISpell.app(name, in: kept).id, "win:exe:chrome.exe", name) }

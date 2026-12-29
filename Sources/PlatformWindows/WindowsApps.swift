@@ -194,6 +194,9 @@ public final class WindowsApps: ForegroundApp, AppCatalog, WindowSwitching, @unc
                 // Its shortcut starts an updater, and every update moves the program: only the file name stays.
                 id = "exe:\(own).exe"; location = entry.target
             }
+            // File Explorer names no program; whatever else starts it (an SDK's shortcut) is a folder, not the program.
+            else if entry.id == "Microsoft.Windows.Explorer" { id = "exe:explorer.exe"; location = nil }
+            else if program == "explorer.exe" { continue }
             // An installed web page: the program is the browser, only the id is its own.
             else if program.hasSuffix("_proxy.exe") { id = "aumid:" + entry.id; location = entry.target }
             // Help files, web links, folders and consoles of the system are in the menu too; they are no programs.
