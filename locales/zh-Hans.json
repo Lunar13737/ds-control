@@ -2962,7 +2962,7 @@
  "cli.pick.err.activateFailed.error": "无法自动切到 {app}，请手动切换后重试",
  "cli.pick.err.appAmbiguous.error": "匹配到多个应用（{query}）：{matches}",
  "cli.pick.err.appNotFound.error": "“{query}”未打开，用 dsctl pick target 打开（运行中：{running}）",
- "cli.pick.err.appNotInstalled.error": "没有应用“{query}”，用 dsctl apps 查（运行中：{running}）",
+ "cli.pick.err.appNotInstalled.error": "没有应用“{query}”，请用 dsctl apps 查名字（运行中：{running}）",
  "cli.pick.err.appSeveralInstalled.error": "“{query}”匹配多个应用：{matches}，请写全名",
  "cli.pick.err.appNotStarted.error": "没能打开 {app}，请手动打开",
  "cli.pick.running.none.label": "无",
