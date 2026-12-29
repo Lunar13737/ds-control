@@ -1184,7 +1184,7 @@
  "app.main.microphone.status": "麦克风: {name}",
  "app.main.migration.moved.status": "⚙️ 旧设置已搬进配置文件：{separator}",
  "app.main.migration.skipped.status": "⚠️ 旧设置值不合法，未搬：{separator}",
- "app.main.secret.notKept.status": "⚠️ 配对口令没存下，下次启动请重填",
+ "app.main.secret.notKept.status": "⚠️ 口令没存下，下次启动请重填",
  "app.main.notDetected.name": "未检测到，请检查 USB 数据线",
  "app.main.overrideInvalid.status": "配置覆盖无效，用内置默认值",
  "app.main.refresh.busy.status": "正在刷新，请稍候",
