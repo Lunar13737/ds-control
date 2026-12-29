@@ -157,7 +157,7 @@ cd lab-ui && npm ci && npm run build && cd .. && swift run ds-haptic-lab
 PATH="$HOME/.nvm/versions/node/v22.22.0/bin:$PATH" bash scripts/package-lab.sh
 ```
 
-- 签名身份由 `scripts/select-signing-identity.sh` 选：唯一的 Developer ID Application，否则唯一的 Apple Development。
+- 签名身份由 `scripts/select-signing-identity.sh` 选：公开发布的那张自签名证书，否则唯一一张「DS Control … Self-Signed」。
 - bundle ID 固定 `com.lunar13737.ds-haptic-lab`，签名身份固定，所以系统授权在更新后沿用（维护人已试装确认）。
 - 产物在 `dist/lab/releases/<构建号>/`（DMG、SHA256.txt、BUILD.txt），`dist/lab/latest` 指向最新一份；不动 DS Control 的 `dist/latest`。打开 DMG 双击「安装或更新 DS Haptic Lab」。
 - 版本号在 `LAB_VERSION`；Node 版本按 `lab-ui/.nvmrc`。

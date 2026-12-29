@@ -17,8 +17,16 @@ if [ "$#" -eq 1 ]; then
   exit 0
 fi
 
-identities="$(security find-identity -v -p codesigning)"
-hashes="$(printf '%s\n' "$identities" | sed -nE 's/^[[:space:]]*[0-9]+\)[[:space:]]+([0-9A-Fa-f]{40})[[:space:]]+"DS Control[^"]*Self-Signed"[[:space:]]*$/\1/p')"
+# The certificate every published version is signed with (also checked by .github/workflows/package.yml). Whoever has it
+# gets it, whatever else is in the keychain: with another one macOS asks every user for the permissions again.
+published=4ED0C07FA4AC12FD72F83F41616FB8B6B34C48E3
+# Without -v: a self-signed certificate nobody marked as trusted is left out there, and codesign takes it all the same.
+identities="$(security find-identity -p codesigning)"
+hashes="$(printf '%s\n' "$identities" | sed -nE 's/^[[:space:]]*[0-9]+\)[[:space:]]+([0-9A-Fa-f]{40})[[:space:]]+"DS Control[^"]*Self-Signed"([[:space:]]+\([A-Z_]+\))?[[:space:]]*$/\1/p' | sort -u)"
+if printf '%s\n' "$hashes" | grep -qx "$published"; then
+  printf '%s\n' "$published"
+  exit 0
+fi
 count="$(printf '%s' "$hashes" | grep -c . || true)"
 if [ "$count" -eq 1 ]; then
   printf '%s\n' "$hashes"

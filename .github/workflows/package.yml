@@ -50,7 +50,8 @@ jobs:
           security list-keychains -d user -s "$keychain" login.keychain-db
           # Without -v: a self-signed certificate is not trusted here, and codesign does not need it to be.
           identity="$(security find-identity -p codesigning "$keychain" | grep -oE '[0-9A-F]{40}' | head -n 1)"
-          test -n "$identity"
+          published="$(sed -n 's/^published=//p' scripts/select-signing-identity.sh)"
+          test "$identity" = "$published" || { echo "::error::The certificate in the release environment is ${identity:-none}, not the published one ($published)"; exit 1; }
           echo "IDENTITY=$identity" >> "$GITHUB_ENV"
       - run: bash scripts/package-app.sh --identity "${IDENTITY:--}"
       - uses: actions/upload-artifact@v7

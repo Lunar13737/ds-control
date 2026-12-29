@@ -488,6 +488,8 @@ DS Control stands on other people's work, above all [codex-controller](https://g
 
 DS Control was first used and tested inside [UniForce AI](https://www.uniforceai.com/). Thank you to everyone there for the early feedback, and for supporting its release as a personal open-source project.
 
+The people who worked on it before it was open source are in [CONTRIBUTORS.md](CONTRIBUTORS.md).
+
 ## Friends
 
 - [Tailin Wu Lab](https://ai4s.lab.westlake.edu.cn), Westlake University: AI for scientific simulation and discovery.

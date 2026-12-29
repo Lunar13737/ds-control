@@ -42,6 +42,21 @@ if pick > "$scratch/out" 2> "$scratch/err"; then
 fi
 grep -q -- '--identity' "$scratch/err"
 
+# As the system prints it without -v: each list on its own, an untrusted certificate only in the first.
+published="$(sed -n 's/^published=//p' "$root/scripts/select-signing-identity.sh")"
+cat > "$DS_SIGN_TEST_IDENTITIES" <<EOF
+Policy: Code Signing
+  Matching identities
+  1) $hash_two "DS Control Wireless Self-Signed"
+  2) $published "DS Control Public Self-Signed" (CSSMERR_TP_NOT_TRUSTED)
+     2 identities found
+
+  Valid identities only
+  1) $hash_two "DS Control Wireless Self-Signed"
+     1 valid identities found
+EOF
+[[ "$(pick)" == "$published" ]] || { echo "应选发布用的证书" >&2; exit 1; }
+
 cat > "$DS_SIGN_TEST_IDENTITIES" <<EOF
      0 valid identities found
 EOF
