@@ -92,7 +92,7 @@ final class RemindersTests: XCTestCase {
         XCTAssertEqual(reminders.outcomes["water"]?.skipped, "手柄在另一台电脑上"); XCTAssertEqual(cues, ["water"])
         reminders.reading(level: 15, charging: false, at: 100); reminders.reading(level: 15, charging: false, at: 103)
         XCTAssertEqual(cues, ["water"], "no battery reminder here while forwarding")
-        XCTAssertTrue(logs.contains("⏰ 11:00 \(L10n.t("app.reminders.kind.water.name"))：\(L10n.t("app.reminders.skipped.absent.status", ["minutes": 15]))，跳过这一次"))
+        XCTAssertTrue(logs.contains("⏰ \(Reminders.clock(at(11, 0))) 喝水：\(L10n.t("app.reminders.skipped.absent.status", ["minutes": 15]))，跳过这一次"))
         XCTAssertNil(reminders.status["activeMinutes"])
     }
 
