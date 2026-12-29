@@ -483,6 +483,8 @@ DS Control 建立在许多人的成果之上，尤其是 Parth Jadhav 的 [codex
 
 DS Control 最早在[原力引擎](https://www.uniforceai.com/)内部试用。感谢各位同事早期的测试和反馈，也感谢公司支持它以个人名义开源。
 
+开源之前参与过的几位，记在 [CONTRIBUTORS.md](CONTRIBUTORS.md)。
+
 ## 友情链接
 
 - [吴泰林实验室](https://ai4s.lab.westlake.edu.cn)，西湖大学：用 AI 做科学仿真和科学发现。
