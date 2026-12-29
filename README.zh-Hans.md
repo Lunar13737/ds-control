@@ -497,7 +497,7 @@ DS Control 最早在[原力引擎](https://www.uniforceai.com/)内部试用。�
 
 ## 友情链接
 
-- [吴泰林实验室](https://ai4s.lab.westlake.edu.cn)，西湖大学：用 AI 做科学仿真和科学发现。
+- [吴泰霖实验室](https://ai4s.lab.westlake.edu.cn)，西湖大学：用 AI 做科学仿真和科学发现。
 - [BuildArena](https://build-arena.github.io)：大模型能否造出一座桥、一辆车、一枚火箭？基于物理仿真的评测，ICML 2026。
 - [原力引擎](https://www.uniforceai.com/)（UniForce AI）
 
