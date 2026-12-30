@@ -6,12 +6,28 @@ import Foundation
 struct ControllerPreferences {
     private let store: UserDefaults
     private static let input = "controllers.preferredFamily"
+    private static let layout = "controllers.lastXboxLayout"
     private static let additions = "controllers.xbox.additions.v1"
     init(store: UserDefaults = .standard) { self.store = store }
 
     var family: ConnectionRuntime.InputFamily {
         get { .init(rawValue: store.string(forKey: Self.input) ?? "") ?? .auto }
         nonmutating set { store.set(newValue.rawValue, forKey: Self.input) }
+    }
+
+    /// A layout is only a view preference. It cannot turn a missing pad
+    /// into an input source or change which family Auto will admit.
+    func offlineXbox(showXbox: Bool) -> Bool {
+        switch family {
+        case .auto: return (store.object(forKey: Self.layout) as? Bool) ?? showXbox
+        case .xbox: return true
+        case .dualsense: return false
+        }
+    }
+
+    func rememberConnected(xbox: Bool) {
+        guard (store.object(forKey: Self.layout) as? Bool) != xbox else { return }
+        store.set(xbox, forKey: Self.layout)
     }
 
     /// Only the additions actually made by Expanded are eligible for undo.

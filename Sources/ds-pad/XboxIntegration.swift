@@ -175,8 +175,9 @@ final class XboxIntegration {
         guard !disabled, Bundle.main.url(forResource: "xbox", withExtension: "html", subdirectory: "ui") != nil else { return nil }
     }
 
-    func start(openMain: @escaping () -> Void, report directory: URL?) {
+    func start(openMain: @escaping () -> Void, showXbox: Bool, report directory: URL?) {
         self.openMain = openMain
+        lastWasXbox = preferences.offlineXbox(showXbox: showXbox)
         connection.selectInputFamily(preferences.family)
         report = directory?.appendingPathComponent("xbox-launch.json")
         XboxOutputObservation.enabled = report != nil
@@ -251,9 +252,11 @@ final class XboxIntegration {
         connection.selectInputFamily(family)
         preferences.family = family
         if family == .dualsense {
-            lastWasXbox = false
             backend.stop()
         } else {
+            if family == .auto && !connected {
+                lastWasXbox = preferences.offlineXbox(showXbox: lastWasXbox)
+            }
             backend.start()
         }
         refresh()
@@ -264,6 +267,9 @@ final class XboxIntegration {
         access = AXIsProcessTrusted()
         posting = CGPreflightPostEventAccess()
         backend.captureGestures(connected && !preferred && !paused && !connection.handedBack && access && posting)
+        if connection.accepting, let device = connection.device {
+            preferences.rememberConnected(xbox: device.isXbox)
+        }
         // Keep a disconnected Xbox editor in place until a Sony controller actually takes over.
         if connection.device?.isXbox == false { lastWasXbox = false }
         XboxPresentation.update(xbox: connected || lastWasXbox || preferred, paused: paused || preferred,

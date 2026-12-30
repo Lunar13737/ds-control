@@ -283,7 +283,8 @@ let showWindow:Bool=getenv("DS_CONTROL_SHOW_WINDOW") != nil
 unsetenv("DS_CONTROL_SHOW_WINDOW")
 if let appRun {
     MainActor.assumeIsolated {
-        xboxPanel?.start(openMain: { appRun.page.window.show() }, report: checkXboxLaunch ? appMode?.logDirectory : nil)
+        xboxPanel?.start(openMain: { appRun.page.window.show() }, showXbox: checkXboxLaunch,
+                         report: checkXboxLaunch ? appMode?.logDirectory : nil)
         appRun.guide?.onChapters = { MainActor.assumeIsolated { xboxPanel?.showChapters() } }
     }
     appRun.start(usage:usageOptions,budget:.init(dataBytes:1048576),background:!(showWindow || checkXboxLaunch),

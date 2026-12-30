@@ -6,6 +6,28 @@ import XCTest
 @testable import ds_pad
 
 final class XboxPresentationTests: XCTestCase {
+    func testOfflineReopenKeepsTheLastLayoutWithoutPinningInputOwnership() throws {
+        let name = "LayoutTests-" + UUID().uuidString
+        let store = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let first = ControllerPreferences(store: store)
+        XCTAssertFalse(first.offlineXbox(showXbox: false))
+        XCTAssertTrue(first.offlineXbox(showXbox: true))
+        XCTAssertFalse(first.offlineXbox(showXbox: false), "a local preview cannot claim a device")
+        first.rememberConnected(xbox: true)
+        let reopened = ControllerPreferences(store: try XCTUnwrap(UserDefaults(suiteName: name)))
+        XCTAssertTrue(reopened.offlineXbox(showXbox: false))
+        XCTAssertEqual(reopened.family, .auto)
+        reopened.family = .dualsense
+        XCTAssertFalse(reopened.offlineXbox(showXbox: true))
+        reopened.family = .auto
+        XCTAssertTrue(reopened.offlineXbox(showXbox: false))
+        reopened.rememberConnected(xbox: false)
+        XCTAssertFalse(first.offlineXbox(showXbox: true))
+        first.family = .xbox
+        XCTAssertTrue(reopened.offlineXbox(showXbox: false))
+    }
+
     func testPreferenceAndOnlyTheApprovedPlanDeltaSurviveAReopen() throws {
         let name = "ModeTests-" + UUID().uuidString
         let store = try XCTUnwrap(UserDefaults(suiteName: name))

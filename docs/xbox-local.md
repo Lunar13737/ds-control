@@ -21,6 +21,9 @@ and the Windows Xbox path are outside the verified set.
 In the upper right, open **Controller & plan** by clicking the controller name.
 
 - **Auto** gives a single admitted Xbox priority, then resumes Sony discovery when it leaves.
+  While disconnected the editor retains the last admitted layout across launches.
+  With no previous layout, the local `--show-xbox` launch opens an offline Xbox editor.
+  Neither the remembered layout nor the launch option grants input ownership.
 - **Xbox** and **DualSense** restrict input to the chosen family, including after relaunch.
   When that family is absent, the layout stays available for editing. The other family
   cannot drive the desktop. A manual choice cannot grant hardware capabilities.
