@@ -23,6 +23,8 @@ extension PlatformHost {
     public static func isSignedAsThisApp(_ app: URL) -> Bool { MacUpdate.isSignedAsThisApp(app) }
     public static func fetch(_ address: URL, to file: URL, progress: @escaping (Int64, Int64) -> Bool) -> Bool { MacFetch.file(address, to: file, progress: progress) }
     public static func signed(_ data: Data, _ signature: Data, by key: Data) -> Bool { MacFetch.signed(data, signature, by: key) }
+    /// A disk image, open for `work` alone, at `folder` and nowhere else.
+    public static func withDisk(_ image: URL, at folder: URL, _ work: () throws -> Void) throws { try MacDisk.with(image, at: folder, work) }
     public static func disks() -> [URL] { MacUpdate.disks() }
     public static func eject(_ disk: URL) { MacUpdate.eject(disk) }
     public static func onDisk(_ opened: @escaping (URL) -> Void) { MacUpdate.onDisk(opened) }

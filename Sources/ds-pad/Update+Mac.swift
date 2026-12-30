@@ -13,21 +13,10 @@ extension UpdateParts {
             // Not named as the disk of a download is, which `AppUpdate.watch` would ask about.
             let disk = folder.appendingPathComponent("image", isDirectory: true)
             do {
-                try FileManager.default.createDirectory(at: disk, withIntermediateDirectories: true)
-                try hdiutil(["attach", image.path, "-readonly", "-nobrowse", "-noautoopen", "-quiet", "-mountpoint", disk.path])
-                defer { try? hdiutil(["detach", disk.path, "-force", "-quiet"]) }
-                try AppUpdate.replace(app, with: disk.appendingPathComponent("DS Control.app"))   // l10n: data (the bundle's name on the disk)
+                try PlatformHost.withDisk(image, at: disk) { try AppUpdate.replace(app, with: disk.appendingPathComponent("DS Control.app")) }   // l10n: data (the bundle's name on the disk)
             } catch { print("⬆️ 没能换成新版：\(error)"); return false }
             AppEngine.loop.post { _ = AppSystemAccess().relaunch() }
             return true
         })
     }()
-
-    private struct Refused: Error { let status: Int32 }
-    private static func hdiutil(_ arguments: [String]) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil"); process.arguments = arguments
-        try process.run(); process.waitUntilExit()
-        guard process.terminationStatus == 0 else { throw Refused(status: process.terminationStatus) }
-    }
 }
