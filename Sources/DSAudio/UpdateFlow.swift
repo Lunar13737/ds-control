@@ -69,7 +69,7 @@ package final class UpdateFlow {
     package static let releases = "https://github.com/Lunar13737/ds-control/releases"
     /// Whose signature counts: x and y of the public key, in Base64. The private half is a secret of the repository's `update-signing`
     /// environment (docs/RELEASING.md). Empty: nothing is looked for.
-    package static let keys: [String] = []
+    package static let keys: [String] = ["uX8Xyy7/q+nhb8M/OZhUjBy95THO41n6RRVNIUKvFXuULRqqlhA2Y2qkJ6Y1j9CGPWdiEYyk2nU2hvFhe5oLmg=="]
     /// In `local.json`, `update {off, skipped, trying}`.
     package static let section = "update"
     static let daily = 86_400.0
