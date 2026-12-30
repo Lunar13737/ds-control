@@ -336,9 +336,15 @@ final class HIDDevice: @unchecked Sendable {
     fileprivate static let short: UInt8 = 0x01
     /// With this many reports waiting to be written the device does not keep up: a new one is refused.
     static let mostWaiting = 64
+    /// DualSense Edge on a cable sends a report every millisecond. Its buttons, paddles and touch contacts are
+    /// delivered at once; the continuous stick and trigger values are sampled at this interval, so a slower
+    /// engine never builds a backlog of stale reports. Other controllers and Bluetooth keep their own cadence.
+    private static let edgePace = 0.004
+    private static let edgeProduct = 0x0DF2
 
     private static let nextID = Lock(initialState: UInt64(0))
     let id: UInt64, bluetooth: Bool, identity: String?, endpoint: HIDEndpoint
+    private let paced: Bool
     private let file: any HIDFile, engine: any EngineLoop, timing: HIDTiming
     private let isMicrophone: ([UInt8]) -> Bool, ended: @Sendable (HIDDevice) -> Void
     private let receivers: Receivers
@@ -366,6 +372,7 @@ final class HIDDevice: @unchecked Sendable {
         let box = WeakDevice(), receivers = Receivers(), length = interface.outputLength, featureLength = interface.featureLength
         id = Self.nextID.withLock { $0 += 1; return $0 }
         bluetooth = interface.bluetooth
+        paced = interface.product == Self.edgeProduct && !interface.bluetooth
         self.identity = identity; self.file = file; self.engine = engine; self.timing = timing
         self.isMicrophone = isMicrophone; self.ended = ended; self.receivers = receivers
         endpoint = HIDEndpoint(id: id, vendor: interface.vendor, product: interface.product, transport: interface.bluetooth ? "Bluetooth" : "USB",
@@ -448,6 +455,7 @@ final class HIDDevice: @unchecked Sendable {
 
     private func read() {
         var quiet = 0.0, full = false, last = ProcessInfo.processInfo.systemUptime, own = true
+        var lastDelivered = -Double.infinity, lastDiscrete: [UInt8]?
         reading: while true {
             if condition.withLock({ state.ending }) { own = false; break }
             let read = file.read(milliseconds: UInt32(max(1, timing.slice * 1000)))
@@ -462,6 +470,12 @@ final class HIDDevice: @unchecked Sendable {
                     // Not awake yet: only a full report ends the silence.
                 } else {
                     full = true; quiet = 0
+                    if paced {
+                        let discrete = Self.discreteState(bytes)
+                        if let lastDiscrete, discrete == lastDiscrete, now - lastDelivered < Self.edgePace { continue }
+                        lastDelivered = now
+                        lastDiscrete = discrete
+                    }
                     deliver(bytes)
                 }
             }
@@ -478,6 +492,15 @@ final class HIDDevice: @unchecked Sendable {
         }
         let report = HIDInputReport(reportID: UInt32(bytes.first ?? 0), bytes: bytes), receivers = receivers
         engine.post { for receive in receivers.all.values { receive(report) } }
+    }
+
+    /// What a person can change abruptly: buttons, D-pad, Edge paddles/Fn, and touch contacts.
+    private static func discreteState(_ bytes: [UInt8]) -> [UInt8] {
+        guard bytes.count > 10 else { return bytes }
+        var state = Array(bytes[8...10])
+        let touchEnd = min(bytes.count, 41)
+        if bytes.count > 33 { state.append(contentsOf: bytes[33..<touchEnd]) }
+        return state
     }
 
     /// The last of the two threads closes the file.
