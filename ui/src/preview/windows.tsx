@@ -59,6 +59,12 @@ function memo() {
   }
 }
 
+/** The longest there has been (docs/releases, 0.6.7), and a version before it. */
+const brought: GuideState['update']['news'] = [
+  { version: '0.6.8', words: { 'zh-Hans': [['Free Dive 能打开软件了', '要用的软件没打开时，它会自己打开，两个系统都可以。出错时，AIDA 会说出真正的原因。'], ['Windows 会记住多机切换的配对口令', '以前退出 DS Control 口令就丢了。这次更新后再填一次，以后就不用了。'], ['浏览器扩展要的权限更少', '不再要书签、历史记录、最近关闭的标签、搜索、网站图标和通知。']],
+    en: [['Free Dive opens apps', 'When the app it needs is not open, it now starts it, on both systems. When something fails, AIDA says the actual reason.'], ['Hop on Windows keeps its passphrase', 'It was lost whenever DS Control was closed. Enter it once more after this update, and it stays.'], ['The browser extension asks for less', 'It no longer wants bookmarks, history, recently closed tabs, search, site icons or notifications.']] } },
+  { version: '0.6.7', words: { 'zh-Hans': [['', '有些 Windows 电脑用系统策略禁用了多机切换需要的加密。以前只是连不上，现在会说明原因。']], en: [['', 'When a Windows computer’s policy blocks the encryption Hop needs, Hop now says so instead of only not linking.']] } },
+]
 /** `GuideFlow` on a new computer: `__dsGuideSet({ pad: true })` says what has become true. `#system=win` is the Windows one, `#step=key` opens at that step. */
 function guide() {
   const page = window as unknown as { __dsGuide?: { update(state: GuideState): void }; __dsGuideSet?: (more: Partial<GuideState>) => void }
@@ -66,7 +72,7 @@ function guide() {
   let state: GuideState = { ...nothing, open: true, step: asked.get('step') ?? '', pad: asked.has('pad'), system: win ? 'win' : 'mac', shell: '#ffffff', document: '/Applications/DS Control.app/Contents/Resources/agent-setup.md',
     permissions: win ? { microphone: 'denied' } : { accessibility: 'denied', inputMonitoring: 'denied', microphone: 'denied' },
     holdKey: win ? 'rightoption' : 'fn', toggleKey: win ? 'rightoption+space' : 'rightoption', driver: win ? 'missing' : 'notNeeded',
-    front: true, browser: win ? 'Microsoft Edge' : 'Google Chrome', folder: win ? 'C:\\Program Files\\DS Control\\browser-extension' : '/Applications/DS Control 浏览器扩展', linked: asked.has('old'), outdated: asked.has('old') ? win ? 'Microsoft Edge' : 'Google Chrome' : '', alone: asked.has('alone'), update: { phase: (asked.get('update') ?? 'none') as GuideState['update']['phase'], version: '0.6.8', percent: 42 }, asks: asked.get('step') === 'language', microphone: win ? 'DualSense Microphone (DS Control)' : 'DualSense Microphone' }
+    front: true, browser: win ? 'Microsoft Edge' : 'Google Chrome', folder: win ? 'C:\\Program Files\\DS Control\\browser-extension' : '/Applications/DS Control 浏览器扩展', linked: asked.has('old'), outdated: asked.has('old') ? win ? 'Microsoft Edge' : 'Google Chrome' : '', alone: asked.has('alone'), update: { phase: (asked.get('update') ?? 'none') as GuideState['update']['phase'], version: '0.6.8', percent: 42, news: asked.get('update') === 'offer' ? brought : [] }, asks: asked.get('step') === 'language', microphone: win ? 'DualSense Microphone (DS Control)' : 'DualSense Microphone' }
   const set = (more: Partial<GuideState>) => { state = { ...state, ...more }; page.__dsGuide?.update(state) }
   return async (message: unknown) => {
     const { type, text = '' } = message as { type: string; text?: string }

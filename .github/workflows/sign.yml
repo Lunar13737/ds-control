@@ -1,6 +1,6 @@
 name: Sign a release
 
-# Adds SHA256SUMS.txt.sig to a DRAFT release: DS Control installs only an update whose list is signed with this key
+# Adds what is new (WHATS-NEW.json) and SHA256SUMS.txt.sig to a DRAFT release: DS Control installs only an update whose list is signed with this key
 # (Sources/DSAudio/UpdateFlow.swift). package.yml ends with this; started by hand it signs a draft that was made on the maintainer's
 # computer. The key is in the environment `update-signing`, which only tags v* and `main` may use.
 on:
@@ -34,4 +34,4 @@ jobs:
           mkdir "$RUNNER_TEMP/release"
           gh release download "$TAG" --dir "$RUNNER_TEMP/release"
           node scripts/update-key.mjs sign "$RUNNER_TEMP/release" "$TAG"
-          gh release upload "$TAG" "$RUNNER_TEMP/release/SHA256SUMS.txt.sig"
+          cd "$RUNNER_TEMP/release" && gh release upload "$TAG" WHATS-NEW.json SHA256SUMS.txt SHA256SUMS.txt.sig --clobber --repo "$GITHUB_REPOSITORY"

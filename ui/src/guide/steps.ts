@@ -16,7 +16,7 @@ export type GuideState = {
   /** The browser that still runs an older extension than the folder holds (empty: none). */
   outdated: string
   /** A newer version of DS Control (`UpdateFlow`): asked about, loading, being put in, or one that did not go in. */
-  update: { phase: 'none' | 'offer' | 'loading' | 'installing' | 'failed'; version: string; percent: number }
+  update: { phase: 'none' | 'offer' | 'loading' | 'installing' | 'failed'; version: string; percent: number; news: News[] }
   /** Only this one step, out of turn. */
   alone: boolean
   /** The language is still to be chosen: a computer new to DS Control, and nothing chosen in an installer. */
@@ -30,9 +30,11 @@ export type GuideState = {
   /** GitHub's command line (`IssueAccess`): `missing`, `signedOut`, `ready`, `failed`; empty until known. */
   github: string
 }
+/** What one version brought (`AppNews`): by language, each a title, which may be empty, and a text. */
+export interface News { version: string; words: Record<string, [title: string, text: string][]> }
 export const nothing: GuideState = {
   open: false, step: '', system: 'mac', shell: '', document: '', pad: false, app: false, recording: false, keyboard: false, aida: false, picking: false, front: false, microphone: '', listening: false,
-  browser: '', folder: '', linked: false, outdated: '', update: { phase: 'none', version: '', percent: 0 }, alone: false, asks: false,
+  browser: '', folder: '', linked: false, outdated: '', update: { phase: 'none', version: '', percent: 0, news: [] }, alone: false, asks: false,
   permissions: {}, holdKey: '', toggleKey: '', driver: 'notNeeded', driverResult: '', doubao: false, agents: [], github: '',
 }
 

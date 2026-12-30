@@ -30,10 +30,11 @@ final class UpdateFlowTests: XCTestCase {
         made = flow
         return flow
     }
-    private func publish(_ version: String, signed: Bool = true, package: Data = Data("package".utf8)) {
+    private func publish(_ version: String, signed: Bool = true, package: Data = Data("package".utf8), news: String? = nil, listed: String? = nil) {
         let name = "DS-Control-Wireless-\(version).dmg", at = "/Lunar13737/ds-control/releases/"
-        let sums = Data("\(SHA256.hex(Data("package".utf8)))  \(name)\n\(String(repeating: "0", count: 64))  DS-Control-\(version)-windows-x64.exe\n".utf8), hash = Data(SHA256.hash(sums))
+        let sums = Data("\(SHA256.hex(Data("package".utf8)))  \(name)\n\(String(repeating: "0", count: 64))  DS-Control-\(version)-windows-x64.exe\n\((listed ?? news).map { SHA256.hex(Data($0.utf8)) + "  WHATS-NEW.json\n" } ?? "")".utf8), hash = Data(SHA256.hash(sums))
         files = [at + "latest/download/SHA256SUMS.txt": sums, at + "download/v\(version)/\(name)": package]
+        if let news { files[at + "download/v\(version)/WHATS-NEW.json"] = Data(news.utf8) }
         files[at + "latest/download/SHA256SUMS.txt.sig"] = signed ? Data(((hash + hash).base64EncodedString() + "\n").utf8) : Data(Data(count: 64).base64EncodedString().utf8)
     }
     private func start(_ flow: UpdateFlow) -> UpdateFlow { flow.start(); clock.runDue(); return flow }
@@ -60,6 +61,16 @@ final class UpdateFlowTests: XCTestCase {
         asked = []
         for one in [flow(nil), flow(keys: 0)] { XCTAssertNil(start(one).on); XCTAssertEqual(one.state, .init()) }
         XCTAssertEqual(asked, [])
+    }
+
+    func testWhatIsNewIsOfTheVersionsThisOneHasNotHad() {
+        let news = #"{"versions":[{"version":"0.6.9","en":[["A","a"]],"zh-Hans":[["","甲"]]},{"version":"0.6.8","en":[["B","b"],["bad"]]},{"version":"0.6.7","en":[["C","c"]]}]}"#
+        publish("0.6.9", news: news)
+        let first = start(flow()), said = first.state.news; first.stop()
+        XCTAssertEqual(said.map(\.version), ["0.6.9", "0.6.8"]); XCTAssertEqual(said.last?.words, ["en": [["B", "b"]]]); XCTAssertEqual(said.first?.words["zh-Hans"], [["", "甲"]])
+        // Not the listed file, or none at all: the update is asked about without it.
+        publish("0.6.9", news: news, listed: "another"); let other = start(flow()); XCTAssertEqual(other.state, .init(phase: .offer, version: "0.6.9")); other.stop()
+        publish("0.6.9"); let none = start(flow()); XCTAssertEqual(none.state, .init(phase: .offer, version: "0.6.9")); none.stop()
     }
 
     func testLaterSkipAndOff() {

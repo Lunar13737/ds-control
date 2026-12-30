@@ -9,11 +9,29 @@ For the maintainer. A release is a tag `v<VERSION>` on `main`, a package for eac
 - **The website**: [site.yml](../.github/workflows/site.yml) puts it out after a merge to `main`. In Settings › Pages, Source is
   “GitHub Actions”.
 
+## What is new
+
+AIDA shows people what is new when she asks about an update. She has it from the release page, `docs/releases/wireless-<VERSION>.md`,
+so it is written once. The page needs these two lists, one in each language and with as many items:
+
+```md
+**New in <VERSION>**
+
+- **A title.** What it means for the person using it.
+
+**<VERSION> 更新**
+
+- **标题。** 对用的人来说是什么。
+```
+
+After a colon on the same line, one paragraph does as well. Check it with `node scripts/whats-new.mjs v<VERSION>`; a tag without it is not
+packaged. `sign.yml` puts it in the release as `WHATS-NEW.json`, with the last ten versions: who left some out reads about those too.
+
 ## The update key
 
 DS Control asks people about a new version by itself, and installs only what is signed with our key
 ([UpdateFlow.swift](../Sources/DSAudio/UpdateFlow.swift)). The private half is a secret of the environment `update-signing`; the public
-half is in the source. [sign.yml](../.github/workflows/sign.yml) adds `SHA256SUMS.txt.sig` to the draft: **a release without that file is
+half is in the source. [sign.yml](../.github/workflows/sign.yml) adds what is new and `SHA256SUMS.txt.sig` to the draft: **a release without that file is
 announced to nobody**, so look for it before you press Publish.
 
 - **A draft made by hand** has no signature yet. Run the workflow on it: `gh workflow run sign.yml -f tag=v<VERSION>`, then publish.

@@ -26,7 +26,7 @@ DS Control takes no screenshots. What an Agent sees through it is the buttons, l
 
 | Feature | What goes where | By default | Turn it off |
 | --- | --- | --- | --- |
-| Checking for updates | A request to GitHub for the list of the latest release, at each start and then once a day. GitHub sees your IP address, as when you open its pages. No version, settings or usage data is sent. The package is downloaded only when you press Update | **On** | Settings › General › Check for updates |
+| Checking for updates | A request to GitHub for the list of the latest release and what is new in it, at each start and then once a day. GitHub sees your IP address, as when you open its pages. No version, settings or usage data is sent. The package is downloaded only when you press Update | **On** | Settings › General › Check for updates |
 | Talking to type | DS Control only presses your dictation app's key. That app decides what happens to the sound | Only while you hold the touchpad | Don't use it, or choose another dictation app |
 | Turning a memo into text | Nothing. Mac and Windows both use the system's own recognizer, on this computer | After a recording | |
 | Tidy after recording | The memo's text, to the Agent you chose | **Off** | Snap Memo › Snap Memo settings › Tidy after recording |

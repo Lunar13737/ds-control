@@ -25,6 +25,14 @@
 .guide-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); padding: var(--space-8) 0; border-bottom: 1px solid var(--rule); }
 .guide-list li > span + span { color: var(--ink-2); }
 .guide-list li[data-on] > span + span { color: var(--ink); font-weight: var(--weight-strong); }
+/* What a newer version brought: as long as it is, the page scrolls. */
+.guide-news { padding-top: var(--space-12); border-top: 1px solid var(--rule); }
+.guide-news > * { margin: 0; }
+.guide-news > h2 { font-size: var(--text-option); font-weight: var(--weight-strong); }
+.guide-news > ul + h2 { margin-top: var(--space-16); }
+.guide-news > ul { padding: 0; list-style: none; color: var(--ink-2); }
+.guide-news li { margin-top: var(--space-8); }
+.guide-news li > b { display: block; color: var(--ink); font-weight: var(--weight-strong); }
 .guide-box { padding: var(--space-8) var(--space-12); border: 1.5px solid var(--slab); border-radius: var(--round-hud); }
 /* As AIDA's box: no ring, the caret in it is the focus. */
 .guide-box > textarea { display: block; box-sizing: border-box; width: 100%; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: var(--text-option); resize: none; }

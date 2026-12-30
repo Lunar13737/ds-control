@@ -1,8 +1,8 @@
 // UpdateFlow.swift — finding a newer DS Control, and putting it in when the person says so. AIDA asks in the guide's window
 // (`GuideFlow.offerUpdate`); what only a system can do (the network, the signature's arithmetic, the installing) is `Port`.
 //
-// The one thing DS Control asks the internet by itself: two small files of the latest release on GitHub. They say which version
-// that is and what its packages' SHA-256 are, and they count only with a signature by the key whose other half is `keys`. So
+// The one thing DS Control asks the internet by itself: two small files of the latest release on GitHub, and a third, what is new,
+// when there is a newer one. They say which version that is and what the SHA-256 of its files are, and they count only with a signature by the key whose other half is `keys`. So
 // whatever stands between here and GitHub can at most keep an update away. Nothing is downloaded before the person says yes.
 import DSBase
 import DSRuntime
@@ -36,13 +36,29 @@ package struct AppRelease: Equatable {
     }
 }
 
+/// What one version brought, by language: a title, which may be empty, and a text (`WHATS-NEW.json`, scripts/whats-new.mjs).
+package struct AppNews: Equatable {
+    package let version: String, words: [String: [[String]]]
+
+    /// Of the versions this one has not had, up to the one offered, the newest first.
+    static func read(_ data: Data, after current: String, to version: String) -> [AppNews] {
+        let all = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["versions"] as? [[String: Any]] ?? []
+        return all.compactMap { one in
+            guard let name = one["version"] as? String, AppRelease.isNewer(name, than: current), !AppRelease.isNewer(name, than: version) else { return nil }
+            let words = one.compactMapValues { $0 as? [[String]] }.mapValues { $0.filter { $0.count == 2 } }.filter { !$0.value.isEmpty }
+            return words.isEmpty ? nil : AppNews(version: name, words: words)
+        }
+    }
+    var object: [String: Any] { ["version": version, "words": words] }
+}
+
 /// On the engine.
 package final class UpdateFlow {
     package enum Phase: String { case none, offer, loading, installing, failed }
     package struct State: Equatable {
-        package var phase = Phase.none, version = "", percent = 0
-        package init(phase: Phase = .none, version: String = "", percent: Int = 0) { self.phase = phase; self.version = version; self.percent = percent }
-        package var object: [String: Any] { ["phase": phase.rawValue, "version": version, "percent": percent] }
+        package var phase = Phase.none, version = "", percent = 0, news: [AppNews] = []
+        package init(phase: Phase = .none, version: String = "", percent: Int = 0, news: [AppNews] = []) { self.phase = phase; self.version = version; self.percent = percent; self.news = news }
+        package var object: [String: Any] { ["phase": phase.rawValue, "version": version, "percent": percent, "news": news.map(\.object)] }
     }
     package struct Port {
         /// This version; nil: not a package, so there is nothing to put a new one in place of.
@@ -72,6 +88,7 @@ package final class UpdateFlow {
     package static let keys: [String] = ["uX8Xyy7/q+nhb8M/OZhUjBy95THO41n6RRVNIUKvFXuULRqqlhA2Y2qkJ6Y1j9CGPWdiEYyk2nU2hvFhe5oLmg=="]
     /// In `local.json`, `update {off, skipped, trying}`.
     package static let section = "update"
+    static let news = "WHATS-NEW.json"
     static let daily = 86_400.0
     /// An installer that has not taken over by then does not.
     static let patience = 180.0
@@ -114,33 +131,37 @@ package final class UpdateFlow {
     private func look() {
         guard let current = port.current, on == true, !looking, state.phase == .none else { return }
         looking = true
-        let port = port, trusted = trusted
+        let port = port, trusted = trusted, passed = [later, local.value(Self.section, "skipped") as? String ?? ""]
         port.apart { [weak self] in
-            let found = Self.latest(port, trusted)
+            let found = Self.latest(port, trusted) { AppRelease.isNewer($0, than: current) && !passed.contains($0) }
             AppEngine.loop.post { [weak self] in
                 guard let self else { return }
                 looking = false
-                guard on == true, state.phase == .none, let found, AppRelease.isNewer(found.version, than: current),
-                      found.version != later, found.version != local.value(Self.section, "skipped") as? String else { return }
-                port.log("⬆️ 有新版 \(found.version)")
-                release = found; state = .init(phase: .offer, version: found.version)
+                guard on == true, state.phase == .none, let (offered, news) = found else { return }
+                port.log("⬆️ 有新版 \(offered.version)")
+                release = offered; state = .init(phase: .offer, version: offered.version, news: AppNews.read(news, after: current, to: offered.version))
                 onOffer()
             }
         }
     }
     /// Without a network, or before the first release with a signature, there is simply nothing.
-    private static func latest(_ port: Port, _ trusted: [Data]) -> AppRelease? {
+    /// The release when it is `wanted`, and what is new in it, empty when that could not be had: the update is asked about all the same.
+    private static func latest(_ port: Port, _ trusted: [Data], wanted: (String) -> Bool) -> (AppRelease, Data)? {
         clear(port)
         defer { clear(port) }
-        func get(_ name: String) -> Data? {
+        func get(_ name: String, from place: String = "/latest/download/") -> Data? {
             let file = port.folder.appendingPathComponent(name)
-            guard port.fetch(URL(string: releases + "/latest/download/" + name)!, file, { done, _ in done <= 65_536 }) else { return nil }
+            guard port.fetch(URL(string: releases + place + name)!, file, { done, _ in done <= 65_536 }) else { return nil }
             return try? Data(contentsOf: file)
         }
         guard let sums = get("SHA256SUMS.txt"), let text = get("SHA256SUMS.txt.sig") else { return nil }
         let signature = Data(base64Encoded: String(decoding: text, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) ?? Data()
         guard signature.count == 64, trusted.contains(where: { port.signed(sums, signature, $0) }) else { port.log("⬆️ 新版清单的签名对不上，没有理会"); return nil }
-        return AppRelease(sums: sums, ending: port.ending)
+        guard let release = AppRelease(sums: sums, ending: port.ending), wanted(release.version) else { return nil }
+        // Its own release's, and not the latest one's: that may be another by now.
+        let words = get(Self.news, from: "/download/v" + release.version + "/") ?? Data(), line = SHA256.hex(words) + "  " + Self.news
+        let listed = String(decoding: sums, as: UTF8.self).split(whereSeparator: \.isNewline).contains { String($0) == line }
+        return (release, listed ? words : Data())
     }
     private static func clear(_ port: Port) {
         try? FileManager.default.removeItem(at: port.folder)

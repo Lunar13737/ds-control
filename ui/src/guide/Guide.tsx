@@ -248,6 +248,7 @@ function Lessons({ post }: { post: Post }) {
 
   const relaunch = Object.values(now.permissions).includes('needsRestart')
   const news = at?.id === 'update' ? now.update.phase === 'none' ? 'offer' : now.update.phase : ''
+  const told = news === 'offer' && now.update.news.length > 0
   const stage = news ? `update.${news}` : renew ? 'chrome.renew' : at?.id === 'driver' ? `driver.${now.driver}` : at?.id === 'parts' ? `parts.${asks[asking].id}` : at?.drills ? `${at.id}.${at.drills[asking].id}` : linked ? `${at!.id}.linked` : at?.id === 'mic' && !now.microphone ? 'mic.none' : at?.id ?? ''
   const title = !at ? '' : done ? ended
     : at.id === 'perm' && relaunch ? line('perm.relaunch.title')
@@ -292,7 +293,7 @@ function Lessons({ post }: { post: Post }) {
     mic: <>{pick(t(now.microphone ? 'guide.mic.next.action' : 'guide.mic.later.action'))}{agent(t('guide.mic.agent.action'))}</>,
     more: pick(t('guide.more.next.action')),
     update: news === 'offer' ? <>{pick(t('guide.update.install.action'), () => void say('update', 'install').then(worked => { if (!worked) void say('close') }))}
-      {pick(t('guide.update.later.action'), () => void say('update', 'later'), 'secondary')}{pick(t('guide.update.skip.action'), () => void say('update', 'skip'), 'secondary')}</>
+      {pick(t('guide.update.later.action'), () => void say('update', 'later'), 'secondary')}</>
       : news === 'loading' ? pick(t('guide.update.cancel.action'), () => void say('update', 'later'), 'secondary')
       : news === 'failed' ? <>{pick(t('guide.update.page.action'), () => void say('open', 'release').then(() => say('update', 'later')))}{pick(t('guide.update.later.action'), () => void say('update', 'later'), 'secondary')}</> : null,
     agent: now.agents.length ? now.agents.map((name, i) => <Fragment key={name}>{pick(line('agent.use.action', { agent: agentName(name) }), () => void say('agent', name).then(worked => worked ? succeed() : fail()), i ? 'secondary' : 'primary')}</Fragment>)
@@ -316,9 +317,12 @@ function Lessons({ post }: { post: Post }) {
         <IconButton label={t('guide.pause.action')} icon={<X size={16} aria-hidden="true" />} onClick={() => void say('close')} />
       </header>
       <div className="guide-page" key={id} data-pad-scroll="">
-        <p className="guide-say" key={title} data-long={title.length > 75 || undefined} aria-live="polite">{pieces(title).map((piece, i) => <span key={i} style={{ animationDelay: `${60 + i * letter}ms` }}>{piece}</span>)}</p>
+        <p className="guide-say" key={title} data-long={title.length > 75 || told || undefined} aria-live="polite">{pieces(title).map((piece, i) => <span key={i} style={{ animationDelay: `${60 + i * letter}ms` }}>{piece}</span>)}</p>
         {!done && note && <p className="guide-note">{note}</p>}
         {!done && has(keys) && <p className="guide-keys"><KeyText text={line(keys)} />{seconds > 0 && <b>{t('guide.seconds.label', { count: seconds })}</b>}</p>}
+        {told && <section className="guide-news">
+          {now.update.news.map(({ version, words }) => <Fragment key={version}><h2>{t('guide.update.news.title', { version })}</h2>
+            <ul>{(words[currentLanguage()] ?? words.en ?? []).map(([name, text], i) => <li key={i}>{name && <b>{name}</b>}{text}</li>)}</ul></Fragment>)}</section>}
         {id === 'perm' && <ul className="guide-list">{Object.entries(now.permissions).map(([name, state]) => <li key={name} data-on={state === 'authorized' || undefined}>
           <span>{line(`perm.${name}.label`)}</span><span>{state === 'authorized' ? t('guide.on.status') : line(`perm.${name}.text`)}</span></li>)}</ul>}
         {id === 'parts' && !done && <div ref={parts} className="guide-parts" role="group" tabIndex={0} data-pad-widget="" data-pad-hints="" aria-label={t('guide.parts.keys.label')}>
@@ -353,8 +357,9 @@ function Lessons({ post }: { post: Post }) {
         {!done && wrong && prompt && !acts[id] && agent(t('guide.copy.action'))}
       </div>
       <footer className="guide-foot">
-        <span data-on={done || undefined}>{done ? t('guide.done.status') : waiting}</span>
+        <span data-on={done || undefined}>{done ? t('guide.done.status') : told ? <KeyText text={t('guide.update.scroll.keys.text')} /> : waiting}</span>
         {last() >= 0 && <Button kind="quiet" data-pad-back="" onClick={back}>{t('guide.back.action')}</Button>}
+        {news === 'offer' && <><Button kind="quiet" onClick={() => void say('open', 'release')}>{t('guide.update.notes.action')}</Button><Button kind="quiet" onClick={() => void say('update', 'skip')}>{t('guide.update.skip.action')}</Button></>}
         {!done && waits && !stuck && <Button kind="quiet" onClick={fail}>{t('guide.stuck.action')}</Button>}
         {!done && !linked && !['language', 'hi', 'what', 'seen', 'mic', 'more', 'github', 'update', 'ask'].includes(id) && <Button kind="quiet" onClick={now.alone ? () => void say('extension', 'no') : next}>{t(now.alone ? 'guide.chrome.never.action' : 'guide.skip.action')}</Button>}
       </footer>
