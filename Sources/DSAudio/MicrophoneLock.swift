@@ -83,7 +83,13 @@ package final class MicrophoneLock {
     /// this one by name: the system input can be on Bluetooth earphones for a moment before the lock moves it back, and
     /// opening it then puts them in their call mode.
     package var lockedInput: Device? {
-        enabled ? Self.target(devices, fallback: fallback, transport: transport(), ownOverCable: ownOverCable, isOwn: isOwn) : nil
+        guard enabled else { return nil }
+        guard controllerHasMicrophone() else {
+            // Xbox recordings use the chosen local device. An absent choice means the current
+            // system input, never a stale controller device left by a previous connection.
+            return devices.first { $0.uid == fallback && !isOwn($0) }
+        }
+        return Self.target(devices, fallback: fallback, transport: transport(), ownOverCable: ownOverCable, isOwn: isOwn)
     }
 
     private struct Snapshot { var loaded = false; var devices: [Device] = []; var current: UInt32? }
@@ -98,6 +104,9 @@ package final class MicrophoneLock {
     package var log: (String) -> Void = { _ in }
     /// Main-thread state the queue needs; read on the main thread before each check. (The App: its controller.)
     package var transport: () -> ControllerTransport? = { nil }
+    package var controllerHasMicrophone: () -> Bool = { true }
+    /// A side-by-side build can select a recording device without taking over the system input.
+    package var localInputOnly = false
 
     /// The plug-in's device on a Mac; on Windows an endpoint has no fixed id, and it goes by its name.
     package let isOwn: (Device) -> Bool
@@ -110,11 +119,18 @@ package final class MicrophoneLock {
     /// The microphone to choose in an input method, by the name the system lists it under (empty: there is none), and
     /// whether the system input is on it.
     package func named(_ transport: ControllerTransport?) -> (name: String, listening: Bool) {
+        if !controllerHasMicrophone() {
+            // The input method listens to the system device, even when the app records on another.
+            let seen = snapshot
+            guard let current = seen.devices.first(where: { $0.id == seen.current && !isOwn($0) }) else { return ("", false) }
+            return (current.name, true)
+        }
         guard let device = hearing(transport) else { return ("", false) }
         return (device.name, snapshot.current == device.id)
     }
     /// The microphone that hears the controller connected that way.
     package func hearing(_ transport: ControllerTransport?) -> Device? {
+        guard controllerHasMicrophone() else { return nil }
         let devices = snapshot.devices, own = devices.first(where: isOwn), cable = Self.cable(devices, isOwn: isOwn)
         return transport == .usb && !ownOverCable ? cable ?? own : own ?? cable
     }
@@ -168,7 +184,7 @@ package final class MicrophoneLock {
     /// Called on the main thread; the CoreAudio work happens on the queue. Changes that come while one check is
     /// queued or running are folded into one more check after it.
     private func check() {
-        let wanted = (enabled, fallback, transport())
+        let wanted = (enabled && !localInputOnly && controllerHasMicrophone(), fallback, transport())
         guardLock.lock(); let queued = pending; pending = true; latest = wanted; guardLock.unlock()
         guard !queued else { return }
         queue.async { [weak self] in

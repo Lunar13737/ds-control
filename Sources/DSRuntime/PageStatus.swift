@@ -25,8 +25,20 @@ package enum PageStatus {
         var result:[String:Any]=["buttons":entries.filter {state.buttons.contains($0.1)}.map(\.0),
                 "sticks":["left":["x":axes[0],"y":axes[1]],"right":["x":axes[2],"y":axes[3]]],
                 "triggers":["l2":triggers[0],"r2":triggers[1]]]
+        guard !frame.isXbox else { return result }
         let (gravity,rotation)=motion(accel:state.accel,gyro:state.gyro)
         if (gravity+rotation).allSatisfy(\.isFinite),gravity.contains(where:{$0 != 0}) {result["motion"]=["gravity":gravity,"rotation":rotation]}
+        return result
+    }
+    /// The controller descriptor accompanies the normal mapping vocabulary, so an open editor can
+    /// change family without losing its draft. This token identifies the attachment, never the device.
+    private static func xbox(_ runtime: ConnectionRuntime) -> [String: String] {
+        ["family": "xbox", "session": runtime.xboxSessionID, "state": runtime.connectionState,
+         "link": runtime.xboxTransport == .usb ? "usb" : "ble"]
+    }
+    package static func liveInput(_ runtime: ConnectionRuntime) -> [String: Any]? {
+        guard let frame = runtime.frame, var result = liveInput(frame) else { return nil }
+        if frame.isXbox { result["controller"] = xbox(runtime) }
         return result
     }
     /// The keys held, as `liveInput` names them, the triggers pulled halfway and the sticks pushed (`leftStickUp`…) among
@@ -34,10 +46,10 @@ package enum PageStatus {
     package static func held(_ frame:PadFrame)->[String] {
         let state=frame.state
         func pushed(_ name:String,_ x:Double,_ y:Double)->[String] {   // down is positive
-            guard (x*x+y*y).squareRoot()>Double(WebLayer.stickPush) else {return []}
+            guard hypot(x,y)>=Double(WebLayer.stickPush) else {return []}
             return [name+(abs(x)>abs(y) ? (x>0 ? "Right":"Left"):(y>0 ? "Down":"Up"))]
         }
-        return (liveInput(frame)?["buttons"] as? [String] ?? [])+(state.l2>Double(PadTranslator.triggerPull) ? ["l2"]:[])+(state.r2>Double(PadTranslator.triggerPull) ? ["r2"]:[])
+        return (liveInput(frame)?["buttons"] as? [String] ?? [])+(state.l2>=Double(PadTranslator.triggerPull) ? ["l2"]:[])+(state.r2>=Double(PadTranslator.triggerPull) ? ["r2"]:[])
             + pushed("leftStick",state.leftX,state.leftY)+pushed("rightStick",state.rightX,state.rightY)
     }
     /// Design 12.3: the page starts a recording, then sees it finish here.
@@ -57,14 +69,18 @@ package enum PageStatus {
     }
     package static func common(runtime:ConnectionRuntime,store:ConfigurationStore,refresher:ConnectionRefresher,coordinator:InputCoordinator,
                        transport:ControllerTransport?,version:String,uiAvailable:Bool)->[String:Any] {
-        ["connection":["state":refresher.refreshing ? "refreshing":refresher.state == .stoppedFault ? "faulted":runtime.connectionState,
-                       "transport":transport?.rawValue as Any? ?? NSNull(),"deviceName":runtime.deviceName as Any? ?? NSNull(),"hidCount":runtime.hidCount],
-         "desktopEnabled":coordinator.session.state.enabled,"sticksEnabled":coordinator.session.state.sticksEnabled,
+        let link = runtime.xboxActive ? runtime.xboxTransport : transport
+        var status: [String: Any] = [
+         "connection":["state":refresher.refreshing ? "refreshing":refresher.state == .stoppedFault ? "faulted":runtime.connectionState,
+                       "transport":link?.rawValue as Any? ?? NSNull(),"deviceName":runtime.deviceName as Any? ?? NSNull(),"hidCount":runtime.hidCount],
+         "desktopEnabled":coordinator.session.state.enabled && !runtime.xboxIsPaused,"sticksEnabled":coordinator.session.state.sticksEnabled,
          "version":version,"config":["revision":store.revision.object,"source":store.source,"phase":store.phase.rawValue,"diagnostics":store.diagnostics],
          // TASTE-105: the theme stored in the configuration, which the page wears (ui/src/theme/stored.ts).
          "theme":worn(store.current.theme),
          // FILTER: the chain laid over the 3D views, which the page draws (ui/src/filter/stored.ts).
          "filter":store.current.filter.current.map(\.object),"recording":recording(coordinator),
          "lastRefresh":refresher.lastRefresh.map {["finishedAt":$0["finishedAt"]!,"result":$0]} as Any? ?? NSNull(),"uiAvailable":uiAvailable]
+        if runtime.xboxActive { status["controller"] = xbox(runtime) }
+        return status
     }
 }

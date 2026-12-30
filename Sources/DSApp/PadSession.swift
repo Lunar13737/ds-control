@@ -60,6 +60,19 @@ package final class PadSession {
                 if $0.contains(where: { if case .state = $0 { true } else { false } }) { changed() }
             }, notice: say, configuration: configuration, audio: parts.voice.bluetooth)
         feedback.attach(connection, voice: voice)
+        // Every cue still uses the shared renderer, settings and priorities.
+        // While the Xbox owns input, never open the Sony audio/HID outputs.
+        let motor = HapticRumble(allowed: { [weak connection] in
+            guard let connection else { return false }
+            return connection.accepting && connection.device?.isXbox == true && !connection.xboxIsPaused
+                && Configuration.live.haptics.enabled
+        }, pulse: { [weak connection] in connection?.xboxPulse($0, $1, $2) == true },
+           stop: { [weak connection] in connection?.xboxStopPulse() })
+        coils.rumble = { [weak connection] in
+            guard let connection else { return nil }
+            // A controller being retired still owns its own stop command.
+            return (connection.device?.isXbox ?? connection.xboxActive) ? motor : nil
+        }
         controller = parts.controller
         self.voice = voice; self.feedback = feedback; self.connection = connection
         otherMicrophone = OtherMicrophone(transport: { hid.transport }, bluetooth: { [weak connection] in connection?.capture.remoteLease($0) },
@@ -81,6 +94,14 @@ package final class PadSession {
         connection.onTouchpadAction = { UsageRuntime.touchpadAction($0, $1) }
         connection.onStatusContext = changed
         connection.onResume = { controller in
+            if controller.isXbox {
+                output.prepare(scheduler: .live)
+                output.haptics.resumeRumble(motor, enabled: desk.enabled)
+                feedback.resumed()
+                say(L10n.t("app.xbox.state.status", ["state": L10n.t("xbox.state.connected")]))
+                changed()
+                return
+            }
             feedback.resumed()
             let button = options.voiceButton
             say(L10n.t("app.main.resumed.status", ["name": controller.name, "label": controller.transport.label, "buttonName": button == "touchpad"
@@ -88,6 +109,7 @@ package final class PadSession {
             changed()
         }
         connection.onSuspend = {
+            motor.stop()
             Reminders.shared.disconnected()
             feedback.suspended()
             changed()

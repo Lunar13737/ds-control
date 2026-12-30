@@ -1,4 +1,5 @@
-// A local, self-contained WKWebView entry. Classic script avoids file: module-origin restrictions.
+// Append the Xbox panel to the main bundle. Its WKWebView loads a local file URL,
+// which needs a classic script rather than the other windows' dscontrol: modules.
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -12,7 +13,7 @@ export default defineConfig({
       .replace('rel="stylesheet" crossorigin', 'rel="stylesheet"') },
   }],
   build: {
-    target: 'safari17', outDir: 'dist-xbox', modulePreload: false,
+    target: 'safari17', emptyOutDir: false, modulePreload: false,
     rollupOptions: { input: 'xbox.html', output: { format: 'iife', inlineDynamicImports: true } },
   },
 })

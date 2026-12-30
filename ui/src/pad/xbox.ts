@@ -16,14 +16,14 @@ export function trackXboxFocus() {
   }
 }
 
-// Local Xbox-only host. Native sends edges while this window is foreground.
+// The Xbox panel receives native edges while its window is in front.
 // Keep navigation inside an open block menu, otherwise follow visible controls.
 export function xboxPad(key: string) {
   const menu = document.querySelector<HTMLElement>('[data-pad-menu]')
   const scope = menu ?? document
   const controls = [...scope.querySelectorAll<HTMLElement>('button:enabled, [data-xbox-legend]')]
     .filter(node => node.getClientRects().length > 0)
-  // With no focus, lead with the current step rather than the header's Quit button.
+  // Lead with the current step so a first press never closes the panel.
   const first = controls.find(node => node.matches('[data-xbox-next]')) ?? controls.find(node => node.closest('.xb-copy')) ?? controls.find(node => !node.closest('header'))
   const at = controls.findIndex(node => node === document.activeElement)
   function focus(node?: HTMLElement) {

@@ -261,7 +261,7 @@ export const bridgeRequests: Readonly<Record<BridgeRequest, BridgeRequestFields>
   openPermissionPane: { domain: "System", required: ["pane"], optional: [] },
   playHaptic: { domain: "System", required: ["name"], optional: [] },
   previewReminder: { domain: "System", required: ["kind"], optional: [] },
-  openGuide: { domain: "System", required: [], optional: [] },
+  openGuide: { domain: "System", required: [], optional: ["practice"] },
   relaunchApp: { domain: "System", required: [], optional: [] },
   restartAudio: { domain: "System", required: [], optional: [] },
   setFirstRunSeen: { domain: "System", required: [], optional: [] },

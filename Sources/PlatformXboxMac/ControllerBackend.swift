@@ -24,8 +24,7 @@ package final class XboxControllerBackend: ControllerBackend {
     package var physicalSession: UInt64? { registryID }
     private var epoch = ControllerEpoch()
     private var status: (String, String, String)?
-    private var pulseEngine: CHHapticEngine?
-    private var pulsePlayer: CHHapticPatternPlayer?
+    private let pulses = ControllerPulses()
     private var check = DeliveryCheck()
     private var hadState = false
     private var running = false
@@ -163,7 +162,7 @@ package final class XboxControllerBackend: ControllerBackend {
                 DispatchQueue.main.async { [weak self] in self?.drain(token) }
             }
         }
-        publish("xbox", "connected", "ble")
+        publish("xbox", "connected", inventory.xboxLink)
         if epoch.accepts(token) {
             let current = Self.sample(stream.capture()) ?? initial
             check.received(current)
@@ -195,7 +194,23 @@ package final class XboxControllerBackend: ControllerBackend {
         }
     }
 
+    // Preserve per-element preferences. macOS must regain its own shortcuts
+    // while the app is paused, while gaming and after the device is detached.
+    private var gestures: [(GCControllerElement, GCControllerElement.SystemGestureState)] = []
+    package func captureGestures(_ capture: Bool) {
+        if !capture {
+            for (element, previous) in gestures { element.preferredSystemGestureState = previous }
+            gestures.removeAll()
+        } else if gestures.isEmpty, let controller {
+            for element in controller.physicalInputProfile.allElements where element.isBoundToSystemGesture {
+                gestures.append((element, element.preferredSystemGestureState))
+                element.preferredSystemGestureState = .disabled
+            }
+        }
+    }
+
     private func detach() {
+        captureGestures(false)
         epoch.advance()
         input?.inputStateAvailableHandler = nil
         input?.inputStateQueueDepth = previousDepth
@@ -209,7 +224,7 @@ package final class XboxControllerBackend: ControllerBackend {
             monitoring = false
             Self.background.release()
         }
-        stopPulse()
+        pulses.disconnect()
     }
 
     private static let names: [(GCButtonElementName, String)] = [
@@ -244,7 +259,8 @@ package final class XboxControllerBackend: ControllerBackend {
     }
 
     private static let localities: [String: GCHapticsLocality] = [
-        "default": .default, "leftHandle": .leftHandle, "rightHandle": .rightHandle,
+        "default": .default, "all": .all, "handles": .handles, "triggers": .triggers,
+        "leftHandle": .leftHandle, "rightHandle": .rightHandle,
         "leftTrigger": .leftTrigger, "rightTrigger": .rightTrigger
     ]
 
@@ -257,41 +273,187 @@ package final class XboxControllerBackend: ControllerBackend {
         _ = pulse(locality: "default")
     }
 
-    /// Explicit H7 probe only. A true result means that Core Haptics accepted
-    /// the pattern. It conveys neither perceived vibration nor trigger resistance.
-    @discardableResult package func pulse(locality: String) -> Bool {
+    package var hapticDiagnostics: [String: Any] { pulses.diagnostics }
+
+    /// An accepted pattern does not imply perceived vibration or mechanical resistance.
+    @discardableResult package func pulse(locality: String, intensity: Double = 0.25,
+                                          sharpness: Double = 0.5, duration: Double = 0.10) -> Bool {
         precondition(Thread.isMainThread)
-        guard running, let device = controller else { return false }
-        reconcile()
-        guard controller === device, let target = Self.localities[locality],
-              let haptics = device.haptics, haptics.supportedLocalities.contains(target),
-              let engine = haptics.createEngine(withLocality: target) else { return false }
-        stopPulse()
-        pulseEngine = engine
-        do {
-            let event = CHHapticEvent(eventType: .hapticContinuous, parameters: [
-                CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.25),
-                CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.5)
-            ], relativeTime: 0, duration: 0.10)
-            let pattern = try CHHapticPattern(events: [event], parameters: [])
-            try engine.start()
-            let player = try engine.makePlayer(with: pattern)
-            pulsePlayer = player
-            try player.start(atTime: CHHapticTimeImmediate)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self, weak engine] in
-                if self?.pulseEngine === engine { self?.stopPulse() }
+        let haptics = running ? controller?.haptics : nil
+        return pulses.play(locality, intensity: intensity, sharpness: sharpness, duration: duration,
+                           wired: status?.2 == "usb", supported: haptics == nil ? [] : hapticLocalities) { name, interrupted in
+            guard let target = Self.localities[name], let engine = haptics?.createEngine(withLocality: target) else { return nil }
+            let motor = name == "leftHandle" || name == "rightHandle"
+            if !motor {
+                engine.playsHapticsOnly = true
+                engine.isAutoShutdownEnabled = true
             }
-            return true
-        } catch {
-            stopPulse()
-            return false
+            engine.stoppedHandler = { reason in DispatchQueue.main.async { interrupted(.stopped(reason.rawValue)) } }
+            engine.resetHandler = { DispatchQueue.main.async { interrupted(.reset) } }
+            return .init(start: { try engine.start() }, stop: { engine.stop(completionHandler: nil) }, make: { effect in
+                guard !engine.isMutedForHaptics else { return nil }
+                // With individual handle engines the locality selects the physical
+                // motor. Drive its amplitude directly, without a frequency filter.
+                var parameters = [CHHapticEventParameter(parameterID: .hapticIntensity,
+                                                         value: motor ? 1 : Float(effect.intensity))]
+                if !motor {
+                    parameters.append(CHHapticEventParameter(parameterID: .hapticSharpness, value: Float(effect.sharpness)))
+                }
+                let event = CHHapticEvent(eventType: .hapticContinuous, parameters: parameters,
+                                          relativeTime: 0, duration: effect.duration)
+                let pattern = try CHHapticPattern(events: [event], parameters: [])
+                let player = try engine.makePlayer(with: pattern)
+                return .init(start: { finished in
+                    if motor {
+                        let level = CHHapticDynamicParameter(parameterID: .hapticIntensityControl,
+                                                            value: Float(effect.intensity), relativeTime: 0)
+                        try player.sendParameters([level], atTime: CHHapticTimeImmediate)
+                    }
+                    try player.start(atTime: CHHapticTimeImmediate)
+                    engine.notifyWhenPlayersFinished { error in
+                        let code = (error as NSError?)?.code
+                        DispatchQueue.main.async { finished(code) }
+                        return .leaveEngineRunning
+                    }
+                }, stop: { try player.stop(atTime: CHHapticTimeImmediate) })
+            })
         }
     }
 
-    private func stopPulse() {
-        try? pulsePlayer?.stop(atTime: CHHapticTimeImmediate)
-        pulsePlayer = nil
-        pulseEngine?.stop(completionHandler: nil)
-        pulseEngine = nil
+    package func stopPulse() { pulses.stop() }
+}
+
+/// One short, finite pulse at a time. An engine belongs to one locality of
+/// one admitted controller. All callbacks enter here on the main thread.
+final class ControllerPulses {
+    struct Effect {
+        let intensity, sharpness, duration: Double
+    }
+    enum Interruption { case stopped(Int), reset }
+    struct Engine {
+        let start: () throws -> Void
+        let stop: () -> Void
+        let make: (Effect) throws -> Player?
+    }
+    struct Player {
+        let start: (@escaping (Int?) -> Void) throws -> Void
+        let stop: () throws -> Void
+    }
+    typealias Open = (String, @escaping (Interruption) -> Void) -> Engine?
+    private let now: () -> Double
+    private var engines: [String: (id: Int, engine: Engine)] = [:]
+    private var players: [String: Player] = [:]
+    private var serial = 0, generation = 0
+    private var requests = 0, accepted = 0, starts = 0, stops = 0, resets = 0, failures = 0
+    private var cancellations = 0, early = 0, fallbacks = 0, errorCode = 0, stopReason = 0
+    private var stage = "idle", failure = "", locality = ""
+    private var intensity = 0.0, duration = 0.0, until = 0.0
+
+    init(now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) { self.now = now }
+
+    /// Fixed categories and numbers only. Success means the player accepted
+    /// the request. Core Haptics cannot confirm that a motor actually turned.
+    var diagnostics: [String: Any] {
+        ["requests": requests, "accepted": accepted, "failures": requests - accepted,
+         "stage": stage, "lastFailure": failure, "errorCode": errorCode, "engineFailures": failures,
+         "engineStarts": starts, "engineStops": stops, "engineResets": resets, "stopReason": stopReason,
+         "stops": cancellations, "earlyStops": early, "lastLocality": locality, "fallbacks": fallbacks,
+         "lastIntensity": intensity, "lastDurationMS": Int((duration * 1000).rounded())]
+    }
+
+    /// A wired Series controller can expose individual handles without the
+    /// grouped locality. Keep explicit probes exact and leave triggers alone.
+    private func routes(_ name: String, wired: Bool, supported: [String]) -> [[String]] {
+        if name != "default" { return supported.contains(name) ? [[name]] : [] }
+        // Some wired pads report successful grouped playback but stay silent.
+        // Try their independent grip motors before the grouped engine.
+        let handles = [["leftHandle", "rightHandle"], ["handles"]]
+        let order = wired ? handles + [["default"]] : [["default"]] + handles
+        return (order + [["all"]]).map { $0.filter(supported.contains) }.filter { !$0.isEmpty }
+    }
+
+    func play(_ name: String, intensity: Double, sharpness: Double, duration: Double,
+              wired: Bool, supported: [String], open: Open) -> Bool {
+        requests += 1
+        guard intensity.isFinite, sharpness.isFinite, duration.isFinite, duration > 0, intensity > 0 else {
+            stage = "invalid"; failure = stage; errorCode = 0; return false
+        }
+        let routes = routes(name, wired: wired, supported: supported)
+        guard !routes.isEmpty else { stage = "unsupported"; failure = stage; errorCode = 0; return false }
+        let effect = Effect(intensity: min(1, intensity), sharpness: min(1, max(0, sharpness)), duration: min(0.25, duration))
+        stop()
+        self.intensity = effect.intensity; self.duration = effect.duration
+        let token = generation
+        for (index, route) in routes.enumerated() {
+            if index != 0 { fallbacks += 1 }
+            // Prepare both before starting either: engine startup can exceed
+            // the entire length of a short cue.
+            let ready = route.compactMap { key in prepare(key, effect, open).map { (key, $0) } }
+            for (key, player) in ready {
+                do {
+                    try player.start { [weak self] error in
+                        guard let self, generation == token, players.removeValue(forKey: key) != nil else { return }
+                        if let error { failed(key, "playback", error) }
+                        else if players.isEmpty { stage = "finished" }
+                    }
+                    players[key] = player
+                } catch { failed(key, "playerStart", (error as NSError).code) }
+            }
+            guard !players.isEmpty else { continue }
+            locality = route.filter { players[$0] != nil }.joined(separator: "+")
+            until = now() + effect.duration
+            stage = "accepted"; accepted += 1
+            return true
+        }
+        return false
+    }
+
+    private func prepare(_ key: String, _ effect: Effect, _ open: Open) -> Player? {
+        if engines[key] == nil {
+            serial += 1
+            let id = serial
+            guard let engine = open(key, { [weak self] event in
+                // A stop/reset from a retired engine must not remove the new one.
+                guard let self, engines[key]?.id == id else { return }
+                engines[key] = nil; players[key] = nil
+                switch event {
+                case .stopped(let reason): stops += 1; stopReason = reason; stage = "engineStopped"
+                case .reset: resets += 1; stage = "engineReset"
+                }
+            }) else { failed(key, "create"); return nil }
+            do { try engine.start() }
+            catch { engine.stop(); failed(key, "engineStart", (error as NSError).code); return nil }
+            starts += 1
+            engines[key] = (id, engine)
+        }
+        do {
+            guard let player = try engines[key]?.engine.make(effect) else { failed(key, "muted"); return nil }
+            return player
+        } catch { failed(key, "makePlayer", (error as NSError).code); return nil }
+    }
+
+    private func failed(_ key: String, _ operation: String, _ code: Int = 0) {
+        failures += 1; stage = operation; failure = operation; errorCode = code; locality = key
+        if let old = engines.removeValue(forKey: key) { old.engine.stop(); stops += 1 }
+    }
+
+    func stop() {
+        generation &+= 1
+        guard !players.isEmpty else { return }
+        cancellations += 1
+        if now() < until { early += 1 }
+        stage = "stopped"
+        let current = players
+        players.removeAll()
+        for (key, player) in current {
+            do { try player.stop() }
+            catch { failed(key, "playerStop", (error as NSError).code) }
+        }
+    }
+
+    func disconnect() {
+        stop()
+        for channel in engines.values { channel.engine.stop(); stops += 1 }
+        engines.removeAll()
     }
 }

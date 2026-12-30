@@ -37,6 +37,8 @@ import {
   type ControllerInputId
 } from '../contracts'
 import { physicalInput } from '../core/controllerSurfaces'
+import { useXbox } from '../core/controllerFamily'
+import { XboxController } from '../blocks/XboxController'
 import {
   splitDualSenseIntoParts,
   type DualSensePartMesh
@@ -85,7 +87,7 @@ import { t } from '../i18n'
 export type PartBox = readonly [number, number, number, number]
 export type PartBoxes = ReadonlyMap<ControllerInputId, PartBox>
 
-interface DualSenseSceneProps {
+export interface ControllerSceneProps {
   selectedInput: ControllerInputId | null
   activeValuesRef: RefObject<Partial<Record<ControllerInputId, number>>>
   /**
@@ -284,11 +286,37 @@ const edgeLines = (shape: BufferGeometry): LineSegmentsGeometry => {
   return lines
 }
 
+// Shared focus geometry. Both renderers report part bounds in their host's CSS pixels.
+function placeButtons(buttons: ReadonlyMap<ControllerInputId, HTMLButtonElement>, boxes: PartBoxes) {
+  for (const [input, button] of buttons) {
+    const physical = boxes.get(physicalInput(input))
+    if (!physical) continue
+    let [left, top, width, height] = physical
+    // 摇杆的四个方向放在摇杆外面一圈，← → ↑ ↓ 从摇杆走得到。
+    const edge = 12
+    if (/Stick(Up|Down|Left|Right)$/.test(input)) {
+      if (input.endsWith('Up')) { top -= edge; height = edge; left += width / 4; width /= 2 }
+      else if (input.endsWith('Down')) { top += height; height = edge; left += width / 4; width /= 2 }
+      else if (input.endsWith('Left')) { left -= edge; width = edge; top += height / 4; height /= 2 }
+      else { left += width; width = edge; top += height / 4; height /= 2 }
+    }
+    button.style.left = `${left}px`
+    button.style.top = `${top}px`
+    button.style.width = `${width}px`
+    button.style.height = `${height}px`
+  }
+}
+
+type ControlState = {
+  focusedInput: ControllerInputId | null
+  availableInputSet: ReadonlySet<ControllerInputId>
+  semanticButtonRefs: RefObject<Map<ControllerInputId, HTMLButtonElement>>
+}
+
 function useDualSenseRenderer({
   selectedInput,
   activeValuesRef,
   subscribeActiveValues,
-  availableInputs,
   mappedInputs = EMPTY_INPUT_SET,
   conflictInputs = EMPTY_INPUT_SET,
   guideInputs = EMPTY_INPUT_SET,
@@ -303,16 +331,12 @@ function useDualSenseRenderer({
   onLayout,
   anchorRef,
   pointedInput = null
-}: DualSenseSceneProps) {
+}: ControllerSceneProps, { focusedInput, availableInputSet, semanticButtonRefs }: ControlState) {
   const hostRef = useRef<HTMLDivElement>(null)
   const requestRenderRef = useRef<() => void>(() => undefined)
-  const semanticButtonRefs = useRef(new Map<ControllerInputId, HTMLButtonElement>())
   const resetViewRef = useRef<() => void>(() => undefined)
-  const semanticInstructionsId = useId()
-  const [focusedInput, setFocusedInput] = useState<ControllerInputId | null>(null)
   const [viewChanged, setViewChanged] = useState(false)
   const [viewAnnouncement, setViewAnnouncement] = useState('')
-  const availableInputSet = useMemo(() => new Set(availableInputs), [availableInputs])
   const latestRef = useRef({
     selectedInput,
     focusedInput,
@@ -963,23 +987,7 @@ function useDualSenseRenderer({
         const shape = [...boxes].map(([input, box]) => `${input}:${box.map(Math.round).join(',')}`).join(' ')
         if (shape !== reported) { reported = shape; report(boxes) }
       }
-      for (const [input, button] of semanticButtonRefs.current) {
-        const physical = boxes.get(physicalInput(input))
-        if (!physical) continue
-        let [left, top, width, height] = physical
-        // 摇杆的四个方向放在摇杆外面一圈，← → ↑ ↓ 从摇杆走得到。
-        const edge = 12
-        if (/Stick(Up|Down|Left|Right)$/.test(input)) {
-          if (input.endsWith('Up')) { top -= edge; height = edge; left += width / 4; width /= 2 }
-          else if (input.endsWith('Down')) { top += height; height = edge; left += width / 4; width /= 2 }
-          else if (input.endsWith('Left')) { left -= edge; width = edge; top += height / 4; height /= 2 }
-          else { left += width; width = edge; top += height / 4; height /= 2 }
-        }
-        button.style.left = `${left}px`
-        button.style.top = `${top}px`
-        button.style.width = `${width}px`
-        button.style.height = `${height}px`
-      }
+      placeButtons(semanticButtonRefs.current, boxes)
     }
 
     const unsubscribeActiveValues = subscribeActiveValues(requestRender)
@@ -1008,37 +1016,52 @@ function useDualSenseRenderer({
     }
   }, [activeValuesRef, subscribeActiveValues])
 
-  return {
-    availableInputSet,
-    focusedInput,
-    hostRef,
-    loadState,
-    resetViewRef,
-    semanticButtonRefs,
-    semanticInstructionsId,
-    setFocusedInput,
-    viewAnnouncement,
-    viewChanged,
-    modelDrawn
-  }
+  return { hostRef, loadState, resetViewRef, viewAnnouncement, viewChanged, modelDrawn }
 }
 
-function DualSenseSceneComponent(props: DualSenseSceneProps): React.JSX.Element {
-  const { onSelect, selectedInput, still, shellColor, lightBarColor, resetRef } = props
-  const {
-    modelDrawn,
-    availableInputSet,
-    focusedInput,
-    hostRef,
-    loadState,
-    resetViewRef,
-    semanticButtonRefs,
-    semanticInstructionsId,
-    setFocusedInput,
-    viewAnnouncement,
-    viewChanged
-  } = useDualSenseRenderer(props)
+function DualSenseRenderer({ controls, ...props }: ControllerSceneProps & { controls: ControlState }) {
+  const { still, shellColor, lightBarColor, resetRef } = props
+  const { modelDrawn, hostRef, loadState, resetViewRef, viewAnnouncement, viewChanged } = useDualSenseRenderer(props, controls)
   if (resetRef) resetRef.current = () => resetViewRef.current()
+  return <>
+    <div ref={hostRef} className="controller-scene-canvas" />
+    {!modelDrawn && loadState !== 'error' && <DualSenseFirstFrame shellColor={shellColor} lightBarColor={lightBarColor} />}
+    {loadState === 'loading' && (
+      // A picture beside a manual is not news while it loads. The flat first frame is what is seen meanwhile.
+      <span className="sr-only" role={still ? undefined : 'status'}>{t('scene.loading.status')}</span>
+    )}
+    {loadState === 'error' && (
+      <div className="scene-error" role="alert">
+        {t('scene.unavailable.status')}
+      </div>
+    )}
+    {loadState === 'ready' && !still && (
+      // The hint teaches the camera gesture once; after the view has moved it
+      // is replaced by the only control that is then useful.
+      <div className="scene-tools">
+        {viewChanged && !resetRef ? (
+          <Button kind="quiet" aria-label={t('scene.reset.label')} icon={<RotateCcw size={13} aria-hidden="true" />} onClick={() => resetViewRef.current()}>
+            {t('scene.reset.action')}
+          </Button>
+        ) : (
+          <span className="scene-hint">{t('scene.gestures.hint')}</span>
+        )}
+      </div>
+    )}
+    {!still && <span className="sr-only" role="status" aria-live="polite">
+      {viewAnnouncement}
+    </span>}
+  </>
+}
+
+// A hot plug swaps only the drawing. Focus, the pad layer and open binding editors stay in place.
+function ControllerScene(props: ControllerSceneProps): React.JSX.Element {
+  const xbox = useXbox()
+  const { onSelect, selectedInput, availableInputs, still } = props
+  const semanticButtonRefs = useRef(new Map<ControllerInputId, HTMLButtonElement>())
+  const semanticInstructionsId = useId()
+  const [focusedInput, setFocusedInput] = useState<ControllerInputId | null>(null)
+  const availableInputSet = useMemo(() => new Set(xbox ? availableInputs.filter(id => id !== 'share') : availableInputs), [availableInputs, xbox])
   /**
    * One canonical order drives the resting tab stop, arrow movement, Home, and
    * End. Controller capability payloads are sets in practice and are not
@@ -1074,38 +1097,15 @@ function DualSenseSceneComponent(props: DualSenseSceneProps): React.JSX.Element 
 
   return (
     <div className="controller-scene-shell" data-testid="controller-scene">
-      <div ref={hostRef} className="controller-scene-canvas" />
-      {!modelDrawn && loadState !== 'error' && <DualSenseFirstFrame shellColor={shellColor} lightBarColor={lightBarColor} />}
-      {loadState === 'loading' && (
-        // A picture beside a manual is not news while it loads. The flat first frame is what is seen meanwhile.
-        <span className="sr-only" role={still ? undefined : 'status'}>{t('scene.loading.status')}</span>
-      )}
-      {loadState === 'error' && (
-        <div className="scene-error" role="alert">
-          {t('scene.unavailable.status')}
-        </div>
-      )}
-      {loadState === 'ready' && !still && (
-        // The hint teaches the camera gesture once; after the view has moved it
-        // is replaced by the only control that is then useful.
-        <div className="scene-tools">
-          {viewChanged && !resetRef ? (
-            <Button kind="quiet" aria-label={t('scene.reset.label')} icon={<RotateCcw size={13} aria-hidden="true" />} onClick={() => resetViewRef.current()}>
-              {t('scene.reset.action')}
-            </Button>
-          ) : (
-            <span className="scene-hint">{t('scene.gestures.hint')}</span>
-          )}
-        </div>
-      )}
-      {!still && <span className="sr-only" role="status" aria-live="polite">
-        {viewAnnouncement}
-      </span>}
+      {xbox
+        ? <XboxController {...props} focusedInput={focusedInput} resolveStickDrag={resolveStickDrag}
+            onLayout={boxes => { placeButtons(semanticButtonRefs.current, boxes); props.onLayout?.(boxes) }} />
+        : <DualSenseRenderer {...props} controls={{ focusedInput, availableInputSet, semanticButtonRefs }} />}
       {!still && <div
         ref={figure}
         className="controller-semantic-controls"
         role="group"
-        aria-label={t('scene.label')}
+        aria-label={t(xbox ? 'xbox.model.label' : 'scene.label')}
         data-pad-group=""
         data-pad-figure=""
         aria-describedby={semanticInstructionsId}
@@ -1118,7 +1118,7 @@ function DualSenseSceneComponent(props: DualSenseSceneProps): React.JSX.Element 
         <span id={semanticInstructionsId} className="sr-only">
           {t('scene.keys.hint')}
         </span>
-        {controllerInputIds.map((input) => (
+        {controllerInputIds.map((input) => xbox && input === 'share' ? null : (
           <button
             type="button"
             key={input}
@@ -1163,4 +1163,5 @@ function DualSenseSceneComponent(props: DualSenseSceneProps): React.JSX.Element 
   )
 }
 
-export const DualSenseScene = memo(DualSenseSceneComponent)
+// Keep the existing import stable for every page and its tests.
+export const DualSenseScene = memo(ControllerScene)

@@ -10,6 +10,8 @@ import { Fragment, type ReactNode } from 'react'
 import type { Glyph } from '../../pad/controls'
 import { useInputMode, type InputMode } from '../../pad/inputMode'
 import { t } from '../../i18n'
+import { isXbox, useXbox } from '../../core/controllerFamily'
+import { xboxPath, xboxStickPath, type StickMotion } from './xboxGlyph'
 import './keys.css'
 import keyTable from './keys.json'
 
@@ -55,10 +57,16 @@ const round = new Set<string>(['cross', 'circle', 'square', 'triangle'])
  *  the same pictures the action summaries use), not with a shape made here. The icon is a mask filled with the text
  *  colour, so it follows the theme and the focus slice. PS has no picture in the set and stays a lettered cap. */
 const presetIcons: Partial<Record<string, string>> = Object.fromEntries(Object.entries(keyTable.keys).flatMap(([id, key]) => 'icon' in key ? [[id, key.icon]] : []))
-export const presetIconOf = (id: PadKeyId): string | undefined => presetIcons[id] && `${import.meta.env.BASE_URL}input-icons/playstation/${presetIcons[id]}.svg`
+export const presetIconOf = (id: PadKeyId): string | undefined => isXbox() ? undefined : presetIcons[id] && `${import.meta.env.BASE_URL}input-icons/playstation/${presetIcons[id]}.svg`
 
-function CapView({ cap }: { cap: Cap }) {
-  const id = 'pad' in cap ? cap.pad : cap.board, shape = shapes[id], name = nameOf(cap)
+function CapView({ cap, motion }: { cap: Cap; motion?: StickMotion }) {
+  const xbox = useXbox()
+  const id = 'pad' in cap ? cap.pad : cap.board, shape = shapes[id]
+  const name = xbox && motion ? t.of('app.config.catalog', `${motion}.name`) : nameOf(cap)
+  const path = xbox && 'pad' in cap ? (motion ? xboxStickPath(motion) : xboxPath(cap.pad)) : undefined
+  if (path) return <span className="padicon" data-key={id} data-xbox="" role="img" aria-label={name} title={name}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>
+  </span>
   const preset = 'pad' in cap ? presetIconOf(cap.pad) : undefined
   if (preset) return <span className="padicon" data-key={id} role="img" aria-label={name} title={name} style={{ maskImage: `url("${preset}")`, WebkitMaskImage: `url("${preset}")` }} />
   return <span className="keycap" data-key={id} data-round={'pad' in cap && round.has(id) ? '' : undefined} role="img" aria-label={name} title={name}>
@@ -73,8 +81,8 @@ export function KeyGlyph({ glyph }: { glyph: Glyph }) {
 }
 
 /** One physical controller button, whatever the swap. */
-export function PadKey({ id }: { id: PadKeyId }) {
-  return <CapView cap={{ pad: id }} />
+export function PadKey({ id, motion }: { id: PadKeyId; motion?: StickMotion }) {
+  return <CapView cap={{ pad: id }} motion={motion} />
 }
 
 /** One key of the Mac keyboard (KBD-SHIFT: ⇧ beside L2 on the floating keyboard, where L2 is Shift). */
@@ -106,6 +114,7 @@ export function keyWords(text: string, mode: InputMode): string {
 
 /** `keyWords` with the current input mode. */
 export function useKeyWords(): (text: string) => string {
+  useXbox()
   const mode = useInputMode()
   return text => keyWords(text, mode)
 }

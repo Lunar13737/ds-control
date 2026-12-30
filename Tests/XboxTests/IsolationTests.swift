@@ -1,6 +1,6 @@
 import Foundation
 import PAL
-import PlatformXboxMac
+@testable import PlatformXboxMac
 import XboxCore
 import XCTest
 
@@ -135,6 +135,35 @@ final class IsolationTests: XCTestCase {
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: sony.path), ["settings.json"])
     }
 
+    func testFusionSettingsAndRecordingsStayWithTheirOwnInstallation() throws {
+        let fm = FileManager.default
+        let home = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? fm.removeItem(at: home) }
+        let local = XboxStore.installation(localBuild: true, home: home)
+        let release = XboxStore.installation(localBuild: false, home: home)
+        XCTAssertEqual(local.memoDirectory.path, home.appendingPathComponent(".config/ds-pad-xbox/memos").path)
+        XCTAssertEqual(release.memoDirectory.path, home.appendingPathComponent(".config/ds-pad-xbox-release/memos").path)
+
+        var original = XboxSettings()
+        original.step = 3
+        try local.save(original)
+        let samples = Data([1, 0, 2, 0])
+        try VoiceService(memoDirectory: local.memoDirectory).writeMemo(samples)
+        XCTAssertEqual(try release.load(), XboxSettings())
+        XCTAssertFalse(fm.fileExists(atPath: release.memoDirectory.deletingLastPathComponent().path))
+        try release.save(XboxSettings())
+        let other = Data([3, 0])
+        try VoiceService(memoDirectory: release.memoDirectory).writeMemo(other)
+        XCTAssertEqual(try local.load(), original)
+        for (store, expected) in [(local, samples), (release, other)] {
+            let files = try fm.contentsOfDirectory(at: store.memoDirectory, includingPropertiesForKeys: nil)
+            XCTAssertEqual(files.count, 1)
+            let file = try XCTUnwrap(files.first)
+            XCTAssertEqual(try Data(contentsOf: file), VoiceService.wav(expected))
+            XCTAssertEqual(try fm.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int, 0o600)
+        }
+    }
+
     func testT12UnsupportedFieldsAreAbsentAndCapabilitiesStayConservative() {
         let legacy = ControllerBridge.payload(family: "", session: "", state: "", link: "", sample: .init())
         XCTAssertNil(legacy["controller"])
@@ -145,7 +174,7 @@ final class IsolationTests: XCTestCase {
     }
 
     func testT13IMEHoldIsOwnedAndReleasedOnce() {
-        let voice = VoiceService()
+        let voice = VoiceService(memoDirectory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         var calls = [Bool]()
         voice.imeHold = { calls.append($0); return true }
         voice.startDictation()

@@ -7,6 +7,6 @@ import '../../triggers/triggers.css'
 import { t } from '../../i18n'
 
 export const tool: WorkshopTool = {
-  id: 'trigger', label: t('workshop.tool.trigger.name'), order: 30, slab: noSlab,
+  id: 'trigger', label: t('workshop.tool.trigger.name'), order: 30, slab: noSlab, dualSenseOnly: true,
   render: ({ model, client, emit, changed }) => <Triggers model={model} client={client} emit={emit} changed={changed} />,
 }

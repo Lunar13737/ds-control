@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import ApplicationServices
 import Darwin
+import DSBase
 
 enum AppStorage {
     static func directory(_ url:URL) throws {
@@ -79,7 +80,7 @@ final class AppInstanceLock {
 
 final class AppMode {
     static let reopenNotification=Notification.Name("io.dscontrol.open-main-window")
-    static var reopenObject:String {"uid-\(getuid())"}
+    static var reopenObject:String {"uid-\(getuid())" + (AppPolicy.localBuild ? "-local" : "")}
     let logDirectory:URL
     let defaultUsage:URL?
     let instance:AppInstanceLock
@@ -112,18 +113,21 @@ final class AppMode {
         // Run from a translocated temporary copy (a quarantined App macOS did not see Finder move): clear the flag on the
         // real App and open it through LaunchServices, so the audio helper is installed for a path that stays (2026-11-23).
         // No execv: LaunchServices registers the new process, so its menu bar item is accepted (MENUBAR-EXEC).
-        if getenv("DS_CONTROL_UNTRANSLOCATED")==nil,let original=AppInstallation.translocatedOriginal(),
+        if !AppPolicy.localBuild, getenv("DS_CONTROL_UNTRANSLOCATED")==nil,let original=AppInstallation.translocatedOriginal(),
            Bundle(url:original)?.bundleIdentifier==AppPolicy.bundleID {
             AppInstallation.clearQuarantine(original)
             if relaunch(original) {exit(0)}
         }
         // Dragged out of a downloaded DMG and let through by the user, the App still carries the download's flag. The audio
         // component and the browser extension are copied out of it, and the flag must not go with them.
-        if getxattr(Bundle.main.bundlePath,AppInstallation.quarantine,nil,0,0,XATTR_NOFOLLOW)>=0 {AppInstallation.clearQuarantine(Bundle.main.bundleURL)}
+        if !AppPolicy.localBuild, getxattr(Bundle.main.bundlePath,AppInstallation.quarantine,nil,0,0,XATTR_NOFOLLOW)>=0 {AppInstallation.clearQuarantine(Bundle.main.bundleURL)}
         // Permissions granted to an earlier signer (the Apple-signed builds before 2026-11-23) are cleared once.
-        AppInstallation.forgetPermissionsOfAnotherSigner(current:AppInstallation.signerLeaf(Bundle.main.bundleURL)) {AXIsProcessTrusted()}
-        let home=FileManager.default.homeDirectoryForCurrentUser
-        let root=home.appendingPathComponent("Library/Application Support/DS Control",isDirectory:true)
+        // A side-by-side development build must never revoke the installed
+        // release's grants or change its recorded signing certificate.
+        if !AppPolicy.localBuild {
+            AppInstallation.forgetPermissionsOfAnotherSigner(current:AppInstallation.signerLeaf(Bundle.main.bundleURL)) {AXIsProcessTrusted()}
+        }
+        let root=URL(fileURLWithPath:AppFolders.data(),isDirectory:true)
         let launch=AppArgumentEntry.resolve(bootstrapped:getenv("DS_CONTROL_BOOTSTRAPPED") != nil) {
             try AppArgumentEntry.read(root.appendingPathComponent("arguments.txt"))
         }
@@ -134,7 +138,7 @@ final class AppMode {
         do {
             try AppStorage.directory(root)
             guard FileManager.default.changeCurrentDirectoryPath(root.path) else {throw AppStartError.storage}
-            return try AppMode(root:root,logDirectory:home.appendingPathComponent("Library/Logs/DS Control"),
+            return try AppMode(root:root,logDirectory:URL(fileURLWithPath:AppFolders.logs(),isDirectory:true),
                 arguments:Configuration.launchArguments,diagnostic:diagnostic)
         } catch AppStartError.busy {
             DistributedNotificationCenter.default().postNotificationName(reopenNotification,object:reopenObject,userInfo:nil,deliverImmediately:true)

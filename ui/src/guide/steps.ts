@@ -7,6 +7,12 @@ import type { ControllerInputId, PadKey } from '../contracts'
 /** What is true of this computer now (`GuideFlow.push`). */
 export type GuideState = {
   open: boolean; step: string; system: 'mac' | 'win'; shell: string; document: string
+  /** GuideFlow may receive its first live controller after the page has loaded. */
+  xbox?: boolean
+  pointerBlock?: string
+  /** An explicit, repeatable exercise outside the saved first-run sequence. */
+  practice?: string
+  practiceEpoch?: number
   /** The controller is connected; DS Control's window is in front; a note is being recorded; the floating keyboard, the real AIDA and Reach are open; the guide has the keyboard. */
   pad: boolean; app: boolean; recording: boolean; keyboard: boolean; aida: boolean; picking: boolean; front: boolean
   /** The microphone the input method is to listen to, as this computer lists it (empty: there is none), and whether the system listens to it now. */
@@ -38,9 +44,20 @@ export const nothing: GuideState = {
   permissions: {}, holdKey: '', toggleKey: '', driver: 'notNeeded', driverResult: '', doubao: false, agents: [], github: '',
 }
 
+// A controller microphone helper and raw HID Input Monitoring belong to
+// the Sony path. Keep all other permission states exactly as the host reported.
+export function guideForController(state: GuideState, xbox: boolean): GuideState {
+  if (!xbox) return state
+  const permissions = Object.fromEntries(Object.entries(state.permissions).filter(([name]) =>
+    name !== 'inputMonitoring' && name !== 'bluetoothAudio'))
+  return { ...state, xbox: true, permissions, driver: 'notNeeded' }
+}
+
 export const chapters = ['pad', 'speak', 'tools', 'agent'] as const
+/** Matches GuideFlow's isolated practice route. No setup actions in this mode. */
+export const exercises: readonly string[] = ['parts', 'move', 'right', 'speak', 'send', 'edit', 'apps', 'zoom', 'memo', 'keyboard', 'reach', 'call']
 /** A moment of a demonstration: these keys down, for so long, and what the lamp does meanwhile. */
-export type Beat = { keys: readonly ControllerInputId[]; ms: number; lamp?: 'blink' | 'dark' }
+export type Beat = { keys: readonly ControllerInputId[]; ms: number; lamp?: 'blink' | 'dark'; rightTrigger?: number }
 /** What comes and goes again: a step may wait for it to have been there and be over. */
 const passing = ['recording', 'picking', 'front'] as const
 /** What has happened since the step began. */
@@ -69,6 +86,22 @@ export type Step = {
 }
 const press = (ms: number, ...keys: ControllerInputId[]): Beat => ({ keys, ms })
 const rest = (ms: number): Beat => ({ keys: [], ms })
+
+// Xbox uses a physical pairing switch. Guarded Return needs a partial
+// squeeze before full travel after the warning pulse, without a trigger wall.
+const xboxSend: readonly Beat[] = [
+  press(700, 'leftShoulder'), press(350, 'leftShoulder', 'dpadDown'), press(300, 'leftShoulder'),
+  { ...press(550, 'leftShoulder', 'rightTrigger'), rightTrigger: .5 },
+  press(550, 'leftShoulder', 'rightTrigger'), rest(900),
+]
+// Show two alternatives with a full release between them, never as a chord.
+const xboxSpeak = [press(2200, 'view'), rest(900), press(2200, 'touchpad'), rest(900)]
+export function demoForController(step: Step | null | undefined, xbox: boolean): readonly Beat[] | undefined {
+  if (xbox && step?.id === 'pair') return undefined
+  if (xbox && step?.id === 'send') return xboxSend
+  if (xbox && step?.id === 'speak') return xboxSpeak
+  return step?.demo
+}
 const allowed = (now: GuideState) => Object.values(now.permissions).length > 0 && Object.values(now.permissions).every(state => state === 'authorized')
 const driven = (now: GuideState) => now.driver === 'ready' || now.driver === 'notNeeded'
 
@@ -84,17 +117,18 @@ export const steps: readonly Step[] = [
   { id: 'hi', chapter: 'pad' },
   // How to pair comes first, for everyone: the keys do it from a controller that is off too. With one connected it is only
   // shown, as pressing them would cut it off; whoever does so anyway is waited for until it is back.
-  { id: 'pair', chapter: 'pad', dark: true, taught: true, already: now => now.pad, done: (now, { was }) => now.pad && !was.pad,
+  { id: 'pair', chapter: 'pad', dark: true, taught: true, here: now => !now.xbox || !now.pad, already: now => now.pad, done: (now, { was }) => now.pad && !was.pad,
     demo: [press(5000, 'view', 'home'), { ...press(1300, 'view', 'home'), lamp: 'blink' }, { ...rest(1000), lamp: 'blink' }] },
-  { id: 'on', chapter: 'pad', basics: true, dark: true, taught: true, already: now => now.pad, done: (now, { was }) => now.pad && !was.pad, demo: [press(400, 'home'), { ...rest(2200), lamp: 'blink' }, { ...rest(700), lamp: 'dark' }] },
+  { id: 'on', chapter: 'pad', basics: true, dark: true, taught: true, here: now => !now.xbox || !now.pad, already: now => now.pad, done: (now, { was }) => now.pad && !was.pad, demo: [press(400, 'home'), { ...rest(2200), lamp: 'blink' }, { ...rest(700), lamp: 'dark' }] },
   { id: 'perm', chapter: 'pad', already: allowed, done: allowed },
   // Without Input Monitoring a Mac does not let DS Control see the controller, so only now is it known whether it is there.
   { id: 'seen', chapter: 'pad', dark: true, already: now => now.pad, done: now => now.pad, demo: [press(400, 'home'), { ...rest(2200), lamp: 'blink' }] },
-  { id: 'parts', chapter: 'pad', basics: true, here: now => now.pad },
+  { id: 'parts', chapter: 'pad', basics: true, here: now => now.pad || !!now.xbox },
   { id: 'move', chapter: 'pad', basics: true, demo: [press(1300, 'leftStickRight'), press(500, 'buttonA'), rest(800)] },
   { id: 'right', chapter: 'pad', basics: true, demo: [press(1300, 'leftStickRight'), press(500, 'buttonB'), rest(800)] },
-  { id: 'home', chapter: 'pad', basics: true, leaves: true, done: (now, { was }) => now.app && !was.app, demo: [press(1000, 'home'), rest(1300)] },
-  { id: 'off', chapter: 'pad', basics: true, demo: [press(10000, 'home'), { ...press(700, 'home'), lamp: 'dark' }, { ...rest(1600), lamp: 'dark' }] },
+  // macOS can reserve the Xbox button, and a wired pad cannot be powered off here.
+  { id: 'home', chapter: 'pad', basics: true, here: now => !now.xbox, leaves: true, done: (now, { was }) => now.app && !was.app, demo: [press(1000, 'home'), rest(1300)] },
+  { id: 'off', chapter: 'pad', basics: true, here: now => !now.xbox, demo: [press(10000, 'home'), { ...press(700, 'home'), lamp: 'dark' }, { ...rest(1600), lamp: 'dark' }] },
   { id: 'what', chapter: 'pad' },
   { id: 'doubao', chapter: 'speak', already: now => now.doubao, done: now => now.doubao },
   { id: 'key', chapter: 'speak' },

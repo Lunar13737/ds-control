@@ -51,10 +51,23 @@ const cases = (quick ? leans.filter(l => l === 0) : leans).flatMap(lean => (quic
 // 顶上的页签（App.tsx 的 tabs）和右上角进的诊断。
 // 诊断从右上角进，地址打不开它（startPlace 只认页签），这一版不查。
 const topPages = ['keys', 'wheel', 'memo', 'reminders', 'workshop', 'lab', 'settings']
+// Run the same focus and layout rules on the Xbox model and profile labels.
+const xboxPages = ['手柄', '组合键', '方案'].map((title, i) => ({
+  name: `Xbox › ${title}`, at: 'keys', hash: 'controller=xbox', index: [0, 1, 3][i],
+}))
 // 默认看不到的几处（SHAPE-01）：载入这一页（tab：再点第几个分页），在页面里跑 then（点开），等它停下来再查。点不到算失败。
 // 焦点不在这里：形状扫描在每一页上把焦点逐个放到每个控件上量（ui/src/rules/checks/shape.ts 的 walkFocus）。
 const click = (selector, text = '') => `(() => { const all = [...document.querySelectorAll(${JSON.stringify(selector)})].filter(e => e.checkVisibility() && e.textContent.includes(${JSON.stringify(text)})); const el = all.find(e => !all.some(o => o !== e && e.contains(o))); const hit = el?.closest('button, [role="button"], [role="option"], [role="tab"], [role="combobox"], summary, a') ?? el; hit?.click(); return !!hit })()`
+const xboxChoice = (opener, label) => `(async () => {
+  if (!${click(opener)}) return false
+  await __dsChecks.settle(450)
+  return ${click('dialog[open] [role="radio"]', label)}
+})()`
 const states = [
+  { name: 'Xbox › 手柄与方案', at: 'keys', hash: 'controller=xbox', then: click('.tb-family') },
+  { name: 'Xbox › 扩展方案', at: 'keys', hash: 'controller=xbox', then: xboxChoice('.tb-family', '扩展方案') },
+  { name: 'Xbox › 快速上手', at: 'keys', hash: 'controller=xbox', then: click('.tb-quick') },
+  { name: 'Xbox › 练习目录', at: 'keys', hash: 'controller=xbox', then: xboxChoice('.tb-quick', '练习目录') },
   { name: '随手记 › 选中一条', at: 'memo', then: click('main .b-list-detail-list .b-opt', '麦克风验收') },
   { name: '提醒 › 打开一条', at: 'reminders', then: click('main .b-list-detail-list .b-opt', '喝水') },
   // SHAPE-FIX：玻璃的板（辉光、全息）中间不是一块平的色，垫在板上的底（动作排）要和它一样；12-11 维护人那套紫色是辉光。
@@ -160,7 +173,11 @@ async function lane(socket, server) {
     await resize(size)
     await tab.send('Page.navigate', { url: `${server.url}/preview.html?check=1&n=${++loads}&${window ? `window=${window}` : `at=${at}`}#pending=none&lean=${lean}${hash ? `&${hash}` : ''}` })
     for (let i = 0; i < 400 && !(await evaluate('!!window.__dsChecks').catch(() => false)); i++) await new Promise(r => setTimeout(r, 100))
-    return evaluate('__dsChecks.settle(900)')
+    const settled = await evaluate('__dsChecks.settle(900)')
+    if (hash === 'controller=xbox' && !await evaluate('!!document.querySelector(".b-xbox-scene")')) {
+      throw new Error('Xbox preview did not render an Xbox controller')
+    }
+    return settled
   }
   const check = async ({ at, index, name, lean, size, id, then, hash }) => {
     let settled = await load(at, lean, size, hash)
@@ -209,6 +226,7 @@ async function main() {
     const pages = []
     const lists = await Promise.all(topPages.map(async (at, i) => { const own = tabs[i]; return own ? own.pagesOf(at) : null }))
     for (const [i, at] of topPages.entries()) pages.push(...(lists[i] ?? await tabs[0].pagesOf(at)).filter(page => !pagesWanted.length || pagesWanted.some(want => page.name.includes(want))))
+    pages.push(...xboxPages.filter(page => !pagesWanted.length || pagesWanted.some(want => page.name.includes(want))))
     const walks = [...pages, ...windows.filter(one => !pagesWanted.length || pagesWanted.some(want => one.name.includes(want)))].map(page => ({ ...page, id: '手柄', walks: true }))
     if (!pagesWanted.length || flag('--states')) pages.push(...states.filter(state => !pagesWanted.length || pagesWanted.some(want => state.name.includes(want))))
     rules = await tabs[0].rules()

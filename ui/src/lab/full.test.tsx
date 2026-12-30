@@ -9,6 +9,7 @@ import { BridgeProvider } from '../workshop/bridge'
 import { gpuBoundary } from '../test/setup'
 import type { LabSampleRow } from '../contracts/lab'
 import { DiceWorld } from './dice/physics'
+import { Stroke } from './scene'
 import { LabView } from './LabView'
 import { t } from '../i18n'
 
@@ -274,5 +275,70 @@ describe('ST-13 物理确认：独立的安全试验', () => {
     const confirm = sent.filter(one => one.type.startsWith('physicalConfirm')).map(one => one.type)
     expect(confirm).toContain('physicalConfirmTrial')
     expect(new Set(confirm)).toEqual(new Set(['physicalConfirmState', 'physicalConfirmTrial']))
+  })
+})
+
+describe('Xbox Lab with only a stick and trigger stream', () => {
+  beforeEach(() => { window.__dsXbox = true })
+  afterEach(() => { delete window.__dsXbox })
+  const xboxRow = (time: number, lx = 0, ly = 0, rt = 0, rx = 0, ry = 0, lt = 0): LabSampleRow =>
+    [time, 0, 0, 0, 0, 0, 0, rt, lx, ly, rx, ry, 0, 0, 0, lt]
+
+  it('draws a stroke without calibration, pressure changes width, and disconnect lifts the pen', async () => {
+    const ink = vi.spyOn(Stroke.prototype, 'add')
+    const { open, state, sent, page } = lab()
+    open('空中作画')
+    await frames(2)
+    expect(screen.queryByRole('tab', { name: '物理确认' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '重新校准' })).toBeNull()
+    expect(page('空中作画').textContent).toContain(t('xbox.lab.air.speed.label'))
+    expect(sent.filter(call => call.type === 'labCapture' && call.payload.on).map(call => call.payload.effect)).toEqual(['off'])
+    state.samples = [xboxRow(0), xboxRow(0.01, 1, 0, 0.2), xboxRow(0.02, 1, 0, 1)]
+    await frames(2)
+    expect(ink).toHaveBeenCalledTimes(2)
+    expect(ink.mock.calls[1][1]).toBeGreaterThan(ink.mock.calls[0][1])
+    expect(ink.mock.calls[1][0].distanceTo(ink.mock.calls[0][0])).toBeGreaterThan(0)
+    const strokes = () => sent.filter(call => call.type === 'labEvent' && String(call.payload.name).startsWith('lab-stroke')).map(call => call.payload.name)
+    expect(strokes()).toEqual(['lab-stroke-start'])
+    state.transport = null
+    await frames(2)
+    expect(strokes()).toEqual(['lab-stroke-start', 'lab-stroke-end'])
+    state.transport = 'bluetooth'
+    state.samples = [xboxRow(0.03, 1, 0, 1)]
+    await frames(2)
+    expect(ink).toHaveBeenCalledTimes(2)
+    state.samples = [xboxRow(0.04), xboxRow(0.05, 0, 1, 0.5)]
+    await frames(2)
+    expect(ink).toHaveBeenCalledTimes(3)
+    expect(strokes().at(-1)).toBe('lab-stroke-start')
+    const canvas = page('空中作画').querySelector('canvas')
+    act(() => { window.dispatchEvent(new CustomEvent('ds-xbox', { detail: false })) })
+    expect(screen.getByRole('tab', { name: '物理确认' })).toBeTruthy()
+    expect(page('空中作画').querySelector('canvas')).toBe(canvas)
+    expect(loops('loop')).toBe(1)
+  })
+
+  it('flicks and nudges dice, holds them with both triggers and releases on loss', async () => {
+    const box = worlds()
+    const { open, sent, state } = lab()
+    open('掷骰子')
+    await frames(2)
+    expect(screen.queryByRole('switch', { name: '握姿校平' })).toBeNull()
+    expect(sent.some(call => call.type === 'labCapture' && call.payload.touch)).toBe(false)
+    const world = box.made[0], toss = vi.spyOn(world, 'toss')
+    state.samples = [xboxRow(0), xboxRow(0.01, 1), xboxRow(0.02, 1, 0, 0, 0.8, -0.6)]
+    await frames(2)
+    expect(toss).toHaveBeenCalledTimes(1)
+    expect(world.finger!.p.x).toBeGreaterThan(0)
+    expect(world.finger!.p.y).toBeLessThan(0)
+    state.samples = [xboxRow(0.03), xboxRow(0.04, 0, 0, 0.9, 0, 0, 0.8)]
+    await frames(3)
+    expect(toss).toHaveBeenCalledTimes(2)
+    expect(world.gravity).toBe(0)
+    state.transport = null
+    await frames(2)
+    expect(world.gravity).toBeGreaterThan(0)
+    expect(world.finger).toBeNull()
+    expect(sent.filter(call => call.type === 'labEvent' && call.payload.name === 'lab-dice-throw')).toHaveLength(2)
   })
 })

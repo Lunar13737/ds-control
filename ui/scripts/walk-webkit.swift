@@ -41,6 +41,9 @@ let main = NSSize(width: 1180, height: 780)
     }
     func walk(_ job: Job) async throws -> [String: Any] {
         try await load(job.query, job.size, job.hash)
+        if job.hash == "controller=xbox", try await js("return !!document.querySelector('.b-xbox-scene')") as? Bool != true {
+            return ["items": [["at": job.name, "why": "Xbox preview did not render an Xbox controller"]]]
+        }
         if let index = job.index { _ = try await js("await __dsChecks.openTab(\(index)); return null") }
         let text = try await js("__dsChecks.still(); return JSON.stringify(await Promise.race([__dsChecks.walk(__dsChecks.receive), new Promise(done => setTimeout(() => done({ items: [{ at: '整页', why: '走了 90 秒还没走完' }] }), 90000))]))") as? String ?? "{}"
         return (try JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
@@ -56,6 +59,9 @@ let main = NSSize(width: 1180, height: 780)
             let names = try await lanes[0].js("return __dsChecks.tabs()") as? [String] ?? []
             jobs += names.count > 1 ? names.enumerated().map { Job(name: "\(at) › \($1)", query: "at=\(at)", index: $0, size: main) } : [Job(name: at, query: "at=\(at)", index: nil, size: main)]
         } catch { print("打不开 \(at)：\(error.localizedDescription)"); stuck += 1 }
+    }
+    for (index, name) in [(0, "手柄"), (1, "组合键"), (3, "方案")] {
+        jobs.append(Job(name: "Xbox › \(name)", query: "at=keys", index: index, size: main, hash: "controller=xbox"))
     }
     do {
         let list = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("windows.json")

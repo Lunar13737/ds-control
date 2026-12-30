@@ -5,7 +5,8 @@ import Speech
 /// Main-thread lifetime. The host invalidates the service on target changes and on
 /// every controller drain. Permission callbacks never replay the initiating gesture.
 package final class VoiceService {
-    package init() {}
+    private let memoDirectory: URL
+    package init(memoDirectory: URL) { self.memoDirectory = memoDirectory }
     package static func sources() -> [[String: String]] { VoiceDevices.inputs() }
     package var onText: (String) -> Void = { _ in }
     package var onEvent: (String) -> Void = { _ in }
@@ -182,16 +183,19 @@ package final class VoiceService {
     package func saveMemo() {
         guard reviewing else { return }
         player?.stop()
-        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/ds-pad-xbox/memos", isDirectory: true)
         do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
-                                                     attributes: [.posixPermissions: 0o700])
-            let file = folder.appendingPathComponent("Memo-\(UUID().uuidString).wav")
-            try Self.wav(pcm).write(to: file, options: .withoutOverwriting)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            try writeMemo(pcm)
             closeReview()
             onEvent("memoSaved")
         } catch { onEvent("memoError") }
+    }
+
+    func writeMemo(_ samples: Data) throws {
+        try FileManager.default.createDirectory(at: memoDirectory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let file = memoDirectory.appendingPathComponent("Memo-\(UUID().uuidString).wav")
+        try Self.wav(samples).write(to: file, options: .withoutOverwriting)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
     }
 
     package func discardMemo() {

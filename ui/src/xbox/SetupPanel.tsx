@@ -4,7 +4,6 @@ import { Button, Hint, Inline, Notice, Row, Rows, Segmented, Select, Switch } fr
 import { BindingLegend, XboxStage } from '../blocks/XboxStage'
 import { XboxScene } from '../blocks/XboxScene'
 import { DualSenseFirstFrame } from '../components/DualSenseFirstFrame'
-import { controllerFamilies } from '../contracts/bridge.generated'
 import { xboxPost } from '../bridge'
 import { xboxPad, trackXboxFocus } from '../pad/xbox'
 import { currentLanguage, pickLanguage, setLanguage, t } from '../i18n'
@@ -46,6 +45,41 @@ function Access({state:s}:{state:XboxState}) {
   return s.accessibility ? <Inline><Check size={16}/>{t('xbox.access.status')}</Inline> : <>
     <Hint>{t('xbox.setup.access.hint')}</Hint>
     <Button onClick={() => xboxPost('accessibility')}>{t('xbox.access.action')}</Button>
+  </>
+}
+
+// The bottom action stays in view when the bindings list scrolls. Only
+// a live, focused native ticket can create an Enable control.
+function DesktopControls({state:s}: {state:XboxState}) {
+  const reason = s.admission
+  const permission = reason === 'accessibility' || reason === 'posting'
+  const focus = reason === 'focus' || (reason === 'ready' && !s.enableNonce)
+  const hint = reason === 'posting' ? t('xbox.grant.post.text')
+    : permission ? t('xbox.grant.text')
+    : reason === 'offline' ? t(s.controller.state === 'conflict' ? 'xbox.setup.conflict.hint' : 'xbox.setup.connect.hint')
+    : reason === 'stop' ? t('xbox.grant.stop.text')
+    : reason === 'unlock' ? t('xbox.grant.unlock.text')
+    : reason === 'release' ? t('xbox.setup.ready.text')
+    : focus ? t('xbox.grant.focus.text')
+    : reason === 'paused' && s.outputBlocked ? t('xbox.grant.sony.text')
+    : reason === 'ready' ? t('xbox.start.text') : t('xbox.grant.wait.text')
+  return <>
+    {!s.enabled && <div className="xb-admission" role="status">
+      <strong>{hint}</strong>
+      {permission && <Hint>{t('xbox.grant.retry.text')}</Hint>}
+    </div>}
+    <Inline spread>
+      <Button onClick={() => step(0)}>{t('xbox.setup.again.action')}</Button>
+      {s.enabled ? <><Button onClick={() => xboxPost('pause')}>{t('xbox.pause.action')}</Button>
+        <Button kind="primary" data-xbox-next="" onClick={() => xboxPost('hide')}>{t('xbox.hide.action')}</Button></>
+        : permission ? <Button kind="primary" data-xbox-next="" data-xbox-access="" onClick={() => xboxPost('accessibility')}>{t('xbox.access.action')}</Button>
+        : reason === 'offline' ? <Button kind="primary" onClick={() => xboxPost('bluetooth')}>{t('xbox.grant.bluetooth.action')}</Button>
+        : focus ? <Button onClick={() => xboxPost('focus')}>{t('xbox.grant.focus.action')}</Button>
+        : reason === 'ready' && checked(s) && s.accessibility && s.enableNonce
+          ? <Button key={s.enableNonce} kind="primary" size="default" data-xbox-next="" data-xbox-enable=""
+              onClick={() => xboxPost('enable',s.enableNonce)}>{t('xbox.enable.action')}</Button>
+          : null}
+    </Inline>
   </>
 }
 
@@ -125,14 +159,14 @@ function useLayer(state:XboxState) {
 
 function Panel({state:s}: {state:XboxState}) {
   const [tab, setTab] = useState(items[0])
-  const [preview, setPreview] = useState(s.controller.family)
   const first = s.step === 0
   const setup = s.step < 4
-  const family = first ? preview : s.controller.family
+  const family = s.controller.family
   const sony = family !== 'xbox'
   const connected = !sony && s.controller.family === 'xbox' && s.controller.state === 'connected'
   const status = s.controller.state === 'conflict' ? 'conflict' : !connected ? 'disconnected'
-    : s.enabled ? 'panel' : setup ? 'connected' : 'paused'
+    : s.enabled ? 'panel' : setup ? 'connected' : !s.accessibility ? 'access'
+    : !checked(s) ? 'stop' : s.enableNonce ? 'ready' : 'paused'
   const input = s.liveInput
   const caption = sony ? t('xbox.setup.sony.hint') : status === 'conflict' ? t('xbox.setup.conflict.hint')
     : !connected ? t('xbox.setup.connect.hint') : s.enabled ? t('xbox.home.hint') : t('xbox.setup.isolated.hint')
@@ -152,9 +186,10 @@ function Panel({state:s}: {state:XboxState}) {
       {value:'zh-Hans',label:t('app.config.appearance.language.zh.name')},
       {value:'en',label:t('app.config.appearance.language.en.name')},
     ]} onChange={language => xboxPost('language',language)}/>
+    {!s.review && <Button kind="secondary" onClick={() => xboxPost('main')}>{t('xbox.main.action')}</Button>}
     <Button kind="quiet" onClick={() => xboxPost('quit')}>{t('xbox.quit.action')}</Button>
   </>} title={<>
-    <h1>{t.of('xbox.name',family)}</h1>
+    <h1>{sony ? t.of('xbox.name',family) : t('xbox.alternate.title')}</h1>
     {!sony && <span>{testing ? t('xbox.test.label') : layer === 'base' && t.has('xbox.mode',s.mode) ? t.of('xbox.mode',s.mode) : t.of('xbox.layer',layer)}</span>}
   </>} figure={sony ? <DualSenseFirstFrame/> : <XboxScene liveInput={input} layer={layer} teachStop={testing}/>}
   telemetry={sony ? <span>{t('xbox.bind.sony')}</span> : <>
@@ -172,20 +207,14 @@ function Panel({state:s}: {state:XboxState}) {
         : <Button data-xbox-next="" size="lg" kind="primary" disabled={first && sony} onClick={() => step(s.step+1)}>
           {s.step === 3 ? t('xbox.setup.done.action') : t('xbox.setup.next.action')}<ArrowRight size={16}/>
         </Button>}
-    </Inline> : !sony && !s.review && <Inline spread>
-      <Button data-xbox-back="" onClick={() => step(0)}>{t('xbox.setup.again.action')}</Button>
-      {s.enabled ? <><Button onClick={() => xboxPost('pause')}>{t('xbox.pause.action')}</Button>
-        <Button kind="primary" data-xbox-next="" onClick={() => xboxPost('hide')}>{t('xbox.hide.action')}</Button></>
-        : <Button key={s.enableNonce} kind="primary" size="default" data-xbox-next="" disabled={!hasStop || !s.accessibility || !s.enableNonce}
-          onClick={() => xboxPost('enable',s.enableNonce)}>{t('xbox.enable.action')}</Button>}
-    </Inline>}
+    </Inline> : !sony && !s.review && <DesktopControls state={s}/>}
   </>} footer={<>
     <span>{caption}</span>
     {!sony && <span><kbd>View + Menu</kbd>{t('xbox.stop.label')}</span>}
   </>}>
     {setup && <div className="xb-progress"><b>{number} / 4</b>{[1,2,3,4].map(n=><i key={n} data-reached={n<=number}/>)}</div>}
     <h2>{head}</h2>
-    {first && <Segmented label={t('xbox.family.label')} options={controllerFamilies.map(value=>({value,label:value==='edge'? t('xbox.edge.label') : t.of('xbox.name',value)}))} value={family} onChange={setPreview}/>}
+    {!sony && (first || !setup) && <Hint>{t('xbox.alternate.hint')}</Hint>}
     {sony ? <>
       <Hint>{t('xbox.setup.sony.hint')}</Hint>
       <BindingLegend items={[['✕',t('xbox.bind.click')],['○',t('xbox.bind.right')],['□',t('xbox.bind.break')],['△',t('xbox.bind.delete')]]}/>
@@ -209,17 +238,15 @@ function Panel({state:s}: {state:XboxState}) {
       {!setup && <>
         {s.review && <Review/>}
         {!hasStop && <StopCheck state={s}/>}
-        {hasStop && !s.enabled && s.accessibility && !s.enableNonce && <Hint>{t('xbox.setup.ready.text')}</Hint>}
-        {!s.accessibility && <Access state={s}/>}
+        {hasStop && !s.accessibility && <Inline><Check size={16}/>{t('xbox.grant.passed.text')}</Inline>}
         {s.enabled && <Hint>{t('xbox.panel.text')}</Hint>}
-        {hasStop && !s.enabled && s.accessibility && s.enableNonce && <Hint>{t('xbox.start.text')}</Hint>}
         <Segmented label={t('xbox.dashboard.title')} options={items.map(value => ({value,label:t.of('xbox.tab',value)}))} value={tab} onChange={setTab}/>
         {tab === 'bindings' && <Bindings state={{...s,layer}}/>}
         {tab === 'settings' && <><AudioSettings state={s}/><Safety/></>}
         {tab === 'probes' && <>
           <Hint>{t('xbox.probe.hint')}</Hint>
           <BindingLegend items={Array.from({length:8},(_,i)=>['H'+(i+1),t.of('xbox.probe',String(i+1))])}/>
-          <Button disabled={!connected} onClick={() => xboxPost('pulse')} icon={<Vibrate size={18}/>}>{t('xbox.pulse.action')}</Button>
+          <Button disabled={!connected || s.outputBlocked} onClick={() => xboxPost('pulse')} icon={<Vibrate size={18}/>}>{t('xbox.pulse.action')}</Button>
         </>}
       </>}
     </>}

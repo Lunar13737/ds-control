@@ -1,3 +1,4 @@
+import { useXbox } from '../core/controllerFamily'
 // PROFILE-VIEW §18 (maintainer 2026-11-29: 「默认给他有一个这个手感」): under a key's action, the voice-coil feel it plays
 // when it fires (the light default tap, another cue, or none) and, for a place on L2 / R2, that trigger's resting
 // effect. Both go into the draft with the key (应用). Global writes `haptics.bindings` / `triggerEffects.global`; an App
@@ -70,17 +71,21 @@ export function FeelRows({ model, place, app, action, name, feel, inherited, onF
   const client = useBridge(), openWorkshop = useOpenWorkshop(), catalog = useFeelCatalog(client)
   const { cues, materials, events, voicing } = useHapticsConfig(model)
   const [trying, setTrying] = useState<Side | null>(null)
-  const config = model.fullDraft!, sides = placeSides(place)
+  const xbox = useXbox()
+  const config = model.fullDraft!, sides = xbox ? [] : placeSides(place)
+  useEffect(() => {
+    if (xbox && trying) { releaseTriggers(client); setTrying(null) }
+  }, [xbox, trying, client])
   // What a side rests at with this choice: its own here, else (an App) Global's, else off.
   const restingNow = (side: Side) => resting(side) ?? (app === null ? undefined : ownResting(config, side, null)) ?? 'off'
   const tried = trying && restingNow(trying)
   const tryingRef = useRef(trying)
   tryingRef.current = trying
   useEffect(() => {
-    if (!trying || !tried) return
+    if (xbox || !trying || !tried) return
     const effect = triggerEffect(model, tried)
     void audition(client, trying === 'l2' ? { L2: effect } : { R2: effect })
-  }, [trying, tried]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [trying, tried, xbox]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { if (tryingRef.current) releaseTriggers(client) }, [client])
 
   const builtIn = catalog?.cues.map(cue => cue.name) ?? [], mine = Object.keys(cues).sort()

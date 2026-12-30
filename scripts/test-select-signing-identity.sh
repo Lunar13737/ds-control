@@ -4,14 +4,11 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
-mkdir "$scratch/bin"
-cat > "$scratch/bin/security" <<'MOCK'
-#!/bin/sh
-cat "$DS_SIGN_TEST_IDENTITIES"
-MOCK
-chmod +x "$scratch/bin/security"
-export PATH="$scratch/bin:$PATH" DS_SIGN_TEST_IDENTITIES="$scratch/identities"
-pick() { bash "$root/scripts/select-signing-identity.sh" "$@"; }
+DS_SIGN_TEST_IDENTITIES="$scratch/identities"
+pick() (
+  security() { cat "$DS_SIGN_TEST_IDENTITIES"; }
+  source "$root/scripts/select-signing-identity.sh" "$@"
+)
 
 hash_one=0DB68C1AA4C077358AAD76BD4577E1EE1F6CFACA
 hash_two=1111111111111111111111111111111111111111
@@ -69,5 +66,30 @@ grep -q -- '--identity' "$scratch/err"
 chosen="$(pick - 2> "$scratch/err")"
 [[ "$chosen" == - ]] || { echo "显式临时签名没有保留" >&2; exit 1; }
 grep -q '无法稳定保留授权' "$scratch/err"
+
+# No accidental switch from the local App to the upstream bundle identifier.
+cat > "$DS_SIGN_TEST_IDENTITIES" <<EOF
+  1) $hash_one "DS Control Local Self-Signed" (CSSMERR_TP_NOT_TRUSTED)
+  2) $hash_two "DS Control Local Self-Signed" (CSSMERR_TP_CERT_EXPIRED)
+EOF
+[[ "$(pick --local)" == "$hash_one" ]]
+for value in "$hash_one" "DS Control Local Self-Signed"; do
+  if pick "$value" > "$scratch/out" 2> "$scratch/err"; then echo "Local identity selected for release." >&2; exit 1; fi
+  grep -q -- '--local' "$scratch/err"
+done
+if pick > "$scratch/out" 2> "$scratch/err"; then echo "Local identity auto-selected for release." >&2; exit 1; fi
+grep -q -- '--local' "$scratch/err"
+for value in - "$hash_two"; do
+  if pick --local "$value" > "$scratch/out" 2> "$scratch/err"; then echo "Unsafe local identity accepted." >&2; exit 1; fi
+done
+cat > "$DS_SIGN_TEST_IDENTITIES" <<EOF
+  1) $hash_one "DS Control Local Self-Signed" (CSSMERR_TP_NOT_TRUSTED)
+  2) $hash_two "DS Control Local Self-Signed"
+  3) $published "DS Control Public Self-Signed"
+EOF
+[[ "$(pick)" == "$published" ]]
+if pick --local > "$scratch/out" 2> "$scratch/err"; then echo "Ambiguous local identity accepted." >&2; exit 1; fi
+grep -q -- '--identity' "$scratch/err"
+[[ "$(pick --local "$hash_one")" == "$hash_one" ]]
 
 echo '签名身份选择测试通过'

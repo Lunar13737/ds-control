@@ -3,6 +3,7 @@
 // ended, naming the check that failed. Its one control is 取消; nothing on the page can confirm.
 import { useEffect, useRef, type ReactNode } from 'react'
 import { t, translate } from '../i18n'
+import { useXbox } from '../core/controllerFamily'
 import type { ConfirmCheck, ConfirmPoint, ConfirmSubject, ConfirmUnavailable, PhysicalConfirmState } from '../contracts/physical-confirm'
 import { Button } from './buttons'
 import { Card, Hint, Notice } from './layout'
@@ -22,7 +23,8 @@ const detailNames: Record<string, string> = {
   gyro: t('confirm.detail.gyro.name'), accel: t('confirm.detail.accel.name'), replay: t('confirm.detail.replay.name'),
 }
 const subjectNames: Record<ConfirmSubject, string> = {
-  left: t('confirm.left.label'), right: t('confirm.right.label'), l2: 'L2', r2: 'R2', triggers: t('confirm.triggers.label'),
+  left: t('confirm.left.label'), right: t('confirm.right.label'), triggers: t('confirm.triggers.label'),
+  get l2() { return t('keycap.pad.l2.name') }, get r2() { return t('keycap.pad.r2.name') },
 }
 const unavailableText: Record<ConfirmUnavailable, string> = {
   noController: t('confirm.unavailable.noController.status'), remoteOnly: t('confirm.unavailable.remoteOnly.status'),
@@ -123,8 +125,8 @@ function Instruments({ shown, targets }: { shown: Pick<PhysicalConfirmState, 'st
       <Dial label={t('confirm.right.label')} target={targets?.right} point={shown.sticks.right} inRange={shown.inRange.right} gesture={shown.gesture} />
     </div>
     <div className="b-confirm-triggers">
-      <TriggerBar label="L2" value={shown.triggers.l2} inRange={shown.inRange.l2} band={shown.gesture.band} />
-      <TriggerBar label="R2" value={shown.triggers.r2} inRange={shown.inRange.r2} band={shown.gesture.band} />
+      <TriggerBar label={subjectNames.l2} value={shown.triggers.l2} inRange={shown.inRange.l2} band={shown.gesture.band} />
+      <TriggerBar label={subjectNames.r2} value={shown.triggers.r2} inRange={shown.inRange.r2} band={shown.gesture.band} />
     </div>
   </>
 }
@@ -151,10 +153,17 @@ export function PhysicalConfirmPad({ state, onCancel, actions, title, hint, reve
   reveal?: boolean
 }) {
   const card = useRef<HTMLElement>(null)
+  const xbox = useXbox()
   const active = !!state?.active
   // TASTE-905: with reduced motion the card jumps into view (CSS's reduced-motion rule does not reach a scroll asked for in code).
   useEffect(() => { if (reveal) card.current?.scrollIntoView?.({ block: 'nearest', behavior: degradeReasons().includes('reduced') ? 'auto' : 'smooth' }) }, [reveal, active])
   const heading = title ?? (state?.prompt ? translate(state.prompt) : t('confirm.title'))
+  // Motion is part of the native proof. Never suggest that sticks and triggers
+  // alone can satisfy it, even if a request was open at the moment of a swap.
+  if (xbox) return <Card ref={card} className="b-confirm" wide={stage} data-stage={stage ? '' : undefined} title={heading}
+    foot={(active || !stage) && <Button onClick={onCancel}>{t('action.cancel.action')}</Button>}>
+    <Notice>{t('xbox.setup.imu.hint')}</Notice>
+  </Card>
   if (!state && !stage) return <Card ref={card} className="b-confirm" title={heading} actions={actions}><Notice>{t('confirm.waiting.status')}</Notice></Card>
   if (!state) return <Card ref={card} className="b-confirm" wide data-stage="" title={heading} hint={hint} foot={actions}>
     <Instruments shown={resting} />

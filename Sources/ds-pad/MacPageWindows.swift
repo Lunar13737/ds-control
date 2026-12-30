@@ -64,9 +64,10 @@ final class MacPageGroup: NSObject, PageGroup, WKNavigationDelegate, WKUIDelegat
         let config = WKWebViewConfiguration(); config.websiteDataStore = .nonPersistent()
         config.setURLSchemeHandler(NativeSchemeHandler(resources), forURLScheme: "dscontrol")
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
-        for script in scripts { config.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
+        for script in [XboxPresentation.bootstrap] + scripts { config.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
         config.userContentController.addScriptMessageHandler(PageSays { [weak self] in self?.said($0) }, contentWorld: .page, name: "memoEditor")
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 16, height: 16), configuration: config)
+        XboxPresentation.track(web)
         web.navigationDelegate = self; web.uiDelegate = self
         hidden.contentView = web
         self.web = web
@@ -97,6 +98,9 @@ final class MacPageGroup: NSObject, PageGroup, WKNavigationDelegate, WKUIDelegat
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let asked = action.request.url?.absoluteString.prefix { $0 != "#" }
         decisionHandler(asked.map(String.init) == (webView === web && action.targetFrame != nil ? url.absoluteString : "dscontrol://app/" + part) ? .allow : .cancel)
+    }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        XboxPresentation.synchronize(webView)
     }
     private func said(_ message: [String: Any]) {
         switch message["type"] as? String {
@@ -152,13 +156,14 @@ class MacPageWindow: NSObject, PageWindow, WKNavigationDelegate {
         let web = web ?? make()
         let content = web.configuration.userContentController
         content.removeAllUserScripts()
-        for script in scripts { content.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
+        for script in [XboxPresentation.bootstrap] + scripts { content.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
         web.load(URLRequest(url: url))
     }
     private func make() -> WKWebView {
         let config = WKWebViewConfiguration(); config.websiteDataStore = .nonPersistent()
         config.setURLSchemeHandler(NativeSchemeHandler(resources), forURLScheme: "dscontrol")
         let web = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: config)
+        XboxPresentation.track(web)
         web.setValue(false, forKey: "drawsBackground")
         web.navigationDelegate = self; web.pageZoom = zoom
         self.web = web
@@ -217,7 +222,10 @@ class MacPageWindow: NSObject, PageWindow, WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         decisionHandler(action.request.url == url ? .allow : .cancel)
     }
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { AppEngine.loop.post { [weak self] in self?.loaded() } }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        XboxPresentation.synchronize(webView)
+        AppEngine.loop.post { [weak self] in self?.loaded() }
+    }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { ended() }
     func ended() { web?.load(URLRequest(url: url)) }
 }
@@ -259,10 +267,11 @@ final class MacPageOverlay: MacPageWindow {
         }
     }
     /// Not yet: the page says when.
-    override func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {}
+    override func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { XboxPresentation.synchronize(webView) }
     /// The view another page asked for (`MacPageGroup`): made of the configuration WebKit hands over, or it is not in that page's process.
     func adopt(_ configuration: WKWebViewConfiguration, delegate: any WKNavigationDelegate) -> WKWebView {
         let web = WKWebView(frame: NSRect(origin: .zero, size: panel.frame.size), configuration: configuration)
+        XboxPresentation.track(web)
         web.setValue(false, forKey: "drawsBackground")
         web.navigationDelegate = delegate; web.pageZoom = zoom
         self.web = web

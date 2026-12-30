@@ -24,6 +24,12 @@
   font-weight: 750;
   font-variant-numeric: tabular-nums;
 }
+/* User-selected paint changes the mould, not the thumbsticks or ABXY ink. */
+.b-xbox-scene[data-painted] {
+  --x-side: color-mix(in srgb, var(--x-shell) 88%, var(--x-dark));
+  --x-edge: color-mix(in srgb, var(--x-shell) 72%, var(--x-dark));
+  --x-rim: color-mix(in srgb, var(--x-shell) 48%, var(--x-dark));
+}
 .b-xbox-scene .xbox-key { transform: translateY(-2px); }
 .b-xbox-scene [data-down="true"] .xbox-key { transform: translateY(1px) scale(.89); }
 @media (prefers-reduced-motion: no-preference) {

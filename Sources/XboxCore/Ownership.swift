@@ -183,3 +183,30 @@ package struct EnableTicket {
         return true
     }
 }
+
+/// One decision powers the visible action and the native ticket. A completed
+/// controller test says nothing about this process's macOS permissions.
+package enum DesktopAdmission: String {
+    case paused, offline, accessibility, posting, stop, unlock, release, focus, ready
+
+    package static func evaluate(blocked: Bool, connected: Bool, trusted: Bool, posting: Bool,
+                                 tested: Bool, locked: Bool, armed: Bool, focused: Bool) -> Self {
+        if blocked { return .paused }
+        if !connected { return .offline }
+        if !trusted { return .accessibility }
+        if !posting { return .posting }
+        if !tested { return .stop }
+        if locked { return .unlock }
+        if !armed { return .release }
+        return focused ? .ready : .focus
+    }
+
+    package func refresh(_ ticket: inout EnableTicket, issue: () -> String) {
+        ticket.update(eligible: self == .ready, issue: issue)
+    }
+
+    package func accept(_ reply: String, ticket: inout EnableTicket) -> Bool {
+        guard self == .ready else { ticket.revoke(); return false }
+        return ticket.consume(reply)
+    }
+}

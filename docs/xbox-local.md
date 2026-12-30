@@ -1,49 +1,144 @@
-# Xbox local build
+# Xbox control in DS Control for macOS
 
-This downstream experiment has a separate process and bundle identity. The original ds-pad binary and installed app remain separate. No publishing or system installation is part of this build.
+The same application owns GameController input, the active desktop session, the menu,
+the WebKit windows and event posting. XboxDesk is an internal Swift target. There is
+no second menu bar application or separate Accessibility client.
 
-## M0 — baseline
+![Xbox layout, bindings and controller selector in the Keys window](readme/en/xbox-controller.jpg)
 
-- design/xbox-macos at 4e1c7335a9a64b541eb8312dd33d3d09a4cccf05 started clean. macOS arm64, Swift 6.4.4. All eleven selected upstream XCTest suites passed on the unmodified revision.
-- The UI uses Vite, React, a Three.js GLB scene and a flat fallback. The native app starts in Sources/ds-pad/main.swift. Shared bridge bindings are generated from contracts/bridge.json by scripts/gen-bridge.mjs.
-- Initial Node 24.22.1 run passed typechecking and 1442 of 1443 tests. The pre-existing languageLoop test observed jsdom localStorage. Use the version pinned in ui/.nvmrc for acceptance.
-- Hardware validation remains separate. No new runtime package is required.
+These [practice](readme/zh-Hans/xbox-practice.jpg) and
+[Expanded plan](readme/en/xbox-expanded.jpg) previews use sample profiles.
+The labels in the app follow the applied configuration.
 
-## M1 — isolated host
+## Supported equipment
 
-XboxDesk selects Xbox before any hardware registration. Its dependencies are XboxCore, PlatformXboxMac and PAL. The only host provider is GameController. IOKit enumerates metadata only. The CLI supports --probe and --probe --live. The unsupported provider never delivers input. Windows has no claimed Xbox implementation.
+The tested Xbox Series X|S controller identifies as Microsoft `045e:0b13` over Bluetooth
+and `045e:0b12` over USB. Use a data cable. GameController must expose the physical
+buttons, including View and Menu. The host ignores compatibility mirrors, rejects
+ambiguous Xbox devices and waits for neutral input on every new session. Other models
+and the Windows Xbox path are outside the verified set.
 
-## M2 — Fusion C
+In the upper right, open **Controller & plan** by clicking the controller name.
 
-FusionEngine receives physical edges and monotonic ticks. The host owns cancellation, release and visible confirmations. Overlay panels provide local Reach, Loadout and keyboard interaction. A stop never grants permission. The observer launched on this Mac and reported disconnected with no events.
+- **Auto** gives a single admitted Xbox priority, then resumes Sony discovery when it leaves.
+- **Xbox** and **DualSense** restrict input to the chosen family, including after relaunch.
+  When that family is absent, the layout stays available for editing. The other family
+  cannot drive the desktop. A manual choice cannot grant hardware capabilities.
+- **Alt layout** temporarily lends the same input queue to the optional Xbox panel.
+  Return to the main window to resume normal profiles. The experimental panel keeps
+  its own bindings and recordings. The local build keeps the prototype's
+  `~/.config/ds-pad-xbox` directory. The release uses `~/.config/ds-pad-xbox-release`.
+  The legacy `dsctl --controller xbox` namespace describes that panel only. Use
+  the bundled `dsctl` without this qualifier for the shared desktop configuration.
 
-## M3 — dashboard and settings
+## Start and practice
 
-The Xbox-only entry uses the existing Vite and React toolchain, shared controls, localization dictionaries, an original layered vector model, and a typed optional payload. Shared input messages retain the existing Sony contract. The separate Xbox settings store never reads another family. The native UI offers read-only preview of Sony families. Sensor cues, adaptive resistance and audio hardware are never inferred from these previews.
+**Quick start → Practice** opens twelve independently repeatable lessons in three groups.
+The menu bar also opens the lesson directory. A single lesson never advances the saved
+full tutorial. For the click exercises, let the stick center, move the pointer inside
+the marked target and press and release A or B. The main page normally uses the pad
+for navigation. Choose the desktop action in Quick start to hide the window.
 
-Check the page with both languages, an absent controller, neutral and full travel, and the stop chord. Verify first focus, visible labels, the dominant controller image, unobstructed narrow controls, and quiet idle state. Nonessential visual transitions are listed in the motion inventory. This local variant lacks Sony PCM hardware.
+Factory gestures, subject to the current profile and system shortcuts:
 
-## M4 — local integration
+| Input | Effect |
+| --- | --- |
+| Left stick / right stick | Move / scroll |
+| A / B / press left stick | Primary / secondary / middle click |
+| Hold View | Push to talk with the configured Mac input method |
+| RB / double RB | App switcher / memo on a fresh configuration |
+| LB then X / A | Copy / paste |
+| Hold both stick buttons | Virtual keyboard |
+| Fully press LT and RT together | Open the main loadout when populated |
+| View + Menu | Stop immediately. Release both, center sticks and use the lock or Resume Xbox |
 
-Voice capture binds one queue, cancels on source loss and never changes a system default. Dictation requests on-device recognition or holds a user-selected IME key. The assistant uses an available on-device model. Manual decisions are deliberately restricted to one disclosed scroll in the current window. No direct, remote, unattended or persistent approvals exist. The first local emergency overlap qualifies only after neutral. Switching out of a game can restore desktop mode only on the same uninterrupted endpoint after neutral. An ordinary switch into the dashboard can retain a stopped memo for review. Loss and stop cancel pending work.
+Use a microphone on the Mac or another selected recording device. The dictation
+shortcut must agree with the input method. Quick start reads the applied global
+mappings and can display an existing single-step shortcut to the Codex app. Focus
+the desired prompt and check the transcription before sending. Agent activation
+and microphone access are separate choices. System interception may affect Share
+and the Xbox button.
 
-## M5 — candidate and validation
+**Keys → Controller → Basic** previews the **Expanded** global plan. On a fresh
+configuration it offers a short right-stick press to switch windows and LB then
+left-stick press for the keyboard. Six empty loadout positions can receive copy,
+paste, undo, redo, select all and the app switcher. Larger wheels can include zoom.
+The preview omits occupied or conflicting positions and incompatible actions.
+Expansion is opt-in. It commits one revision. Returning to Basic removes only
+unchanged additions. The installation keeps an undo record outside exported
+configurations. Reset keys stages the selected profile's key and combo defaults.
+Apply makes that draft permanent. Switching away from edited keys or a macro
+offers save, discard or cancel.
 
-Build with `./scripts/package-xbox.sh` from the repository root using the UI-pinned Node. Run the bundle under the sibling artifacts directory. The executable supports `--probe` and a longer `--probe --live` for local observation. The WebKit modes `--smoke` and `--smoke --fixture` inspect the page without output. Add `--host` to the first smoke test for a non-key, paused host lifecycle check. Run these checks in a scratch working directory because smoke snapshots are written there.
+The Xbox editor uses the existing profile vocabulary on disk. A/B/X/Y correspond
+to cross/circle/square/triangle, LB/RB to L1/R1, LT/RT to L2/R2, LS/RS to L3/R3,
+View/Menu to Create/Options, Xbox to Home and Share to the touchpad button. The
+Xbox UI omits Sony-only sensors, light, touch zones and adaptive resistance. The
+lab uses stick and trigger alternatives where available. A request that requires
+physical motion verification cannot be satisfied by a substituted button.
 
-- The last integration pass tightened stale enable replies, remapping, stop eligibility, focus, memo review, trigger release, occlusion checks and denied event delivery. A fresh physical stop check is required for supervised actions after game return.
-- All 44 Xbox XCTest cases covering T1–T18 and 117 named regression cases passed. The replay test now finds the three original recordings under ds-padTests after its move to DSRuntimeTests. No recording, expected result or production Sony code was changed.
-- Full debug XCTest run had 2,528 passes and 20 skips. The offscreen WebKit window case passed separately. The optimized runner reports 2,548 completed with zero failures and includes skips in its completion count. Frontend typecheck and all 1,456 tests passed with the pinned Node and three workers. Generated bindings match, and no Xbox copy was flagged by the length scanner.
-- The ad hoc application passed signature verification and both host and pressed-state WebKit checks. No controller samples were available. H1–H8, live permission changes, audio routing, real effects and emergency latency remain unverified. Keep this candidate local.
+## Build a separate, signed test copy
 
-## Follow-up — language and the stop lesson
+Use the exact Node version in `ui/.nvmrc`, the existing Swift toolchain and Xcode.
+Check for the reusable signing identity first. On a new Mac, run the creation
+script without `--check` once if it is missing. Keep the certificate and its
+private key on that Mac. No trust policy change or permission reset is needed.
 
-The original guide chooses language in ui/src/guide/Guide.tsx and advances a skipped lesson with its ordinary next action. The Xbox trial reuses the language names, skip copy and shared controls. The header selector remains available throughout setup and in the dashboard. Existing v1 settings without a language open in Simplified Chinese. A selected language stays in the Xbox settings file.
+```sh
+(cd ui && npm ci)
+bash scripts/create-local-signing-identity.sh --check
+bash scripts/package-app.sh --local
+# Set APP to the resulting DS Control.app inside dist/local-builds/<build>/.
+bash scripts/test-local-package.sh "$APP"
+open "$APP" --args --show-xbox
+```
 
-The stop lesson points to both physical controls, reacts to either button order and identifies a controller that must first return to neutral. Use Skip to preview later pages without a controller. The app keeps the unverified state and won't issue an enable ticket. Testing can be completed in the dashboard. A passed test changes Skip into Next. This choice only advances setup.
+The local client is `local.ds-control.unified`. Keep one stable launch path and quit
+the running test copy before refreshing it. Grant **DS Control** Accessibility in
+System Settings. A fresh grant may need one relaunch before event posting is ready.
+Use the app's own permission display. Terminal and the editor do not send Xbox
+desktop events. The local build isolates the shared config in `~/.config/ds-pad-local`,
+data in `~/Library/Application Support/DS Control Local` and logs in
+`~/Library/Logs/DS Control Local`. It does not replace an installed app, system
+audio components, browser extension or global Agent skill. To roll back, quit
+the local app and reopen `/Applications/DS Control.app`.
 
-Enabling desktop control now dismisses the dashboard and activates pointer output after the original focus and neutral guards. The tray differentiates navigation, paused, waiting, control, lock, game and missing access. Opening the dashboard again redirects the controller to navigation. Return to the desktop to resume. View + Menu always requests a pause while the app owns input.
+## Rumble and checks
 
-Two simultaneous read-only observers saw the same sequence of 746 samples in one physical Bluetooth session, including both sticks and A, LB, Menu and View. The operator confirmed pointer motion and a visible stop response in the prior build. This narrows the previous unknowns. It does not certify all buttons, timing, game behavior, speech or haptics.
+**Test rumble** is next to **Reset keys**. It requests a finite 240 ms grip pulse,
+respecting strength, stop, hand-back and permission gates. Test by feel.
+Core Haptics may report successful playback on USB while the grips remain still.
+The main Mac host verifies the registry entry of the already admitted USB pad and
+uses the system XboxGamepad service, non-exclusively, for finite grip output only.
+A failed wired output is rejected. The controller input path remains GameController.
+Bluetooth uses GameController haptics. No audio driver, additional process or
+controller firmware change is required for either route.
 
-Verification for the update included a 980 × 680 WebKit layout check in both languages, mixed old/new settings, unverified setup and activation denial, a signed bundle launch, typecheck, 1,458 UI tests and 92 targeted Swift tests including 45 Xbox tests.
+```sh
+node scripts/check-locale-length.mjs
+node scripts/gen-bridge.mjs --check
+node scripts/check-public.mjs
+(cd ui && npm run typecheck && npm test && npm run build)
+swift test
+DS_WINDOW_LIVE="$PWD/ui/dist" DS_CONTROL_TEST_LOCAL_APP="$APP" DS_XBOX_PLAN_CROSS=1 swift test -j 4
+```
+
+The optional flags add a packaged WebKit check, signed-bundle checks and a
+round trip from synthetic Swift fixtures through the real TypeScript proposal
+and Swift configuration validator. Automated feedback tests use simulated
+endpoints. They cannot confirm mechanical movement.
+
+To preview without hardware, start `npm run dev` in `ui` and open
+`/preview.html?at=keys#pending=none&controller=xbox` on the local server.
+The preview simulates a USB controller. Family selection and editing stay in the tab.
+Run `npm run checks -- --page Xbox --states` for all window sizes and angles,
+including both drawers. The standard WebKit walk also opens the Xbox controller,
+combo and profile tabs.
+
+The opt-in `--show-xbox` launch writes `xbox-launch.json` with connection,
+permission and rendering flags, activity totals and feedback diagnostics.
+It omits key names, coordinates, text, hardware identifiers and audio. Check the
+actual foreground target and controller when assessing delivery. Verify stops
+in both button orders, a disconnect while dragging, neutral reconnect, game
+hand-back, plan restoration, authorization after a second build with the same
+designated requirement, and a physical DualSense separately.

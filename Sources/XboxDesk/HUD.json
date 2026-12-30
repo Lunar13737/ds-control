@@ -1,7 +1,4 @@
 {
-  "title":["Xbox Desk · 手柄控制","Xbox Desk"],
-  "show":["打开控制台","Show dashboard"],
-  "quit":["退出 Xbox Desk","Quit Xbox Desk"],
   "trayDesktop":["控制中","Active"],
   "trayPaused":["已暂停","Paused"],
   "trayWaiting":["未连接","Offline"],
@@ -11,7 +8,6 @@
   "trayLocked":["已锁定","Locked"],
   "trayAccess":["待授权","Access"],
   "started":["桌面控制已开启 · Menu + Y 返回控制台","Desktop control on · Menu + Y for dashboard"],
-  "pause":["暂停控制","Pause control"],
   "config":["设置文件不兼容，已停止写入","Settings file unavailable or incompatible"],
   "stop":["已急停 · 返回控制台重新启用","Stopped · Enable again from the dashboard"],
   "tested":["急停自检通过 · 请松开双键","Stop detected · Release both buttons"],

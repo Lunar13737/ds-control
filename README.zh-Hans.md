@@ -390,6 +390,10 @@ DS Control 附带命令行工具 `dsctl`，以及指导 Agent 使用它的 Skill
 
 ## 支持情况
 
+从本分支构建的 macOS 版还支持 [Xbox Series X|S 手柄](docs/xbox-local.md)（蓝牙、USB）。
+在主窗口右上角选择手柄，点「快速上手」可[分章练习](docs/readme/zh-Hans/xbox-practice.jpg)。「键位 → 手柄 → 基础方案」可预览扩展键位和装备栏。
+下表说明 DualSense 和 DualSense Edge 的功能。
+
 | | macOS | Windows |
 | --- | --- | --- |
 | 按键、光标、装备栏、主题 | ✓ | ✓ |
@@ -432,7 +436,8 @@ DS Control 完全免费，也没有付费版。你使用的 Agent 可能由其�
 <summary><b>支持其他手柄吗？</b></summary>
 <br>
 
-不支持，目前仅支持 DualSense 和 DualSense Edge。许多功能依赖它的触控板、扳机阻力和细腻震动。
+macOS 版支持已测试的 Xbox Series X|S 手柄。按住 View 可使用电脑上的语音输入，View + Menu 可急停。
+Xbox 使用握把马达，不提供 DualSense 的触控板、灯条、自适应扳机或内置麦克风。[适用型号和操作方法](docs/xbox-local.md)
 
 </details>
 

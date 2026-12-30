@@ -7,6 +7,7 @@ import PAL
 /// See Apple's "Understanding game controller backward compatibility".
 package struct ControllerInventory {
     private var targetIDs = Set<UInt64>()
+    private var wired = Set<UInt64>()
     private(set) var sonyFamily: String?
     private(set) var sonyLink = "unknown"
     private(set) var microsoftIDs = Set<UInt64>()
@@ -22,6 +23,12 @@ package struct ControllerInventory {
         case 0x045e:
             microsoftIDs.insert(id)
             if product == 0x0b13 && wireless { targetIDs.insert(id) }
+            // The same Series controller enumerates with a different PID
+            // on the cable. The compatibility gamepad is filtered above.
+            if product == 0x0b12 && normalized == "usb" {
+                targetIDs.insert(id)
+                wired.insert(id)
+            }
         case 0x054c where product == 0x0ce6 || product == 0x0df2:
             sonyFamily = product == 0x0df2 ? "edge" : "dualsense"
             sonyLink = wireless ? "ble" : normalized == "usb" ? "usb" : "unknown"
@@ -35,6 +42,10 @@ package struct ControllerInventory {
     }
 
     var target: UInt64? { targetIDs.count == 1 ? targetIDs.first : nil }
+    package var xboxLink: String {
+        guard let target, microsoftIDs.count == 1 else { return "unknown" }
+        return wired.contains(target) ? "usb" : "ble"
+    }
 
     /// Registry IDs stay in memory only. A different endpoint invalidates the
     /// session even if GameController did not publish a disconnect notification.
@@ -42,10 +53,12 @@ package struct ControllerInventory {
         var result = ControllerInventory()
         guard let services = IOServiceMatching("IOHIDDevice") as? [String: Any] else { return result }
         var match = services
-        match["GCSyntheticDevice"] = false
+        // A genuine USB node can omit GCSyntheticDevice altogether. Filter
+        // declared mirrors in observe(), not by requiring this property.
         // Avoid enumerating unrelated keyboards and mice from these vendors.
         match[kIOPropertyMatchKey] = [
             ["VendorID": 0x045e, "ProductID": 0x0b13],
+            ["VendorID": 0x045e, "ProductID": 0x0b12],
             ["VendorID": 0x045e, "PrimaryUsagePage": 1, "PrimaryUsage": 5],
             ["VendorID": 0x045e, "PrimaryUsagePage": 1, "PrimaryUsage": 4],
             ["VendorID": 0x054c, "ProductID": 0x0ce6],

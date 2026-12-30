@@ -1,10 +1,11 @@
+import { useXbox } from '../../core/controllerFamily'
 // TASTE-511 · 设置 › 通用 (the 506 table, §2.5): an 「选项 + 情境」 page — the look (601: the themes one layer in),
 // the microphone and dictation, the ways to what other pages keep (随手记, 提醒), the whole configuration out and in (the 配置 group, `SetupPanel`), and looking after
 // the App (`Maintenance`: the configuration file, the diagnostics, the factory reset, 关于).
 import type { SettingsSection } from '../registry'
 import { openSettings } from '../open'
 import type { DSControlModel } from '../../hooks/useDSControl'
-import { ChoiceRow, OpenRow, OptionGroup, Row, SettingsColumn, SwatchField, SwitchRow } from '../../blocks'
+import { ChoiceRow, Hint, OpenRow, OptionGroup, Row, SettingsColumn, SwatchField, SwitchRow } from '../../blocks'
 import { ThemeRack } from '../../blocks/themeRack'
 import { shellPresets } from '../../components/ScenePalette'
 import { usePadCue } from '../../pad/PadLayer'
@@ -22,6 +23,7 @@ import { useOptionPage } from '../optionPage'
 const dictationOwn = ['dictation.micLock', 'dictation.micNotice', 'dictation.memoFeedback', 'dictation.autoSend', 'dictation.memoLocale']
 
 function GeneralPage({ model }: { model: DSControlModel }) {
+  const xbox = useXbox()
   const built = useOptionPage(model)
   // R3-10: the name of the theme being worn, from the one source every place reads (theme/current.ts).
   const wornName = useWornThemeName(model.envelope?.config.theme)
@@ -58,7 +60,7 @@ function GeneralPage({ model }: { model: DSControlModel }) {
   const micRows = () => {
     if (!microphone) return null
     const name = (uid: string | null) => microphone.devices.find(device => device.uid === uid)?.name
-    const controller = microphone.devices.some(device => /dualsense/i.test(device.name))
+    const controller = !xbox && microphone.devices.some(device => /dualsense/i.test(device.name))
     const lock = !microphone.enabled ? '' : t(controller ? 'microphone.locked.controller.status' : microphone.fallback && name(microphone.fallback) ? 'microphone.locked.device.status' : 'microphone.locked.none.status')
     const now = t('microphone.current.status', { name: name(microphone.current) ?? t('value.none.label') }) + lock
     items['microphone.lock'] = { about: about('microphone.lock'), default: t('value.off.label'), meta: now }
@@ -92,12 +94,13 @@ function GeneralPage({ model }: { model: DSControlModel }) {
       <Row setting="appearance.shell" title={t('scene.palette.colors.label')} wide>
         <SwatchField named label={t('scene.palette.colors.label')} colors={shellPresets} value={model.appearance.shell} onCommit={shell => model.setAppearance({ shell })} />
       </Row>
-      <SwitchRow setting="appearance.follow" title={t('scene.follow.action')} checked={model.appearance.follow} onChange={follow => model.setAppearance({ follow })} />
+      {!xbox && <SwitchRow setting="appearance.follow" title={t('scene.follow.action')} checked={model.appearance.follow} onChange={follow => model.setAppearance({ follow })} />}
       {option('appearance.language')}
     </OptionGroup>
     <OptionGroup title={t('settings.group.microphone.title')}>
+      {xbox && <Hint>{t('xbox.standard.voice.hint')}</Hint>}
       {micRows()}
-      {option('dictation.micNotice')}
+      {!xbox && option('dictation.micNotice')}
       {option('dictation.autoSend')}
       {option('dictation.memoLocale')}
       {more('more.dictation', dictationMore)}

@@ -4,28 +4,42 @@ import PAL
 import PlatformXboxMac
 import XboxCore
 
-/// This is the only composition root in this bundle. All input, timers and
-/// native UI replies are serialized on the main run loop.
+/// The Xbox portion of DS Control. All input, timers and native UI replies
+/// are serialized on the main run loop.
 final class ControllerWiring {
     let backend = XboxControllerBackend()
+    var testWiredGrips: ((UInt64) -> Bool)?
+    var releaseWiredGrips: () -> Void = {}
     private let engine = FusionEngine()
     private let ledger = OwnershipLedger()
     private var gate = NeutralGate()
     private var ticket = EnableTicket()
-    private var eligible: Bool {
-        ownWindow && dashboard.window.isKeyWindow && !enabled && verified && config.step == 4
-            && !suspended && !inGame && !retiring && !ledger.draining && access && gate.armed
+    private var admission: DesktopAdmission {
+        .evaluate(blocked: enabled || outputBlocked() || config.step != 4 || suspended || inGame || retiring ||
+                    ledger.draining || voice.reviewing || target.game,
+                  connected: connected, trusted: trusted, posting: posting, tested: verified,
+                  locked: engine.mode == "locked", armed: gate.armed,
+                  focused: ownWindow && dashboard.window.isKeyWindow)
     }
     private var handoff = GameHandoff()
     private let output = InputOutput()
     private let hud = HUD()
     private let assistant = AssistantPanel()
-    private let voice = VoiceService()
+    private let voice: VoiceService
     private let overlays = Overlays()
     private let dashboard: Dashboard
+    private let store: XboxStore
     private var config = XboxSettings()
-    var languageChanged: () -> Void = {}
+    var emergencyStopped: () -> Void = {}
     var statusChanged: (String) -> Void = { _ in }
+    var outputBlocked: () -> Bool = { false } {
+        didSet { checkOutputOwner() }
+    }
+    var diagnostics: [String: Any] {
+        ["connected": connected, "link": descriptor.link, "trusted": trusted, "posting": posting,
+         "tested": verified, "enabled": enabled, "active": active, "status": trayStatus,
+         "blocked": outputBlocked(), "admission": admission.rawValue]
+    }
     private var previousStatus = ""
     private var trayStatus: String {
         if inGame { return Copy["trayGame"] }
@@ -48,9 +62,7 @@ final class ControllerWiring {
 
     private func applyLanguage() {
         Copy.language = config.displayLanguage
-        dashboard.window.title = Copy["title"]
         assistant.localize()
-        languageChanged()
     }
     private var descriptor = ControllerDescriptor(family: "xbox", state: "disconnected", link: "unknown")
     private var stopCheck = StopCheck()
@@ -68,7 +80,17 @@ final class ControllerWiring {
     private var nextInventory = 0.0
     private var nextFocus = 0.0
     private var sources = [[String:String]]()
-    private var access = false
+    private var trusted = false
+    private var posting = false
+    private var access: Bool { trusted && posting }
+    private func refreshPermissions() {
+        trusted = AXIsProcessTrusted()
+        posting = CGPreflightPostEventAccess()
+        if !access {
+            ticket.revoke()
+            if enabled { pause(); notice("access") }
+        }
+    }
     private var error = ""
     private var suspended = false
     private var inGame = false
@@ -86,12 +108,14 @@ final class ControllerWiring {
     private var ownWindow: Bool { target.pid == ProcessInfo.processInfo.processIdentifier }
     private var active: Bool {
         verified && enabled && !retiring && !suspended && !inGame && !ledger.draining &&
-        access && !ownWindow && target.pid > 0 && gate.armed
+        access && !ownWindow && target.pid > 0 && gate.armed && !outputBlocked()
     }
 
-    init(_ dashboard: Dashboard) {
+    init(_ dashboard: Dashboard, store: XboxStore = .local) {
         self.dashboard = dashboard
-        do { config = try XboxStore.local.load() } catch { self.error = Copy["config"] }
+        self.store = store
+        voice = VoiceService(memoDirectory: store.memoDirectory)
+        do { config = try store.load() } catch { self.error = Copy["config"] }
         applyLanguage()
         dashboard.received = { [weak self] action, value in self?.receive(action, value) }
         backend.onStatus = { [weak self] family, state, link in
@@ -136,7 +160,7 @@ final class ControllerWiring {
         resumed = false
         if !inGame {
             let match = resume.consume(backend.physicalSession)
-            resumed = match && connected && !suspended && AXIsProcessTrusted()
+            resumed = match && connected && !suspended && !outputBlocked() && AXIsProcessTrusted()
         }
         enabled = resumed
         awaitingDesktop = false
@@ -148,6 +172,8 @@ final class ControllerWiring {
 
     private func drain(keepReview: Bool = false) {
         guard !retiring else { return }
+        releaseWiredGrips()
+        backend.stopPulse()
         ticket.revoke()
         retiring = true
         generation &+= 1
@@ -155,7 +181,7 @@ final class ControllerWiring {
         padKeys.removeAll()
         openHome = false
         let cleanup = engine.reset()
-        if cleanup.contains(.tap("escape")), ledger.held.contains("cmd"),
+        if cleanup.contains(.tap("escape")), !outputBlocked(), ledger.held.contains("cmd"),
            NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid {
             ledger.submit(.tap("escape"), now: now, send: output.send)
         }
@@ -172,6 +198,15 @@ final class ControllerWiring {
         returnTarget = nil
         dictationTarget = nil
         retiring = false
+    }
+
+    private func checkOutputOwner() {
+        guard outputBlocked() else { return }
+        ticket.revoke()
+        // In a game the physical endpoint has already been relinquished.
+        // Invalidate its deferred resume too, even when enabled is false.
+        resume = DesktopResume()
+        if enabled { pause() }
     }
 
     func pause() { resume = DesktopResume(); enabled = false; awaitingDesktop = false; drain() }
@@ -206,6 +241,7 @@ final class ControllerWiring {
     private func refreshTarget() {
         let current = InputOutput.foreground()
         if current != target {
+            if current.pid == ProcessInfo.processInfo.processIdentifier { nextInventory = 0 }
             drain(keepReview: current.pid == ProcessInfo.processInfo.processIdentifier)
             target = current
         }
@@ -235,6 +271,7 @@ final class ControllerWiring {
     }
 
     private func tick() {
+        checkOutputOwner()
         let t = now
         ledger.tick(now: t, send: output.send)
         if ledger.faulted && hud.key != "fault" { pause(); notice("fault") }
@@ -245,8 +282,7 @@ final class ControllerWiring {
         lastTick = t
         if t >= nextFocus { focusChanged() }
         if t >= nextInventory {
-            access = AXIsProcessTrusted() && CGPreflightPostEventAccess()
-            if enabled && !access { pause(); notice("access") }
+            refreshPermissions()
             if dashboard.window.isVisible { sources = VoiceService.sources() }
             nextInventory = t + 1
         }
@@ -259,11 +295,12 @@ final class ControllerWiring {
         }
         let status = trayStatus
         if status != previousStatus { previousStatus = status; statusChanged(status) }
-        ticket.update(eligible: eligible) { UUID().uuidString }
+        admission.refresh(&ticket) { UUID().uuidString }
         dashboard.update(payload(), now: t)
     }
 
     private func input(_ next: ControllerSample) {
+        checkOutputOwner()
         guard connected, !suspended, !inGame else { return }
         if !next.buttons.contains("y") { repeatingDelete = false; deleteTarget = nil }
         sample = next
@@ -271,7 +308,7 @@ final class ControllerWiring {
         if stopCheck.observe(next) {
             let wasEnabled = enabled
             pause()
-            if wasEnabled { dashboard.show() }
+            if wasEnabled { emergencyStopped(); dashboard.show() }
             if wasEnabled || verified { notice(wasEnabled ? "stop" : "tested") }
             return
         }
@@ -461,6 +498,8 @@ final class ControllerWiring {
         var frame = ControllerBridge.payload(family: descriptor.family, session: session, state: descriptor.state,
                                              link: descriptor.link, sample: sample)
         frame.merge([
+            "outputBlocked": outputBlocked(),
+            "admission": admission.rawValue, "trusted": trusted, "posting": posting,
             "enableNonce": ticket.value, "layer": engine.layer, "mode": engine.mode, "enabled": enabled, "accessibility": access,
             "sources": sources, "source": config.source, "sound": config.sound, "ime": config.ime,
             "stopReady": stopCheck.ready, "tested": verified, "review": voice.reviewing, "voice": voice.dictating,
@@ -470,12 +509,14 @@ final class ControllerWiring {
     }
 
     private func receive(_ action: String, _ value: String) {
+        checkOutputOwner()
         if action == "ready" { nextInventory = 0; return }
         guard dashboard.window.isKeyWindow || action == "pause" else { return }
         if voice.reviewing && ["hide", "step", "skip", "enable"].contains(action) { return }
         switch action {
         case "enable":
-            guard eligible, AXIsProcessTrusted(), CGPreflightPostEventAccess(), ticket.consume(value) else { return }
+            refreshPermissions()
+            guard admission.accept(value, ticket: &ticket) else { return }
             drain()
             enabled = true
             toDesktop()
@@ -483,15 +524,31 @@ final class ControllerWiring {
         case "hide":
             guard enabled else { return }
             toDesktop()
+        case "focus":
+            dashboard.show()
+            focusChanged()
+            refreshPermissions()
+        case "bluetooth":
+            if let page = URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings") {
+                NSWorkspace.shared.open(page)
+            }
         case "accessibility":
+            refreshPermissions()
+            guard !access else { return }
             let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-            _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+            if !trusted { _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary) }
             if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
                 NSWorkspace.shared.open(url)
             }
         case "pulse":
-            if connected && !backend.pulse(locality: "default") { notice("noPulse") }
-        case "quit": NSApp.terminate(nil)
+            guard connected, !outputBlocked(), !suspended, !inGame, !retiring else { notice("noPulse"); return }
+            if descriptor.link == "usb" {
+                guard let id = backend.physicalSession, testWiredGrips?(id) == true else { notice("noPulse"); return }
+            } else if !backend.pulse(locality: "default") { notice("noPulse") }
+        case "quit":
+            // The containing application may still be in use by another controller.
+            pause()
+            dashboard.window.close()
         case "playMemo": voice.playMemo()
         case "saveMemo": voice.saveMemo()
         case "discardMemo": voice.discardMemo()
@@ -512,7 +569,7 @@ final class ControllerWiring {
                 pause()
             }
             do {
-                try XboxStore.local.save(next)
+                try store.save(next)
                 config = next
                 error = ""
                 if action == "language" { applyLanguage() }

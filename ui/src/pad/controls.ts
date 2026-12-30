@@ -29,8 +29,10 @@ export const mainTabs = (root: ParentNode = document) => root.querySelector<HTML
  * PF-01: a page turns to one of its own sections and hands the focus to that tab on the section bar (the row pressed is
  * gone with its panel). Called as the page asks for the turn; the focus moves once the new section is drawn.
  */
-export const focusSectionTab = (id: string, root: ParentNode = document) => void setTimeout(() =>
-  root.querySelector<HTMLElement>(`[data-pad-page] [data-pad-sections] [data-tab="${CSS.escape(id)}"]`)?.focus())
+export const focusSectionTab = (id: string, root: ParentNode = document) => void setTimeout(() => {
+  const tabs = root.querySelectorAll<HTMLElement>('[data-pad-page] [data-pad-sections] [data-tab]')
+  Array.from(tabs).find(tab => tab.dataset.tab === id)?.focus()
+})
 export const tabBarOf = (element: Element | null) => element?.closest<HTMLElement>('[data-pad-tabs], [data-pad-sections]') ?? null
 
 export function kindOf(element: Element | null): ControlKind {

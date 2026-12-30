@@ -127,14 +127,35 @@ package final class PageBridge {
         }
         case "startRecording":finish(true,["started":runtime.accepting && coordinator.startRecording(at:AppEngine.clock.now,kind:(payload["kind"] as? String).flatMap(Bindings.Gesture.init))])
         // CFG-INPUT (design 4.1): the window's 「开启桌面映射」, the same way back in as the status menu's.
-        case "enableDesktop":coordinator.enableDesktop(at:AppEngine.clock.now);finish(true,[:])
+        case "enableDesktop":
+            guard runtime.requestDesktopEnable(coordinator) else {
+                finish(false,Self.error("UNAVAILABLE",L10n.t("xbox.grant.wait.text")));return
+            }
+            finish(true,[:])
         case "cancelRecording":coordinator.cancelRecording(at:AppEngine.clock.now);finish(true,[:])
         case "testMacro":
+            guard !runtime.xboxIsPaused else {
+                finish(false,Self.error("UNAVAILABLE",L10n.t("xbox.grant.wait.text")));return
+            }
             // Design 14: runs what the card shows now, saved or not; answers with the step that failed, if one did.
             do {coordinator.testMacro(try Configuration.testSteps(payload["macro"] as Any)) {finish(true,["failedStep":$0 ?? NSNull()])}}
             catch {finish(false,Self.failure(error))}
         default:
             if !perform(type,payload,finish) {finish(false,Self.error("INTERNAL_ERROR",L10n.t("app.appBridge.unhandled.error")))}
         }
+    }
+}
+
+extension ConnectionRuntime {
+    /// Only the explicit enable actions in the window and status menu may ask to resume an Xbox
+    /// session. A denied or interrupted request must not unlock a replacement controller.
+    @discardableResult package func requestDesktopEnable(_ coordinator: InputCoordinator) -> Bool {
+        if xboxIsPaused {
+            let requested = xboxSessionID
+            xboxResumeRequested()
+            guard xboxActive, xboxSessionID == requested, !xboxIsPaused else { return false }
+        }
+        coordinator.enableDesktop(at: AppEngine.clock.now)
+        return true
     }
 }

@@ -1,3 +1,5 @@
+import { isXbox } from '../core/controllerFamily'
+import { hasTouchZone } from '../core/xboxGestures'
 import { useEffect, useMemo, useState } from 'react'
 import { Copy, RotateCcw, Upload } from 'lucide-react'
 import type { DSControlModel } from '../hooks/useDSControl'
@@ -23,8 +25,8 @@ import './profile-view.css'
 
 /** How a key is pressed, as a tag after what it does; a plain press says nothing (design.md §3.15.4). */
 const patternNames: Record<EntryPattern, string> = {
-  press: '', double: t('combos.kind.double.name'), hold: t('combos.kind.hold.name'), l1: t('combo.hold.status', { input: 'L1' }),
-  chord: t('combos.kind.chord.name'), seq: t('combos.kind.seq.name'), touch: t('combos.kind.touchpad.name'),
+  press: '', double: t('combos.kind.double.name'), hold: t('combos.kind.hold.name'), get l1() { return t('combo.hold.status', { input: t('keycap.pad.l1.name') }) },
+  chord: t('combos.kind.chord.name'), seq: t('combos.kind.seq.name'), get touch() { return t('combos.kind.touchpad.name') },
 }
 /** The key's icon; for a chord, a sequence or a region, how it is pressed. */
 function EntryKey({ entry }: { entry: ProfileEntry }) {
@@ -61,7 +63,10 @@ export function ProfileMark({ model }: { model: DSControlModel }) {
   const { profile } = model
   if (!model.fullDraft) return null
   const name = profile ? model.appName(profile) : t('profile.global.name')
-  const choose = (id: string | null) => { model.setProfile(id); setOpen(false) }
+  const choose = (id: string | null) => {
+    if (id === profile) setOpen(false)
+    else model.chooseKeyProfile(id, () => setOpen(false))
+  }
   return <>
     <Button kind="quiet" className="profile-mark" aria-label={t('profile.mark.current.label', { name })} aria-haspopup="dialog" onClick={() => setOpen(true)}>
       {t('profile.mark.label')}<b>{name}</b>{profileOff(model.fullDraft, profile) && <Tag tone="line">{t('profile.off.status')}</Tag>}
@@ -91,7 +96,7 @@ function AppMark({ id, name, icon }: { id: string | null; name: string; icon?: s
  * actions, the controller with the keys it changes. One level: nothing opens, nothing to come back from. ✕ on a row is
  * 改键位 (this profile becomes the one the keys page edits, and the page turns to 手柄); △ exports it.
  */
-export function ProfilePanel({ model, onEdit }: { model: DSControlModel; onEdit: () => void }) {
+export function ProfilePanel({ model, onEdit, onBoard }: { model: DSControlModel; onEdit: () => void; onBoard?: (scope: string | null) => void }) {
   const { listApplications, loadAppIcons, setProfile, profile } = model
   const [picking, setPicking] = useState<{ kind: 'new' } | { kind: 'copy'; from: string | null } | null>(null)
   // The profile on the board: the row the focus or the mouse is on, at first the one being edited.
@@ -110,14 +115,15 @@ export function ProfilePanel({ model, onEdit }: { model: DSControlModel; onEdit:
   useEffect(() => { loadAppIcons(listed ? listed.split('\n') : []) }, [listed, loadAppIcons])
   // AC-COVER B2: which keys each profile sets is native's answer for the draft; nothing is drawn until it comes.
   const facts = useKeyFacts(model)
+  const board = shown && !config?.apps?.[shown] ? null : shown
+  useEffect(() => onBoard?.(board), [board, onBoard])
   if (!config || !model.envelope) return null
   const profiles = apps
-  const board = shown && !config.apps?.[shown] ? null : shown
   const name = (id: string | null) => id ? model.appName(id) : t('profile.global.name')
   const off = (id: string | null) => profileOff(config, id)
   // Global is in use while the front app has no profile of its own, or its profile is turned off.
   const inUse = (id: string | null) => id ? model.frontProfile === id && !off(id) : !model.frontProfile || !config.apps?.[model.frontProfile] || off(model.frontProfile)
-  const edit = (id: string | null) => { setProfile(id); onEdit() }
+  const edit = (id: string | null) => model.chooseKeyProfile(id, onEdit)
   // Issue 32: the board is not a stop for the controller, so an app's switch is also in its row's Options menu.
   const turn = (id: string | null) => id && id !== selfApp ? t(off(id) ? 'profile.on.action' : 'profile.off.action') : null
   const hints = (id: string | null) => [`ud:${t('profile.next.action')}`, `confirm:${t('profile.edit.action')}`, turn(id) && `options:${turn(id)}`, `back:${t('pad.hint.sections.action')}`].filter(Boolean).join(';')
@@ -134,11 +140,11 @@ export function ProfilePanel({ model, onEdit }: { model: DSControlModel; onEdit:
     </>} detail={facts && <ProfileBoard model={model} app={board} facts={facts} inUse={inUse(board)} narrow={width < narrowWindow}
       onEdit={() => edit(board)} onCopy={() => setPicking({ kind: 'copy', from: board })} />} />
     {picking && <InstalledAppPicker model={model} title={picking.kind === 'copy' ? t('profile.copyTo.title') : t('profile.new.title')} used={[...profiles, selfApp]}
-      onClose={() => setPicking(null)} onPick={app => {
+      onClose={() => setPicking(null)} onPick={app => model.leaveKeys(() => {
         if (picking.kind === 'copy') model.copyProfileTo(picking.from, app)
         else model.createProfile(app)
         setShown(app); setPicking(null)
-      }} />}
+      })} />}
   </section>
 }
 
@@ -153,7 +159,7 @@ function ProfileBoard({ model, app, facts, inUse, narrow, onEdit, onCopy }: {
   const setup = useSetup(model)
   const config = model.fullDraft!, own = app === selfApp, off = profileOff(config, app)
   const name = app ? model.appName(app) : t('profile.global.name')
-  const entries = profileEntries(app ? facts.layers[app] : facts.global)
+  const entries = profileEntries(app ? facts.layers[app] : facts.global).filter(entry => !isXbox() || !entry.combo || !hasTouchZone(entry.combo))
   const keys = entries.map(entry => entry.key).join(' ')
   const lit = useMemo(() => new Set(keys.split(' ').flatMap(key => { const input = entryInput(key); return input ? [physicalInput(input)] : [] })), [keys])
   // A key's callout stands on its half of the controller, the touchpad's and PS's in the shorter column; what is not one

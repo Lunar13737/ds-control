@@ -20,6 +20,7 @@ import { usePlayhead } from '../parts/usePlayhead'
 import { SelectionControls } from '../parts/SelectionControls'
 import { bindVoice, reminderGone, reminderItems, sameVoice } from '../../reminders/bindVoice'
 import { t } from '../../i18n'
+import { useXbox } from '../../core/controllerFamily'
 
 /** The same rule as `Workshop.checkName`: 1–40 characters, none of / \ : ~ * ? " < > |, not starting with a dot. */
 export function nameProblem(name: string): string | null {
@@ -62,7 +63,9 @@ export function VoiceEditor({ model, client, intent, emit, done, changed }: Pick
   const playing = playback.playing
   const [target, setTarget] = useState('')
   const latestModel = useRef(model); latestModel.current = model
-  const [output, setOutput] = useState<VoiceOutput>('controller')
+  const xbox = useXbox()
+  const [preferredOutput, setOutput] = useState<VoiceOutput>('controller')
+  const output = xbox && preferredOutput === 'controller' ? 'computer' : preferredOutput
   /** The computer's outputs, asked for again while this is on show: one plugged in or out changes the list by itself. */
   const [devices, setDevices] = useState<OutputDevice[] | null>(null)
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null)
@@ -262,7 +265,8 @@ export function VoiceEditor({ model, client, intent, emit, done, changed }: Pick
             {voices.map(voice => <option key={voice.path} value={voice.path}>{t(voice.project ? 'voice.entry.name' : 'voice.entry.whole.name', { name: voice.name, seconds: seconds(voice.seconds) })}</option>)}
           </Select>}
           <Select label={t('voice.output.label')} value={output} onValueChange={next => setOutput(next as VoiceOutput)}>
-            <option value="controller">{t('voice.output.controller.name')}</option><option value="computer">{t('voice.output.computer.name')}</option>
+            {!xbox && <option value="controller">{t('voice.output.controller.name')}</option>}
+            <option value="computer">{t('voice.output.computer.name')}</option>
             {devices?.map(device => <option key={device.id} value={`device:${device.id}`}>{device.name}</option>)}
           </Select>
           {/* What it is saved as and for, on the same line, so the canvas keeps the height. Live: save waits for a usable name. */}

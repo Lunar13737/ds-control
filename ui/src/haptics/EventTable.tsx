@@ -1,7 +1,7 @@
 // CFG-HAPTIC · 手柄 tab: which voice-coil cue each event plays (design 2.5). One row per event, grouped as design 4.4:
 // the cue (built-in or yours), on / off (desktop on / off always sound), its strength, a try, and 「在 Workshop 里编辑」
 // that comes back with the new cue bound to the event. Writes `haptics.events`; every action has its own cue.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Play, Wand2 } from 'lucide-react'
 import type { DSControlModel } from '../hooks/useDSControl'
 import type { EventSetting } from '../contracts/haptics'
@@ -22,6 +22,8 @@ export function EventTable({ model }: { model: DSControlModel }) {
   const [catalog, catalogError] = useCatalog(client)
   const { cues, materials, events, voicing } = useHapticsConfig(model)
   const [problem, setProblem] = useState<string | null>(null)
+  const [previewProblem, setPreviewProblem] = useState<string | null>(null)
+  const preview = useRef(0)
   if (catalogError) return <Notice tone="error">{t('haptics.events.load.error', { reason: catalogError })}</Notice>
   if (!catalog) return null
 
@@ -38,8 +40,12 @@ export function EventTable({ model }: { model: DSControlModel }) {
       setProblem(null); hapticEvent(client, 'bind')
     } catch (value) { setProblem(failure(value)) }
   }
-  const tryEvent = (cue: string, gain: number) => void haptic(client, 'hapticPreview', { name: cue, cues, materials, voicing, gain })
-    .then(() => setProblem(null), value => setProblem(failure(value)))
+  const tryEvent = (cue: string, gain: number) => {
+    const current = ++preview.current
+    const report = (message: string | null) => { if (preview.current === current) setPreviewProblem(message) }
+    void haptic(client, 'hapticPreview', { name: cue, cues, materials, voicing, gain })
+      .then(result => report(result.played ? null : t('haptics.studio.silent.error')), value => report(failure(value)))
+  }
   const edit = (event: string, cue: string) => openWorkshop?.({
     tool: 'haptic', open: cue, name: cues[cue] ? cue : `${event}-mine`, purpose: t('haptics.events.workshop.hint', { name: eventName(event) }),
     onDone: result => write(event, { ...events[event], cue: result.path }),
@@ -51,6 +57,7 @@ export function EventTable({ model }: { model: DSControlModel }) {
 
   return <div className="haptic-events" aria-label={t('haptics.events.title')}>
     {problem && <Notice tone="error">{problem}</Notice>}
+    {previewProblem && <Notice tone="error">{previewProblem}</Notice>}
     {grouped.map(([id, list]) => <More key={id} label={t('haptics.events.group.label', { name: t.of('haptics.group', `${id}.name`), count: list.length })}>
       <Rows>{list.map(entry => {
         const setting = events[entry.name] ?? {}, called = eventName(entry.name)

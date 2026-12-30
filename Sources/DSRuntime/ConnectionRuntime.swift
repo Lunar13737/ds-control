@@ -35,6 +35,52 @@ package final class ConnectionRuntime {
     package var autoSend: Bool
     private let onFeedback: ([DesktopInput.Output]) -> Void, notice: (String) -> Void
     package private(set) var device: PadDevice?
+    /// The host owns the event source and permission checks. This connection owns every
+    /// desktop effect, including cancellation, regardless of the selected controller.
+    package var xboxOutputAllowed: () -> Bool = { true }
+    package var xboxPulse: (Double, Double, Double) -> Bool = { _, _, _ in false }
+    package var xboxStopPulse: () -> Void = {}
+    package var onXboxStop: () -> Void = {}
+    /// The guide needs transitions, including a complete tap between two
+    /// display ticks. It reads the physical frame without advancing the desk.
+    package var onXboxSample: () -> Void = {}
+    package var xboxResumeRequested: () -> Void = {}
+    /// A preference restricts which physical source may own the desktop.
+    /// An offline editor must not manufacture a connected controller.
+    package enum InputFamily: String { case auto, xbox, dualsense }
+    package private(set) var inputFamily: InputFamily = .auto
+    private var sonyNeedsNeutral = false
+    package private(set) var xboxActive = false
+    package private(set) var xboxTransport: ControllerTransport = .bluetooth
+    package private(set) var xboxSessionID = ""
+    package var xboxIsPaused: Bool { xboxActive && (xboxStopped || xboxBlocked || xboxRevoked || handedBack) }
+    package var xboxAwaitingNeutral: Bool { xboxActive && accepting && !xboxReady }
+    /// Explain exactly why practice cannot move or click. Never unlock a
+    /// stopped session or change someone's active app profile for a lesson.
+    package var xboxPointerBlock: String {
+        if !xboxActive { return "disconnected" }
+        if handedBack { return "game" }
+        if !xboxOutputAllowed() { return "access" }
+        if xboxIsPaused || !accepting { return "paused" }
+        if xboxAwaitingNeutral { return "neutral" }
+        if !desktop || !desk.coordinator.session.state.enabled { return "desktop" }
+        if !desk.coordinator.session.state.sticksEnabled { return "sticks" }
+        if activeProfile != Configuration.selfApp {
+            let base = mappingConfiguration.base
+            if base["cross"] != .mouse_left || base["circle"] != .mouse_right || base["leftStick"]?.interface == true { return "mapping" }
+        }
+        return ""
+    }
+    package enum XboxWait { case buttons, triggers, leftStick, rightStick }
+    package var xboxWait: XboxWait? {
+        guard xboxAwaitingNeutral, let sample = xboxRaw else { return nil }
+        return XboxCentering.waiting(sample)
+    }
+    private var xboxCentering = XboxCentering()
+    private var xboxStopped = false, xboxBlocked = false, xboxReady = false
+    private var xboxRevoked = false, xboxTalking = false, hidDeferred = false
+    private var xboxRaw: ControllerSample?
+    private var xboxChord = XboxChord()
     /// When the latest frame arrived. A wireless link that goes quiet for `staleAfter` drops its input, and the
     /// controls must all be released before any input is delivered again (`rearming`).
     private var frameTime=0.0, rearming=false
@@ -134,7 +180,28 @@ package final class ConnectionRuntime {
             self.reconcile()
         }
     }
-    package func start() { guard !stopped,!started else { return }; started=true; followFrontApp(); hid.start(); reconcile() }
+    package func start() {
+        guard !stopped,!started else { return }
+        started=true; followFrontApp()
+        rebuildHIDDiscovery()
+        reconcile()
+    }
+    /// Apply before changing the host's GameController subscription. A fresh
+    /// Xbox attach will publish its own sample. Never reset the stop latch here.
+    package func selectInputFamily(_ family: InputFamily) {
+        guard !stopped, family != inputFamily else { return }
+        if inputFamily == .xbox, family == .auto, !xboxActive { sonyNeedsNeutral = true }
+        inputFamily = family
+        if configurationPaused { hidDeferred = true }
+        if family == .dualsense, xboxActive {
+            xboxConnected(false)
+            return
+        }
+        guard started else { return }
+        if !configurationPaused { rebuildHIDDiscovery() }
+        reconcile()
+        onStatusContext()
+    }
     /// R3: the session follows the front app's layer, swapping only once nothing is held (retried on every sample).
     package func frontAppChanged(_ bundleID:String?) {frontApp=bundleID;followFrontApp()}
     /// DS Control's own Profile while one of its pages is driven (main window in front and ready, or the memo panel);
@@ -150,7 +217,9 @@ package final class ConnectionRuntime {
         let wanted=started && HandBack.wanted(frontAppDetails(),list:global.handBack)
         guard wanted != handedBack,!stopped else { return }
         if !wanted { handedBack=false; notice(L10n.t("app.connectionLifecycle.returned.status")); reconcile(); return }
-        guard !cleaning,!configurationPaused,!voice.busy,!touchPressed,touchTarget==nil,desk.coordinator.atRest else {
+        // Xbox has no HID seize: a game receives the next edge immediately. End held keys on
+        // that boundary rather than waiting for the game to see their releases first.
+        guard !cleaning,!configurationPaused,xboxActive || (!voice.busy && !touchPressed && touchTarget==nil && desk.coordinator.atRest) else {
             handBackTasks.add(0.25) { [weak self] in self?.followHandBack() }; return
         }
         handedBack=true; notice(L10n.t("app.connectionLifecycle.handedToGame.status"))
@@ -190,13 +259,22 @@ package final class ConnectionRuntime {
     }
     package func resumeConfiguration() {
         guard !cleaning,!stopped else {return}
-        configurationPaused=false;onConfigurationCleanup=nil;reconcile()
+        configurationPaused=false;onConfigurationCleanup=nil
+        if hidDeferred, !xboxActive { rebuildHIDDiscovery() }
+        reconcile()
     }
     package var cleanupPending:Bool {cleaning}
     package var isStopped:Bool {stopped}
-    package var hidCount:Int {hid.devices.count}
+    package var hidCount:Int { inputFamily == .xbox ? 0 : hid.devices.count }
     package var deviceName:String? {device?.name}
     package var connectionState:String {
+        if xboxActive {
+            if handedBack { return "handedBack" }
+            if cleaning { return "faulted" }
+            if accepting,device?.isXbox == true { return "connected" }
+            return "notDetected"
+        }
+        if inputFamily == .xbox { return cleaning ? "faulted" : "notDetected" }
         if accepting && hid.ready {return "connected"}
         if cleaning || hid.openError != nil || lastState=="faulted" {return "faulted"}
         if hid.devices.count>1 {return "ambiguous"}
@@ -205,7 +283,11 @@ package final class ConnectionRuntime {
     }
     /// Called only after suspension.
     package func discardDiscovery() { hid.stop(); state("waiting") }
-    package func rebuildHIDDiscovery() {guard !stopped else {return};hid.start()}
+    package func rebuildHIDDiscovery() {
+        guard !stopped else { return }
+        hidDeferred = xboxActive || inputFamily == .xbox
+        if !hidDeferred { hid.start() }
+    }
     package func guarded(_ action: @escaping () -> Void) -> () -> Void {
         let token=epoch
         return { [weak self] in guard let self,self.accepting,self.epoch==token else { return }; action() }
@@ -216,14 +298,21 @@ package final class ConnectionRuntime {
     package func every(_ interval: Double, _ action: @escaping () -> Void) {
         guard accepting else { return }; tasks.add(interval,repeating:interval,guarded(action))
     }
-    /// The latest frame, or nil while it is stale or the controls are rearming.
+    /// The visible physical state can include a pending stop chord, even when desktop
+    /// actions are suspended. Desktop timers read only the admitted frame below.
     package var frame: PadFrame? {
+        if accepting, device?.isXbox == true, let raw = xboxRaw {
+            return .xbox(raw, voiceButton: voiceButtonName, at: tasks.scheduler.now())
+        }
+        return admittedFrame
+    }
+    private var admittedFrame: PadFrame? {
         guard accepting,!rearming,let device,let frame=device.frame else { return nil }
-        guard device.transport == .usb || tasks.scheduler.now()-frameTime <= Self.staleAfter(device.transport) else { return nil }
+        guard device.isXbox || device.transport == .usb || tasks.scheduler.now()-frameTime <= Self.staleAfter(device.transport) else { return nil }
         return frame
     }
-    private func readInput(_ device:PadDevice)->DesktopInput.Snapshot { frame?.sample ?? .init() }
-    private var touchPressed:Bool { frame?.pressed ?? false }
+    private func readInput(_ device:PadDevice)->DesktopInput.Snapshot { admittedFrame?.sample ?? .init() }
+    private var touchPressed:Bool { admittedFrame?.pressed ?? false }
 
     /// Every decoded report. The first frame of a connection is the baseline: Desktop installs on it, so whatever is
     /// held at that moment is suppressed until released (`ConnectionInputGate`), and it produces no edges.
@@ -238,11 +327,13 @@ package final class ConnectionRuntime {
         let touchTime=device.transport == .remote ? touchClock.time(sensor:next.state.timestamp,arrived:arrived) : arrived
         device.frame=next; frameTime=arrived
         if speaker.available { watchRhythm(next.state.timestamp,at:arrived) }
-        feedback.travel(l2:next.sample.l2,r2:next.sample.actualR2)   // CFG-TRIGGER: vibration curves follow the zone
+        if !device.isXbox { feedback.travel(l2:next.sample.l2,r2:next.sample.actualR2) }   // CFG-TRIGGER: vibration curves follow the zone
         desk.usage.frame(device)
         onFrame(next,frameTime)
         // Trigger bits are analog travel, not a press macOS acts on: a pulled trigger still lends (hardware 2026-11-19).
-        hid.observeInput(moving:previous.map { PadFrame.moved($0.state,next.state) } ?? false,held:!next.state.buttons.subtracting([.l2,.r2]).isEmpty)
+        if !device.isXbox {
+            hid.observeInput(moving:previous.map { PadFrame.moved($0.state,next.state) } ?? false,held:!next.state.buttons.subtracting([.l2,.r2]).isEmpty)
+        }
         if case .contacts(let points)=next.touch,let point=points.first {touchContact=point}
         guard let previous else {
             // The first frame is the controls' baseline (held inputs stay suppressed until released); like every
@@ -304,7 +395,7 @@ package final class ConnectionRuntime {
         touchpad.cancel(pressed:first.pressed);touchTarget=nil
         guard desktop else {return}
         desk.install(on:device,dryRun:desk.dryRun,onFeedback:onFeedback,
-                        input:{ [weak self] in self?.frame?.sample },startTimer:false,now:tasks.scheduler.now)
+                        input:{ [weak self] in self?.admittedFrame?.sample },startTimer:false,now:tasks.scheduler.now)
         // R12: hold-to-talk bound to a button runs the same voice path as the voice button, after this input settles.
         desk.coordinator.holdDictation={ [weak self,weak device] start in
             self?.after(0) {
@@ -338,7 +429,7 @@ package final class ConnectionRuntime {
         if voice.held {finishVoice(autoSend:false)}
     }
     @discardableResult package func startVoice(immediate:Bool=false,owner:UUID?=nil,checkStart:()->Bool = {true}) -> Bool {
-        guard accepting,desk.enabled,!voice.held else { return false }
+        guard accepting,!xboxIsPaused,desk.enabled,!voice.held else { return false }
         onVoiceStarting()
         guard voice.start(at:tasks.scheduler.now(),voiceOwner:owner,checkStart:checkStart) else { return false }
         let token=epoch
@@ -391,6 +482,10 @@ package final class ConnectionRuntime {
     private func observeTouch(_ controller:PadDevice,deadline:UUID?=nil) {
         guard accepting else {return}
         if desk.coordinator.recorder != nil {   // design 12.3: the pad only reports where it was pressed
+            if controller.isXbox {
+                desk.coordinator.touchRecording = touchPressed ? "touchpad" : nil
+                return
+            }
             let point=touchContact
             desk.coordinator.touchRecording=touchPressed ? "touchpadQ"+String(point.map {$0.y < 540 ? ($0.x >= 960 ? 1:2):($0.x < 960 ? 3:4)} ?? 1):nil
             return
@@ -434,7 +529,9 @@ package final class ConnectionRuntime {
     private func touchAction(_ gesture:Bindings.Gesture) -> Configuration.Action? {touchBinding(gesture)?.action}
     /// The same, with the place it is bound at (`base.touchpad`, `triggers.tap:touchTopLeft`) for its feel.
     private func touchBinding(_ gesture:Bindings.Gesture) -> (action:Configuration.Action,place:String)? {
-        for zone in Bindings.touch.filter({$0.value.contains(touchQuadrant)}).sorted(by:{$0.value.count < $1.value.count}).map(\.key) {
+        let zones = device?.isXbox == true ? ["touchpad"] :
+            Bindings.touch.filter({$0.value.contains(touchQuadrant)}).sorted(by:{$0.value.count < $1.value.count}).map(\.key)
+        for zone in zones {
             let slot=zone == "touchpad" && gesture != .double ? (gesture == .hold ? "touchpadHold":"touchpad"):nil
             if let slot,let action=mappingConfiguration.base[slot] {
                 if action != .none {return (action,"base."+slot)}
@@ -541,9 +638,15 @@ package final class ConnectionRuntime {
         transitioning=false
     }
     private func reconcileOnce() {
+        if xboxActive { reconcileXbox(); return }
+        if inputFamily == .xbox {
+            if device != nil { suspend() }
+            state(cleaning ? "faulted" : "waiting")
+            return
+        }
         if hid.devices.count>1 { hid.prune() }
         let candidate=hid.devices.count==1 ? hid.devices.first:nil
-        if accepting,let candidate,candidate==device?.id,!hid.quarantined(candidate) { return }
+        if accepting,device?.isXbox == false,let candidate,candidate==device?.id,!hid.quarantined(candidate) { return }
         if device != nil { suspend() }
         if cleaning { state("faulted"); return }
         if hid.openError != nil { state("faulted"); return }
@@ -569,12 +672,23 @@ package final class ConnectionRuntime {
         rhythm.reset()
         if speaker.available { holdRhythm(after:LinkRhythmWatch.settle) }
         onBluetoothPresence(transport.viaPlugin)
+        if inputFamily == .dualsense { sonyNeedsNeutral = true }
         let token=epoch
         let inputTimer=inputTimer
         let cancel=hid.subscribeInput { [weak self,weak device] report in
             let timed=inputTimer(),inputStarted=timed == nil ? 0:AppEngine.clock.now
             defer {timed?(AppEngine.clock.now-inputStarted)}
-            guard let self,let device,self.accepting,self.epoch==token,self.device === device else {return}
+            guard let self,let device,self.accepting,self.epoch==token,self.device === device,
+                  !self.xboxActive, self.inputFamily != .xbox else {return}
+            // A stick or finger may be down while switching controllers.
+            // Wait for a complete neutral report, even before forwarding it.
+            if self.sonyNeedsNeutral {
+                guard let neutral = PadFrame.decode(report, voiceButton: self.voiceButtonName),
+                      neutral.sample.controlsReleased, neutral.state.buttons.isEmpty,
+                      neutral.touch == .contacts([]) || neutral.touch == .ignored else { return }
+                self.sonyNeedsNeutral = false
+                self.desk.requireCenteredRecovery = true
+            }
             if self.forward(report) {
                 // Multi-Mac: the other Mac decodes with its own settings. This Mac still lends the seize to macOS's
                 // idle timer, so the controller does not drop after 15 minutes of use over there.
@@ -633,16 +747,23 @@ package final class ConnectionRuntime {
         }
     }
     private func suspend(configurationChange:Bool=false) {
+        let xboxTransition = device?.isXbox == true || xboxActive || inputFamily == .xbox
         accepting=false; epoch += 1
         rearming=false;frameTime=0
         cancelTouch();preparingTouch=nil
+        if xboxTransition {
+            xboxChord = .init(); xboxReady = false; xboxTalking = false
+            _ = desk.coordinator.endDictationToggle()
+            desk.coordinator.cancelRecording(at: tasks.scheduler.now())
+            desk.coordinator.tester.cancel()
+        }
         onStatusContext()
         feedback.suspend()
         cancelInput?(); cancelInput=nil
         tasks.cancel(); hid.deactivate()
         rhythmTasks.cancel(); rhythm.reset(); LinkRhythmReading.interval=nil
         capture.deviceGone(); if speaker.available { link(false) }; speaker.available=false
-        if device?.transport.viaPlugin == true { onBluetoothPresence(false) }
+        if device?.isXbox == false,device?.transport.viaPlugin == true { onBluetoothPresence(false) }
         desk.shutdown(reason:"disconnect",cancelSwitch:!configurationChange)
         if !configurationChange && voice.held { onVoiceLost() }
         let voiceReady=voice.shutdown()
@@ -660,7 +781,9 @@ package final class ConnectionRuntime {
                     if self.releaseOwned() { self.reconcile() }
                 }
             }
-            if configurationChange {
+            // A permission loss can outlast all quick retries. Keep trying only the pending
+            // releases. A replacement controller cannot take over until these succeed.
+            if configurationChange || xboxTransition {
                 cleanupTasks.add(1,repeating:1) { [weak self] in
                     guard let self,self.cleaning,!self.stopped else {return}
                     if self.releaseOwned() {self.reconcile()}
@@ -682,5 +805,175 @@ package final class ConnectionRuntime {
     package func stop() {
         guard !stopped else { return }; stopped=true
         suspend(); _=releaseOwned(); cleanupTasks.cancel(); tasks.cancel(); hid.stop()
+        xboxActive = false; xboxRaw = nil; xboxSessionID = ""
+    }
+}
+
+// MARK: - An event-driven Xbox in the same desktop session
+
+extension ConnectionRuntime {
+    /// Called before the first sample and immediately on removal. An attached Xbox owns
+    /// this desktop even when paused. Sony endpoints discovered meanwhile stay unselected.
+    package func xboxConnected(_ present: Bool, transport: ControllerTransport = .bluetooth) {
+        let switching = present && xboxActive && xboxTransport != transport
+        guard !stopped, !present || inputFamily != .dualsense, present != xboxActive || switching else { return }
+        if switching { xboxRevoked = true }
+        if present { xboxTransport = transport }
+        xboxActive = present
+        xboxSessionID = present ? UUID().uuidString : ""
+        xboxRaw = nil
+        xboxBlocked = false
+        guard started else { return }
+        if present { followHandBack() }
+        reconcile()
+        if !present, !configurationPaused { rebuildHIDDiscovery() }
+        onStatusContext()
+    }
+
+    /// The Stop latch belongs to the host. Losing access never clears it. A reconnect,
+    /// a permission change, the first-run guide and an application switch cannot clear it.
+    package func xboxPaused(_ paused: Bool) {
+        guard !stopped, paused || xboxRaw?.xboxStop != true else { return }
+        xboxStopped = paused
+        if xboxActive {
+            if paused { xboxRevoke() } else { reconcile() }
+            onStatusContext()
+        }
+    }
+
+    /// A lock or sleep can have ended by the time the app receives its notification.
+    /// Invalidate the old generation even if this instant's permission is good again.
+    package func xboxRevoke() {
+        guard !stopped, xboxActive else { return }
+        xboxRevoked = true
+        reconcile()
+    }
+
+    package func xboxInput(_ sample: ControllerSample) {
+        guard !stopped, xboxActive else { return }
+        let stopEdge = sample.xboxStop && xboxRaw?.xboxStop != true
+        xboxRaw = sample.xboxValid ? sample : nil
+        if stopEdge || xboxRaw == nil {
+            // Forward only the stop to the existing Agent takeover guard, including
+            // while recording, in a panel, or mid-dictation. Never bind this chord.
+            if stopEdge {
+                var takeover = DesktopInput.Snapshot(buttons: InputCoordinator.takeoverChord)
+                _ = desk.coordinator.agentTakeoverFirst(&takeover, at: tasks.scheduler.now())
+            }
+            xboxPaused(true)
+            onXboxStop()
+            return
+        }
+        guard !sample.xboxStop, checkXboxPermit() else { return }
+        onXboxSample()
+        routeXbox(sample)
+    }
+
+    private func checkXboxPermit() -> Bool {
+        guard accepting, device?.isXbox == true else { return false }
+        if xboxBlocked != (xboxStopped || !xboxOutputAllowed()) {
+            // Enter and leave preview through a full teardown, just like changing
+            // controllers. Never replay the edge that was held across the boundary.
+            reconcile()
+            return false
+        }
+        return true
+    }
+
+    private func reconcileXbox() {
+        let blocked = xboxStopped || !xboxOutputAllowed()
+        if !xboxRevoked, accepting, device?.isXbox == true, xboxBlocked == blocked { return }
+        if device != nil { suspend() }
+        xboxRevoked = false
+        if cleaning { state("faulted"); return }
+        guard xboxActive, !handedBack, !stopped, !configurationPaused else { return }
+        xboxBlocked = blocked
+        xboxReady = false
+        xboxChord = .init()
+        epoch += 1
+        let token = epoch
+        // This device has no HID endpoint. No HID writes, PCM/radio leases or
+        // forwarded reports are set up on this path.
+        let controller = PadDevice(id: 0, transport: xboxTransport, isXbox: true)
+        device = controller
+        desk.usage.attach(controller)
+        accepting = true
+        state("active")
+        every(1/120) { [weak self] in self?.tickXbox() }
+        onResume(controller)
+        onStatusContext()
+        if epoch == token, let raw = xboxRaw, !raw.xboxStop { routeXbox(raw) }
+    }
+
+    /// Only changed samples arrive from GameController. Repeats, pointer motion and
+    /// release deadlines still use the desktop's own cadence. Idle silence is valid.
+    private func tickXbox() {
+        guard checkXboxPermit(), let raw = xboxRaw else { return }
+        let now = tasks.scheduler.now(), token = epoch
+        onFrame(.xbox(raw, voiceButton: voiceButtonName, at: now), now)
+        guard accepting, epoch == token, xboxReady, !raw.xboxStop else { return }
+        if xboxChord.due(at: now) { routeXbox(raw) }
+        guard accepting, epoch == token, let current = device?.frame else { return }
+        if xboxBlocked {
+            desk.coordinator.receiveInterfaceOnly(current.sample, at: now)
+        } else {
+            reportNeed()
+            if desktop { desk.tick() }
+        }
+    }
+
+    /// View is also hold-to-talk on controllers where the system reserves Share.
+    /// The fallback yields to an explicit View binding, including a custom chord.
+    private func viewVoiceTarget(_ sample: ControllerSample) -> InputCoordinator.Target? {
+        let coordinator = desk.coordinator
+        guard sample.buttons == ["view"], !xboxBlocked, desktop, voiceButtonName == "touchpad",
+              !voice.busy, !coordinator.stage.toggled, coordinator.recorder == nil,
+              !coordinator.padKeyboard.isOpen, !coordinator.webOpen, !coordinator.holds(.wheel),
+              mappingConfiguration.base["create"] == .shift_tab,
+              mappingConfiguration.base["touchpadHold"] == .dictation,
+              mappingConfiguration.macros["dictation"]?.mode == .hold,
+              !mappingConfiguration.triggers.keys.contains(where: { $0.inputs.contains("create") || $0.prefix.contains("create") }),
+              !mappingConfiguration.input.gestures.keys.contains(where: { $0.inputs.contains("create") }) else { return nil }
+        return coordinator.touchpadTarget(physical: coordinator.sample, desktop: true)
+    }
+
+    private func routeXbox(_ raw: ControllerSample) {
+        guard accepting, let device, device.isXbox else { return }
+        if !xboxReady, XboxCentering.waiting(raw) != nil { return }
+        let sample = xboxCentering.filtered(raw, first: !xboxReady, parameters: mappingConfiguration.parameters)
+        xboxReady = true
+        let now = tasks.scheduler.now(), token = epoch, oldVoice = xboxChord.voiceTarget
+        let target = viewVoiceTarget(sample)
+        let deliveries: [ControllerSample]
+        if desk.coordinator.recorder != nil {
+            // The recorder needs the real edge timing even on View/Menu. A stop above
+            // cancels the recording before its result can be used as a binding.
+            xboxChord = .init()
+            deliveries = [sample]
+        } else {
+            deliveries = xboxChord.input(sample, at: now, viewTarget: target, hold: mappingConfiguration.parameters.touchpadHoldThreshold)
+        }
+        if let oldVoice, xboxTalking, xboxChord.voiceTarget == nil {
+            xboxTalking = false
+            if voice.held { finishVoice(autoSend: autoSend && oldVoice == desk.coordinator.target()) }
+        }
+        for delivery in deliveries {
+            guard accepting, epoch == token else { return }
+            let next = PadFrame.xbox(delivery, voiceButton: voiceButtonName, at: now)
+            if desk.coordinator.recorder != nil { desk.coordinator.touchRecording = next.pressed ? "touchpad" : nil }
+            if xboxBlocked {
+                device.frame = next
+                desk.coordinator.receiveInterfaceOnly(next.sample, at: now)
+            } else {
+                accept(next, device: device, token: token)
+            }
+        }
+        if oldVoice == nil, let owner = xboxChord.voiceTarget, owner == target, epoch == token {
+            let began = startVoice(immediate: true, owner: UUID(), checkStart: {
+                self.epoch == token && self.xboxChord.voiceTarget == owner && self.xboxOutputAllowed() &&
+                    self.desk.coordinator.target() == owner
+            })
+            if began { xboxTalking = true; onVoicePhysical(device, true) }
+        }
     }
 }

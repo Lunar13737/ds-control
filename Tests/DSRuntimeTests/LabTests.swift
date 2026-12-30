@@ -26,6 +26,25 @@ final class LabTests: XCTestCase {
         for name in Lab.effects.keys { XCTAssertEqual(Lab.effectBytes(name)?.first, 0x21, name) }
         XCTAssertNil(Lab.effectBytes("nope"))
     }
+    func testXboxCapturesSticksAndTriggersWithoutSensorOrAdaptiveTriggerClaims() throws {
+        let (lab, triggers) = lab()
+        XCTAssertTrue(lab.start(effect: "firm", touch: true, xbox: true))
+        XCTAssertFalse(lab.touchClaimed)
+        XCTAssertEqual(lab.effect, "off")
+        let physical = ControllerSample(lx: -0.25, ly: 0.5, rx: 0.8, ry: -0.7, lt: 0.35, rt: 0.9)
+        for time in [3.0, 3.01] { lab.frame(.xbox(physical, voiceButton: "touchpad", at: time)) }
+        let rows = try XCTUnwrap(lab.read()["samples"] as? [[Double]])
+        XCTAssertEqual(rows.count, 2)
+        let first = try XCTUnwrap(rows.first)
+        XCTAssertEqual(Array(first[1...6]), [0, 0, 0, 0, 0, 0])
+        XCTAssertEqual(Array(first[7...15]), [0.9, -0.25, 0.5, 0.8, -0.7, 0, 0, 0, 0.35])
+        XCTAssertEqual(try XCTUnwrap(rows.last?.first), 0.01, accuracy: 1e-6)
+        lab.frame(.init(sample: .init(), touch: .ignored, pressed: false, state: state(500)))
+        XCTAssertFalse(lab.capturing)
+        XCTAssertTrue(triggers().isEmpty)
+        XCTAssertTrue(lab.start(effect: "soft"))
+        XCTAssertEqual(triggers().last!, Lab.effectBytes("soft"))
+    }
     func testRecordsOnlyWhileCapturingInThePageFrame() {
         let (lab, triggers) = lab()
         lab.record(state(0))

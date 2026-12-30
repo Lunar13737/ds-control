@@ -9,7 +9,8 @@ export function ConfirmDialog({ question }: { question: Question | null }) {
     <Inline>
       {/* PADUI 3.11：删除、放弃这类确认，焦点先落在「取消」上，免得一下按错。 */}
       <Button size="default" autoFocus onClick={() => question.answer(false)}>{t('action.cancel.action')}</Button>
-      <Button size="default" kind="primary" onClick={() => question.answer(true)}>{t('action.confirm.action')}</Button>
+      {question.discard && <Button size="default" kind="danger" onClick={question.discard}>{t('keys.switch.discard.action')}</Button>}
+      <Button size="default" kind="primary" onClick={() => question.answer(true)}>{t(question.discard ? 'keys.switch.save.action' : 'action.confirm.action')}</Button>
     </Inline>
   </Moment>
 }

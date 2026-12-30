@@ -200,6 +200,32 @@ package final class InputCoordinator {
         let toggled=stage.toggled;stage=TriggerStage();stage.toggled=toggled
         if done.resume {begin(sample,at:now)}
     }
+    private func recordInput(_ input:DesktopInput.Snapshot,at now:Double) -> Bool {
+        guard var current=recorder else {return false}
+        sample=input;rawButtons=input.buttons
+        current.receive(InputRecorder.names(input,press:configuration.parameters.pressThreshold,full:Float(configuration.parameters.safeThreshold),edge:configuration.parameters.stickEdge).union(touchRecording.map {[$0]} ?? []),at:now);recorder=current
+        if current.outcome != nil {finishRecording(current,at:now)}
+        return true
+    }
+    /// Preview and configuration stay usable while permission is missing or control is stopped.
+    /// No call into desktop mappings, the keyboard, macros, or system gestures is made here.
+    func receiveInterfaceOnly(_ input: DesktopInput.Snapshot, at now: Double) {
+        lastNow = now
+        defer { onSettled?() }
+        if recordInput(input, at: now) { return }
+        sample = input; rawButtons = input.buttons
+        var keys = input
+        let wanted = padWanted(now, preview: true)
+        if wanted != pad || (pad != nil && padSwap != configuration.parameters.swapConfirm) {
+            switchPad(to: wanted, keys, at: now)
+        }
+        editKeys(&keys)
+        claimKeys(&keys)
+        takeAidaKeys(&keys, at: now, preview: true)
+        guard pad != nil else { return }
+        translator.shoulderTime = configuration.parameters.padShoulderHold
+        translate([keys], at: now, map: ownKeys())
+    }
     /// Swaps in another configuration's session through the same end/begin as reconnection.
     package func replaceSession(configuration:Configuration,at now:Double,preservingGestures:Bool=false) {
         let next=session.replacement(configuration:configuration),input=sample,running=active
@@ -336,8 +362,8 @@ package final class InputCoordinator {
     /// names DS Control's own Profile gives them (`ownKeys`, set by `ConnectionRuntime`).
     package var aidaReach:()->AidaKeys.Reach = {.away}, ownKeys:()->PadTranslator.Map = {.shipped}
     private var aidaKeys=AidaKeys()
-    private func takeAidaKeys(_ input:inout DesktopInput.Snapshot,at now:Double) {
-        let reach=session.state.enabled && pad == nil ? aidaReach():.away
+    private func takeAidaKeys(_ input:inout DesktopInput.Snapshot,at now:Double,preview:Bool = false) {
+        let reach=(preview || session.state.enabled) && pad == nil ? aidaReach():.away
         let free = !session.selecting && !session.interacting && session.layer != .macro && !session.r3Held && !wheel.isOpen && !web.isOpen && !padKeyboard.isOpen
         for message in aidaKeys.receive(&input,reach:reach,free:free,swap:configuration.parameters.swapConfirm,map:ownKeys,at:now) {onPad?(message,.aida)}
     }
@@ -511,12 +537,7 @@ package final class InputCoordinator {
         let asHeld=input
         var input=input
         let agentFed=agentTakeoverFirst(&input,at:now)
-        if var current=recorder {
-            sample=input;rawButtons=input.buttons
-            current.receive(InputRecorder.names(input,press:configuration.parameters.pressThreshold,full:Float(configuration.parameters.safeThreshold),edge:configuration.parameters.stickEdge).union(touchRecording.map {[$0]} ?? []),at:now);recorder=current
-            if current.outcome != nil {finishRecording(current,at:now)}
-            return
-        }
+        if recordInput(input,at:now) {return}
         guard active else {return}
         if session.voiceBlocked || physicalNeedsRelease {
             stage.suppress(input);aidaKeys.pass(input);closeWheel();closeKeyboard();sample=input;rawButtons=input.buttons;session.resetTouch()

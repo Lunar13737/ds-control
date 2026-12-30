@@ -111,9 +111,11 @@ package final class AppRun {
         PadKeyboardService.shared.coordinator = { coordinator }
         panels = resources.available ? parts.panels() : nil
         menu = AppMenuModel(parts.menu, login: login, problem: settings.problem, status: {
-            .init(link: hid.transport?.label, accepting: runtime.accepting,
-                  enabled: runtime.desktopEnabled && session.controller.desk().session.state.enabled, windowAvailable: window.available)
-        }, actions: .init(unlock: { coordinator.enableDesktop(at: AppEngine.clock.now) }, open: { window.show() }, refresh: { refresher.refresh($0) }))
+            let link = runtime.xboxActive ? L10n.t("app.xbox.state.status", ["state": runtime.xboxTransport.label]) : hid.transport?.label
+            return .init(link: link, accepting: runtime.accepting,
+                         enabled: runtime.desktopEnabled && !runtime.xboxIsPaused && session.controller.desk().session.state.enabled,
+                         windowAvailable: window.available)
+        }, actions: .init(unlock: { runtime.requestDesktopEnable(coordinator) }, open: { window.show() }, refresh: { refresher.refresh($0) }))
         // Before the picking: AIDA hears from its service.
         if let panels {
             Self.keyboard(panels.keyboard, KeyboardPage(in: panels.windows), front: { parts.pick.apps.front()?.name }, coordinator: coordinator)
@@ -122,6 +124,17 @@ package final class AppRun {
             coordinator.onWheel = { wheel.handle($0, $1, $2) }
             MicrophoneNotice.over(panels.windows, lock: parts.work.microphoneLock, connection: runtime, transport: { hid.transport }, local: stores.local)
             page.note = Self.note(NotePage(in: panels.windows, local: stores.local), parts, page: page, coordinator: coordinator)
+            let suspended = runtime.onSuspend
+            runtime.onSuspend = { [weak runtime, weak page] in
+                // A stop or device loss ends controller-owned input immediately. A configuration
+                // swap can suspend this same connection briefly without ending the recording.
+                if let runtime, runtime.device?.isXbox == true,
+                   runtime.isStopped || !runtime.xboxActive || runtime.xboxIsPaused || !runtime.xboxOutputAllowed() {
+                    page?.pad.modeEnded()
+                    page?.note?.end()
+                }
+                suspended()
+            }
             page.aida = Self.aida(panels, parts, page: page, coordinator: coordinator, folder: stores.tidying, local: stores.local)
             guide = Self.guide(GuidePage(in: panels.windows, local: stores.local), parts, page: page, coordinator: coordinator, runtime: runtime, hid: hid, store: store, menu: menu, update: update, local: stores.local)
         } else {
@@ -135,7 +148,7 @@ package final class AppRun {
     }
 
     /// `usage`: the log of this run; nil: none. `background`: started by the system, not by the person.
-    package func start(usage: UsageOptions?, budget: UsageWriter.Budget?, background: Bool) {
+    package func start(usage: UsageOptions?, budget: UsageWriter.Budget?, background: Bool, preferMainWindow: Bool = false) {
         let running = { [refresher, parts] in parts.starting(); HIDStats.shared.start(); refresher.start() }
         if let usage { UsageRuntime.start(options: usage, budget: budget, completion: running) } else { running() }
         // `dsctl`, and the Skill in this computer's Agents.
@@ -146,7 +159,11 @@ package final class AppRun {
         let fresh = parts.page.firstRun.value.map { !$0.seen() } ?? settings.fresh
         // On the loop's next turn, when the system can show a window.
         AppEngine.loop.post { [self] in
-            if guide?.launch(fresh: fresh) == true { parts.page.firstRun.value?.see() } else if !background || fresh { page.window.show() }
+            // An explicit Xbox launch opens the main layout and its quick
+            // start. Leave an unfinished hands-on lesson intact for later.
+            if preferMainWindow && page.window.available { page.window.show() }
+            else if guide?.launch(fresh: fresh) == true { parts.page.firstRun.value?.see() }
+            else if !background || fresh { page.window.show() }
             if guide != nil { update.start() }
         }
     }
@@ -155,7 +172,7 @@ package final class AppRun {
     /// session and the one that opens it once may both run, in either order, so the guide is not covered by the window.
     package func openAgain() {
         // After what `start` has left for the loop's next turn.
-        AppEngine.loop.post { [self] in if let guide, guide.visible { guide.open() } else { page.window.show() } }
+        AppEngine.loop.post { [self] in if let guide, guide.visible { guide.focus() } else { page.window.show() } }
     }
 
     /// Lets go of everything, the controller first of all. `done` is called once the log is written, on any thread.
@@ -180,7 +197,7 @@ package final class AppRun {
     static func note(_ panel: NotePage, _ parts: ProgramParts, page: AppPage, coordinator: InputCoordinator) -> MemoPanelFlow {
         let notes = parts.page.notes, pad = page.pad
         let flow = MemoPanelFlow(session: .shared, port: .init(
-            startDictation: { coordinator.host.canStartDictation() && coordinator.tapDictation() }, endDictation: { _ = coordinator.tapDictation() },
+            startDictation: { pad.canStartDictation() && coordinator.host.canStartDictation() && coordinator.tapDictation() }, endDictation: { _ = coordinator.tapDictation() },
             dropped: notes.dropped, chosen: notes.chosen, open: { _ = notes.open($0) }, pad: { pad.handle($0, $1) }), surface: panel)
         flow.onPadChanged = { coordinator.padChanged(at: AppEngine.clock.now) }
         panel.attach(flow)
@@ -206,8 +223,10 @@ package final class AppRun {
         let guide = parts.guide, window = page.window, pad = page.pad, notes = parts.work.notes, browsers = parts.page.browsers
         var port = GuideFlow.Port(facts: { [weak page] in
             var facts = GuideFlow.Facts()
-            facts.pad = hid.transport != nil
+            facts.xbox = runtime.xboxActive
+            facts.pad = runtime.xboxActive || hid.transport != nil
             facts.permissions = guide.permissions()
+            if runtime.xboxActive || L10n.xboxLayout { facts.pointerBlock = runtime.xboxPointerBlock }
             facts.app = window.inFront; facts.recording = MemoSession.shared.recording != nil
             facts.keyboard = coordinator.padKeyboard.isOpen; facts.aida = page?.aida?.visible == true
             facts.picking = coordinator.webOpen; facts.linked = browsers.linked
@@ -222,7 +241,7 @@ package final class AppRun {
             facts.update = update.state
             return facts
         }, look: {
-            .init(doubao: guide.doubao(), agents: notes.agents().usableIDs, browser: browsers.installed().first?.name ?? "", folder: browsers.folder()?.path ?? "")
+            .init(doubao: guide.doubao(), agents: notes.agents().guideAgentIDs, browser: browsers.installed().first?.name ?? "", folder: browsers.folder()?.path ?? "")
         }, open: guide.open, link: { _ = parts.page.notes.open($0) })
         port.relaunch = parts.page.relaunch; port.pad = { pad.handle($0, $1) }
         port.driver = { if $0 == "install" { guide.driver.value?.install() } else if $0 == "restart" { _ = guide.driver.value?.restart() } }
@@ -245,6 +264,9 @@ package final class AppRun {
         port.held = { runtime.frame.map(PageStatus.held) ?? [] }
         port.github = { IssueTracker.access(MemoSession.feedbackRepository, done: $0) }
         let flow = GuideFlow(port: port, surface: panel, local: local)
+        runtime.onXboxSample = { [weak flow] in flow?.observeInput() }
+        page.practisingPointer = { [weak flow] in flow?.practisingPointer == true }
+        flow.onPointerChanged = { [weak coordinator] in coordinator?.padChanged(at: AppEngine.clock.now) }
         panel.attach(flow); PageBridge.guide = flow
         WebControl.shared.onMissingExtension = { [weak flow] in flow?.missingExtension() }
         update.onOffer = { [weak flow] in flow?.offerUpdate() }

@@ -123,6 +123,9 @@ package final class AppPage {
     /// The note panel and AIDA, once they are made: the controller works them before the window.
     package var note: MemoPanelFlow?, aida: AidaFlow?
     package let cards = PadCards()
+    /// The guide asks for real pointer clicks on its model. A still-visible
+    /// settings window must not turn these into navigation or confirmation.
+    var practisingPointer: () -> Bool = { false }
 
     package init(_ parts: PageParts, login: LoginSwitch, update: UpdateFlow, session: PadSession, store: ConfigurationStore, refresher: ConnectionRefresher, resources: AppResources,
                  record: @escaping (AppLogEvent) -> Void, surface: @escaping (AppWindowCallbacks) -> AppWindowSurface?) {
@@ -130,6 +133,7 @@ package final class AppPage {
         let pad = PadRequests(cue: { HapticEvents.shared.emit($0.event, pan: $1) }, dictation: { coordinator.tapDictation() },
                               native: { coordinator.padNative($0, at: AppEngine.clock.now) }, edit: { coordinator.padEditing($0) },
                               claim: { coordinator.padClaim($0) }, trigger: { coordinator.padTrigger($0) })
+        pad.canStartDictation = { [weak runtime] in runtime?.xboxIsPaused == false }
         self.pad = pad
         let snapshot: () -> [String: Any] = {
             Self.status(parts, login: login, update: update, runtime: runtime, store: store, refresher: refresher, coordinator: coordinator, transport: hid().transport, uiAvailable: resources.available)
@@ -137,13 +141,14 @@ package final class AppPage {
         let host = PageHost(parts, login: login, update: update, haptics: { output.haptics }, play: { HapticEvents.shared.emit("page-" + $0) }, pad: pad, handoff: Handoff.shared)
         let window = AppWindow(resources: resources, makeBridge: {
             host.bridge(store: store, runtime: runtime, refresher: refresher, coordinator: coordinator, snapshot: snapshot, startupArguments: Configuration.launchArguments)
-        }, snapshot: snapshot, liveInput: { runtime.frame.flatMap(PageStatus.liveInput) }, record: record, create: surface)
+        }, snapshot: snapshot, liveInput: { PageStatus.liveInput(runtime) }, record: record, create: surface)
         self.window = window
 
         // TSK-PAD-NATIVE: the interface mode. The note panel's page, once it can be driven, comes before the window, unless AIDA or the guide has the keyboard.
         let cards = self.cards
-        coordinator.aidaReach = { cards.reach }
+        coordinator.aidaReach = { [weak self] in self?.practisingPointer() == true ? .away : cards.reach }
         coordinator.padSurface = { [weak self] in
+            if self?.practisingPointer() == true { return nil }
             if self?.note?.padReady == true, !cards.any { return .memoPanel }
             // Not before the page says it handles the navigation events (spec §7.2 `padReady`).
             return pad.windowReady && window.front ? .window : nil
@@ -165,7 +170,10 @@ package final class AppPage {
         }
         window.onFront = { (front: Bool) in
             // Either may have been changed in the system's settings meanwhile.
-            if front { parts.audioHelper.value?.refresh(); login.read() }
+            if front {
+                if !runtime.xboxActive { parts.audioHelper.value?.refresh() }
+                login.read()
+            }
             coordinator.padChanged(at: AppEngine.clock.now)
         }
         // TSK-INPUT: a long press of PS brings the window up; in front, it puts it away and the controller is the mouse again.
@@ -184,9 +192,12 @@ package final class AppPage {
                                       version: parts.version, uiAvailable: uiAvailable)
         var handoff = Handoff.shared.status
         if let firewall = parts.firewall.value { handoff["firewall"] = firewall() }
-        let battery = Reminders.shared.battery.map { ["level": $0.level, "charging": $0.charging] as [String: Any] }
-        value.merge(["permissions": parts.permissions(), "firstRunSeen": parts.firstRun.value?.seen() ?? true, "handoff": handoff,
-                     "microphone": parts.microphoneLock.status, "audioHelper": parts.audioHelper.value?.status() as Any? ?? NSNull(),
+        let battery = runtime.xboxActive ? nil : Reminders.shared.battery.map { ["level": $0.level, "charging": $0.charging] as [String: Any] }
+        var permissions = parts.permissions()
+        if runtime.xboxActive { permissions.removeValue(forKey: "bluetoothAudio") }
+        let helper = runtime.xboxActive ? nil : parts.audioHelper.value?.status()
+        value.merge(["permissions": permissions, "firstRunSeen": parts.firstRun.value?.seen() ?? true, "handoff": handoff,
+                     "microphone": parts.microphoneLock.status, "audioHelper": helper as Any? ?? NSNull(),
                      "haptics": VoiceCoilHaptics.shared.status, "combo": ComboLog.shared.events, "memo": MemoSession.shared.status,
                      "recordingStop": RecordingStops.shared.status, "battery": battery as Any? ?? NSNull(), "startAtLogin": login.status as Any? ?? NSNull(), "updateCheck": update.on as Any? ?? NSNull(), "reminders": Reminders.shared.status]) {
             _, _ in preconditionFailure("a part of the status is given twice")

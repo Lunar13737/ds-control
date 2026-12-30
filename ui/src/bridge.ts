@@ -6,12 +6,29 @@ declare global {
   interface Window {
     /** WebView2 has one way out of the page; the channel says which handler it is for (WindowsAppWindow.swift). */
     chrome?: { webview?: { postMessage: (message: unknown) => void } }
-    webkit?: { messageHandlers?: { xbox?: { postMessage: (message: unknown) => void }; dsControl?: { postMessage: (message: unknown) => void }; dsControlLifecycle?: { postMessage: (message: unknown) => void } } }
+    webkit?: { messageHandlers?: { dsXbox?: { postMessage: (message: string) => void }; xbox?: { postMessage: (message: unknown) => void }; dsControl?: { postMessage: (message: unknown) => void }; dsControlLifecycle?: { postMessage: (message: unknown) => void } } }
     readonly __dsControlPageID?: string
+    __dsXboxFirstVisit?: boolean
+    __dsXboxDiagnostics?: boolean
+    __dsXboxChapters?: boolean
     __dsControl?: { receive: (message: unknown) => void; activity: (active: boolean, generation: number, pageID: string) => { pageID: string; generation: number; active: boolean; applied: boolean } }
   }
 }
-/** Only the standalone controller window owns this channel. Never forward to the Sony host. */
+/** Main-window controls are intentionally distinct from the optional layout's channel. */
+export function xboxControl(command: 'open' | 'pause' | 'resume' | 'quickStartSeen' | 'desktop' | 'testGrips' |
+    'family:auto' | 'family:xbox' | 'family:dualsense' | `plan:${string}`): void {
+  if (typeof window === 'undefined') return
+  const channel = window.webkit?.messageHandlers?.dsXbox
+  if (channel) channel.postMessage(command)
+  else if (import.meta.env.DEV) window.dispatchEvent(new CustomEvent('ds-xbox-preview', { detail: command }))
+}
+
+/** Opt-in local build only. Never report actual button names or values. */
+export function xboxMilestone(event: 'layoutXbox' | 'layoutSony' | 'guideOpen' | 'guideClosed' | 'modelSeen' | 'modelInput') {
+  if (typeof window !== 'undefined' && window.__dsXboxDiagnostics) window.webkit?.messageHandlers?.dsXbox?.postMessage(event)
+}
+
+/** Only the Xbox panel owns this channel. Never forward to the main window's bridge. */
 export function xboxPost(action: string, value?: string): void {
   if (typeof window === 'undefined') return
   window.webkit?.messageHandlers?.xbox?.postMessage(value === undefined ? { action } : { action, value })

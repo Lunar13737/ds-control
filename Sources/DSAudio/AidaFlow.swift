@@ -270,7 +270,8 @@ package final class AidaFlow {
         turn = next
         do {
             try FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
-            next.job = try port.start(launch, log.deletingLastPathComponent(), log) { [weak self] code in self?.exited(id, code) }
+            let work = try LocalAidaSkill.workingDirectory(in: log.deletingLastPathComponent(), launch: launch.environment)
+            next.job = try port.start(launch, work, log) { [weak self] code in self?.exited(id, code) }
             guard turn?.id == id else { return }
             next.watch = AppEngine.loop.schedule(after: 0.15, repeating: 0.15) { [weak self] in self?.look(id) }
             turn = next; mood = .thinking

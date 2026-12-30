@@ -13,6 +13,26 @@ import WinSDK
 #endif
 
 package enum AppFolders {
+    /// The local app and its bundled command line tools must always address the same
+    /// configuration, history, sockets and logs, independently of an installed release.
+    package static let localBundleID = "local.ds-control.unified"
+    package static let localBuild = isLocalBuild(info: Bundle.main.infoDictionary, executable: Bundle.main.executableURL)
+
+    static func isLocalBuild(info: [String: Any]?, executable: URL?) -> Bool {
+        func marked(_ values: [String: Any]?) -> Bool {
+            values?["DSControlLocalBuild"] as? Bool == true || values?["CFBundleIdentifier"] as? String == localBundleID
+        }
+        if marked(info) { return true }
+        // Bundle.main can describe the command line tool itself instead of its enclosing app.
+        guard let bin = executable?.deletingLastPathComponent(), bin.lastPathComponent == "MacOS" else { return false }
+        let contents = bin.deletingLastPathComponent()
+        guard contents.lastPathComponent == "Contents", contents.deletingLastPathComponent().pathExtension == "app",
+              let bytes = try? Data(contentsOf: contents.appendingPathComponent("Info.plist")),
+              let plist = try? PropertyListSerialization.propertyList(from: bytes, format: nil) else { return false }
+        return marked(plist as? [String: Any])
+    }
+
+    package static let name = localBuild ? "DS Control Local" : "DS Control"
     /// The home folder the user's own files are in. A test run has an empty one of its own: a test that forgets to say where
     /// must not reach the user's configuration, notes, or what was confirmed on the controller.
     package static var own: String { tests ?? Paths.home }
@@ -23,21 +43,21 @@ package enum AppFolders {
         #if os(Windows)
         return ((home ?? tests).map { $0 + "/AppData/Roaming" } ?? roaming) + "/DS Control"
         #else
-        return (home ?? own) + "/.config/ds-pad"
+        return (home ?? own) + (localBuild ? "/.config/ds-pad-local" : "/.config/ds-pad")
         #endif
     }
     package static func data(home: String? = nil) -> String {
         #if os(Windows)
         return ((home ?? tests).map { $0 + "/AppData/Local" } ?? local) + "/DS Control"
         #else
-        return (home ?? own) + "/Library/Application Support/DS Control"
+        return (home ?? own) + "/Library/Application Support/" + name
         #endif
     }
     package static func logs(home: String? = nil) -> String {
         #if os(Windows)
         return data(home: home) + "/Logs"
         #else
-        return (home ?? own) + "/Library/Logs/DS Control"
+        return (home ?? own) + "/Library/Logs/" + name
         #endif
     }
 
@@ -45,7 +65,7 @@ package enum AppFolders {
     #if os(Windows)
     package static let dataAsShown = "%LOCALAPPDATA%/DS Control"
     #else
-    package static let dataAsShown = "~/Library/Application Support/DS Control"
+    package static let dataAsShown = "~/Library/Application Support/" + name
     #endif
 
     #if os(Windows)

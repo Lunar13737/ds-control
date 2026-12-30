@@ -125,10 +125,20 @@ package final class AppWork {
         ReminderService.shared.log = say
         ReminderService.shared.port = .init(cue: { reminder in
             HapticEvents.shared.emitTimed("reminder-" + (ReminderKind(rawValue: reminder.cue) ?? .water).rawValue) ?? 0
-        }, voice: { speaker.play($0) }, stop: { speaker.stop() })
+        }, voice: { [clips = parts.clips] reminder in
+            guard connection.xboxActive else { return speaker.play(reminder) }
+            return speaker.play(reminder, computer: { clips.play($0, nil) })
+        }, stop: { [clips = parts.clips] in
+            if connection.xboxActive { clips.stop() } else { speaker.stop() }
+        })
         let clips = speaker.library.clips.count
         if clips < ReminderKind.allCases.count { say(L10n.t("app.main.reminderVoiceMissing.status", ["count": clips, "count2": ReminderKind.allCases.count])) }
         let frame = connection.onFrame
+        // The Lab reads the active input link. Controller audio keeps its separate HID-only path.
+        Lab.shared.transport = { [weak connection] in
+            if let connection, connection.xboxActive { return connection.xboxTransport.rawValue }
+            return hid().transport?.rawValue
+        }
         connection.onFrame = { frame($0, $1); Reminders.shared.frame($0, at: $1); Lab.shared.frame($0) }
         clock = AppEngine.loop.schedule(after: 0.1, repeating: 0.1) {
             let parameters = connection.globalParameters
@@ -140,6 +150,7 @@ package final class AppWork {
         // microphone for when no controller is there in the local settings.
         let lock = parts.microphoneLock
         lock.transport = { hid().transport }
+        lock.controllerHasMicrophone = { [weak connection] in connection?.xboxActive != true }
         lock.log = say
         lock.restore(enabled: Configuration.live.dictation.micLock, fallback: stores.local.string(forKey: "micLockFallback")) {
             stores.local.set($1, forKey: "micLockFallback")

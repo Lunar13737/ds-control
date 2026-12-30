@@ -1,3 +1,5 @@
+import { controllerCatalog } from '../core/controllerCatalog'
+import { acceptsFamily, observeController, useXbox } from '../core/controllerFamily'
 import type { ResetBlock } from '../contracts/reset'
 import { fuseAttitude, restingAttitude, type Attitude } from '../core/attitude'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -10,6 +12,7 @@ import { entryPath } from '../core/profileEntries'
 import { plansIn, plansOut } from '../core/keyPlans'
 import { letGo, moveFeels, withFeel } from '../core/feels'
 import { rebase } from '../core/rebase'
+import { resetKeyBindings } from '../core/resetKeyBindings'
 import { countChanges } from '../core/changes'
 import { cellAt, dropWheelCell, placePath, putWheelCell, type WheelContent, type WheelPlace } from '../wheel/edit'
 import { t } from '../i18n'
@@ -24,13 +27,31 @@ const asError = (value: unknown): NativeError => value instanceof NativeError ? 
 
 /** Asks before discarding work. The default is the page's own dialog: WKWebView shows no `window.confirm`. */
 export type Confirm = (message: string) => boolean | Promise<boolean>
-export interface Question { message: string; answer: (ok: boolean) => void }
+export interface Question { message: string; answer: (ok: boolean) => void; discard?: () => void }
+export interface KeyEditor { save: () => Promise<boolean>; discard: () => void; busy?: () => boolean }
 
 export function useDSControl(client: BridgeClient = nativeBridge, confirmWith?: Confirm) {
   const [question, setQuestion] = useState<Question | null>(null)
-  const confirmDiscard: Confirm = confirmWith ?? (message => new Promise(resolve =>
-    setQuestion({ message, answer: ok => { setQuestion(null); resolve(ok) } })))
-  const [envelope, setEnvelope] = useState<ConfigEnvelope | null>(null)
+  const asking = useRef(false)
+  // The same modal hosts destructive confirmations and three-way draft choices.
+  // Only its first reply counts, including a repeated controller press.
+  function ask(message: string, switching = false): Promise<'save' | 'discard' | 'cancel'> {
+    if (asking.current) return Promise.resolve('cancel')
+    asking.current = true
+    return new Promise(resolve => {
+      let answered = false
+      const finish = (choice: 'save' | 'discard' | 'cancel') => {
+        if (answered) return
+        answered = true; asking.current = false; setQuestion(null); resolve(choice)
+      }
+      setQuestion({ message, answer: yes => finish(yes ? 'save' : 'cancel'),
+        ...(switching && { discard: () => finish('discard') }) })
+    })
+  }
+  const confirmDiscard: Confirm = confirmWith ?? (async message => (await ask(message)) === 'save')
+  const [received, setEnvelope] = useState<ConfigEnvelope | null>(null)
+  const xbox = useXbox()
+  const envelope = useMemo(() => received && { ...received, catalog: controllerCatalog(received.catalog, xbox) }, [received, xbox])
   const [draft, setDraft] = useState<Config | null>(null)
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   // TASTE-105: wear the stored theme native sends with each status; a switch after the first plays the voice coils.
@@ -58,6 +79,7 @@ export function useDSControl(client: BridgeClient = nativeBridge, confirmWith?: 
   const [refreshResult, setRefreshResult] = useState<RefreshResult | null>(null)
   /** The app whose layer the page shows and edits; null is Global. */
   const [profile, setProfile] = useState<string | null>(null)
+  const [controllerSetup, setControllerSetup] = useState(false)
   const [frontProfile, setFrontProfile] = useState<string | null>(null)
   const [appearance, setAppearanceState] = useState<Appearance>(defaultAppearance)
   const [applications,setApplications] = useState<InstalledApplication[]>([])
@@ -72,6 +94,13 @@ export function useDSControl(client: BridgeClient = nativeBridge, confirmWith?: 
   const envelopeRef = useRef<ConfigEnvelope | null>(null); envelopeRef.current = envelope
   const draftRef = useRef<Config | null>(null); draftRef.current = draft
   const editTicket = useRef(0), readTicket = useRef(0), mounted = useRef(false), dirtyRef = useRef(false), actionRef = useRef(false)
+  // A settings draft may already exist when Keys starts editing. Keep that
+  // exact baseline so neither saving nor discarding Keys takes it with it.
+  const keyStart = useRef<{ saved: Config; before: Config } | null>(null)
+  const keyEditor = useRef<KeyEditor | null>(null), leaving = useRef(false)
+  const registerKeyEditor = useCallback((editor: KeyEditor | null) => { keyEditor.current = editor }, [])
+  const checkingKeys = useRef(new Set<Promise<string | null>>())
+  const staleRef = useRef(false)
   const inputReceivedAt = useRef(0)
   const activeValuesRef = useRef<Partial<Record<ControllerInputId, number>>>({})
   const activeListeners = useRef(new Set<() => void>()), lastSequence = useRef(-1)
@@ -93,11 +122,35 @@ export function useDSControl(client: BridgeClient = nativeBridge, confirmWith?: 
     const result = await configRequest('getConfig')
     if (!mounted.current || read !== readTicket.current || edit !== editTicket.current) return
     if (isAppearance(result.appearance)) { appearanceRef.current = { shell: result.appearance.shell, follow: result.appearance.follow }; setAppearanceState(appearanceRef.current) }
-    setEnvelope(result); setDraft(clone(result.config)); setDirty(false); dirtyRef.current = false
+    keyStart.current = null; envelopeRef.current = result; draftRef.current = clone(result.config)
+    setEnvelope(result); setDraft(draftRef.current); setDirty(false); dirtyRef.current = false
     setFields([]); setError(null); acceptRevision(result.revision)
   }, [client, acceptRevision])
   useEffect(() => {
     mounted.current = true
+    // An attachment token is scoped to a single connection. A new controller can
+    // restart its sequence at zero, and old samples must not light its model.
+    let source: string | undefined
+    let device: Snapshot['controller']
+    let disconnected = false
+    const clearInput = () => {
+      lastSequence.current = -1
+      inputReceivedAt.current = 0; activeValuesRef.current = {}
+      attitudeRef.current = restingAttitude; motionAt.current = null
+      for (const listener of activeListeners.current) listener()
+    }
+    const observeSource = (status: Snapshot) => {
+      observeController(status)
+      device = status.controller
+      const attachment = status.controller?.session ?? ''
+      const missing = status.connection.state !== 'connected' || !acceptsFamily(device)
+      if (source !== attachment || disconnected !== missing) clearInput()
+      source = attachment; disconnected = missing
+    }
+    const changedFamily = () => {
+      if (!acceptsFamily(device)) { clearInput(); disconnected = true }
+    }
+    window.addEventListener('ds-controller-preference', changedFamily)
     const readCurrent = (): void => {
       const ticket = activityTicket.current
       if (!client.isActive) return
@@ -106,7 +159,7 @@ export function useDSControl(client: BridgeClient = nativeBridge, confirmWith?: 
       })
       void client.request<Snapshot>('getSnapshot').then(value => {
         if (!mounted.current || ticket !== activityTicket.current) return
-        setSnapshot(value); acceptRevision(value.config.revision); setRefreshResult(value.lastRefresh?.result ?? null)
+        observeSource(value); setSnapshot(value); acceptRevision(value.config.revision); setRefreshResult(value.lastRefresh?.result ?? null)
       }).catch(value => { if (mounted.current && ticket === activityTicket.current) setError(asError(value)) })
     }
     const activity = client.subscribeActivity(value => {
@@ -116,13 +169,15 @@ export function useDSControl(client: BridgeClient = nativeBridge, confirmWith?: 
       if (validationTimer.current !== null) clearTimeout(validationTimer.current)
       validationTimer.current = null
       setActive(value)
-      inputReceivedAt.current = 0; activeValuesRef.current = {}
+      clearInput(); source = undefined; disconnected = false
       setActivityVersion(version => version + 1)
       if (value) readCurrent()
     })
     setActive(client.isActive); readCurrent()
     const unsubscribe = client.subscribe(event => {
       if (event.type === 'liveInput') {
+        if (disconnected || !acceptsFamily(event.payload.controller) ||
+            source !== undefined && (event.payload.controller?.session ?? '') !== source) return
         if (event.payload.sequence <= lastSequence.current) return
         lastSequence.current = event.payload.sequence; activeValuesRef.current = activeValues(event.payload); inputReceivedAt.current = performance.now()
         const motion = event.payload.motion, sampled = event.payload.sampledAt
@@ -130,12 +185,15 @@ export function useDSControl(client: BridgeClient = nativeBridge, confirmWith?: 
         else { attitudeRef.current = restingAttitude; motionAt.current = null }
         for (const listener of activeListeners.current) listener()
       } else {
-        setSnapshot(event.payload); acceptRevision(event.payload.config.revision)
+        observeSource(event.payload); setSnapshot(event.payload); acceptRevision(event.payload.config.revision)
         if (event.payload.lastRefresh) setRefreshResult(event.payload.lastRefresh.result)
       }
     })
     const errors = client.subscribeErrors(setError)
-    return () => { mounted.current = false; ++readTicket.current; ++activityTicket.current; activity(); unsubscribe(); errors() }
+    return () => {
+      window.removeEventListener('ds-controller-preference', changedFamily)
+      mounted.current = false; ++readTicket.current; ++activityTicket.current; activity(); unsubscribe(); errors()
+    }
   }, [client, loadConfig, acceptRevision])
   useEffect(() => {
     if (!active || !client.isActive || !dirty || !draft) return
@@ -150,28 +208,51 @@ export function useDSControl(client: BridgeClient = nativeBridge, confirmWith?: 
     validationTimer.current = timer
     return () => { clearTimeout(timer); if (validationTimer.current === timer) validationTimer.current = null }
   }, [client, dirty, draft, active, activityVersion])
+  function replaceDraft(next: Config, saved: Config): void {
+    ++editTicket.current
+    draftRef.current = next; setDraft(next)
+    dirtyRef.current = countChanges(saved, next) > 0; setDirty(dirtyRef.current)
+    setError(null)
+    if (!dirtyRef.current) { setFields([]); keyStart.current = null }
+  }
+  function updateDraft(update: (previous: Config) => Config, keys: boolean): void {
+    const previous = draftRef.current, saved = envelopeRef.current?.config
+    if (!previous || !saved) return
+    const next = update(previous)
+    if (keys) keyStart.current ??= { saved, before: previous }
+    else if (keyStart.current) keyStart.current.before = update(keyStart.current.before)
+    replaceDraft(next, saved)
+  }
   // AC-COVER B3: every edit of the draft lets a feel go with its function (`letGo`), as `dsctl` does.
-  function change(update: (previous: Config) => Config): void {
-    ++editTicket.current; dirtyRef.current = true; setDirty(true); setError(null)
-    setDraft(previous => previous && letGo(previous, update(previous), envelope?.defaults))
+  function change(update: (previous: Config) => Config, keys = true): void {
+    updateDraft(previous => letGo(previous, update(previous), envelopeRef.current?.defaults), keys)
   }
   function edit(path: string, value: unknown): void {
-    if (profile && inLayer(path)) { change(previous => writeLayer(previous, profile, path, value)); return }
-    ++editTicket.current; dirtyRef.current = true; setDirty(true); setError(null)
-    setDraft(previous => {
-      if (!previous) return previous
+    const keys = /^(base|macro|triggers|macros)\./.test(path)
+    if (profile && inLayer(path)) { change(previous => writeLayer(previous, profile, path, value), keys); return }
+    change(previous => {
       const next = clone(previous), parts = path.split('.')
       let target = next as unknown as Record<string, unknown>
       for (const part of parts.slice(0, -1)) target = target[part] as Record<string, unknown>
       target[parts[parts.length - 1]] = value
-      return letGo(previous, next, envelope?.defaults)
-    })
+      return next
+    }, keys)
   }
   /**
    * Design 13: an edit enters the draft only if the check finds nothing new in it; otherwise the card at `path`
    * says why, in words, and the draft stays as it was. Returns that reason.
    */
-  async function accept(edited: Config, path: string, applyNotice?: string): Promise<string | null> {
+  function accept(edited: Config, path: string, applyNotice?: string): Promise<string | null> {
+    const pending = validateEdit(edited, path, applyNotice)
+    if (applyNotice === undefined) {
+      checkingKeys.current.add(pending)
+      const clear = () => { checkingKeys.current.delete(pending) }
+      void pending.then(clear, clear)
+    }
+    return pending
+  }
+  async function validateEdit(edited: Config, path: string, applyNotice?: string): Promise<string | null> {
+    const ticket = editTicket.current, draft = draftRef.current
     const next = draft ? letGo(draft, edited, envelope?.defaults) : edited
     const known = new Set(fields.map(item => item.message))
     let found: FieldError[] = []
@@ -179,13 +260,24 @@ export function useDSControl(client: BridgeClient = nativeBridge, confirmWith?: 
       try { found = (await client.request<{ valid: boolean; fields: FieldError[] }>('validateConfig', { config: outgoing(next) })).fields }
       catch (value) { found = [{ path: '$', message: asError(value).message }] }
     }
-    if (!mounted.current) return null
+    if (!mounted.current) return t('model.failed.error')
     const reason = [...new Set(found.map(item => item.message))].filter(message => !known.has(message)).join(t('list.semicolon.label')) || null
     setFocus(reason ? { path, message: reason } : { path })
     // An immediate save stays in its editor until native accepts it. Publishing a new
     // macro as a draft first would make the same name look taken after a failed write.
-    if (!reason && applyNotice !== undefined) return mutate('applyConfig', next, applyNotice)
-    if (!reason) { ++editTicket.current; dirtyRef.current = true; setDirty(true); setError(null); setDraft(next) }
+    if (!reason && applyNotice !== undefined) {
+      if (ticket !== editTicket.current) return t('app.appBridge.busy.error')
+      // Immediate macro and wheel writes own their changes only.
+      const saved = envelopeRef.current?.config
+      const candidate = draft && saved ? rebase(draft, next, saved) : null
+      return candidate ? mutate('applyConfig', candidate, applyNotice, [], false, next) : t('diagnostics.stale.error')
+    }
+    if (!reason) {
+      const current = draftRef.current
+      const merged = ticket === editTicket.current ? next : draft && current && rebase(draft, next, current)
+      if (!merged) return refuse(path, null, t('app.appBridge.busy.error'))
+      updateDraft(() => merged, true)
+    }
     return reason
   }
   const refuse = (path: string, value: unknown, fallback: string) => {
@@ -265,6 +357,7 @@ export function useDSControl(client: BridgeClient = nativeBridge, confirmWith?: 
   }
   /** Saves a macro: `name` makes a new user macro. Returns why it can't, if it can't. */
   async function saveMacro(id: string | null, plan: Macro, name = ''): Promise<string | null> {
+    const draft = draftRef.current
     if (!draft) return null
     if (id === null) {
       const trimmed = name.trim(); id = `user:${trimmed}`
@@ -282,6 +375,7 @@ export function useDSControl(client: BridgeClient = nativeBridge, confirmWith?: 
   }
   /** Design 14: a deleted user macro goes to the trash; the keys that used it are switched off. */
   async function deleteMacro(id: string): Promise<void> {
+    const draft = draftRef.current
     if (!draft) return
     const uses = macroUses(draft, id).length
     if (!await confirmDiscard(uses ? t('model.macro.deleteUsed.question', { name: id.slice(5), count: uses }) : t('model.macro.delete.question', { name: id.slice(5) }))) return
@@ -327,10 +421,7 @@ export function useDSControl(client: BridgeClient = nativeBridge, confirmWith?: 
     changeWhole(previous => copyProfile(previous, from, to)); setProfile(to)
   }
   /** A whole profile copied or moved, or a whole setup read: what belongs to a function comes with it, so nothing is let go. */
-  function changeWhole(update: (previous: Config) => Config): void {
-    ++editTicket.current; dirtyRef.current = true; setDirty(true); setError(null)
-    setDraft(previous => previous && update(previous))
-  }
+  function changeWhole(update: (previous: Config) => Config): void { updateDraft(update, true) }
   /** TASTE-504: the same profile used by another app; the first goes back to Global. */
   function moveProfileTo(from: string, to: string): void {
     if (!draft || from === selfApp || to === selfApp || !draft.apps?.[from] || draft.apps?.[to]) return
@@ -387,16 +478,32 @@ export function useDSControl(client: BridgeClient = nativeBridge, confirmWith?: 
     await mutate('resetBlocks', draft, undefined, blocks, true)
   }
   /** `resetBlocks` (AC-SAFE): the chosen blocks back to the default; the 恢复默认 dialog has asked, so only a draft that is thrown away asks again. */
-  async function mutate(type: 'applyConfig' | 'resetBlocks', config = draft, notice = t('model.applied.status'), blocks: ResetBlock[] = [], asked = false): Promise<string | null> {
-    if (!envelope || !config || actionRef.current) return t('app.appBridge.busy.error')
+  async function mutate(type: 'applyConfig' | 'resetBlocks', config = draft, notice = t('model.applied.status'), blocks: ResetBlock[] = [], asked = false, keep?: Config, onCommit?: () => void): Promise<string | null> {
+    const envelope = envelopeRef.current
+    if (!envelope || !config || actionRef.current || flushingParameters.current) return t('app.appBridge.busy.error')
+    if (keep && staleRef.current) return t('diagnostics.stale.error')
     if (type === 'resetBlocks' && !asked && dirtyRef.current && !await confirmDiscard(t('model.defaults.dirty.question'))) return null
     const edit = editTicket.current
     actionRef.current = true; setAction(type); setError(null)
     try {
       const result = await configRequest(type, { expectedRevision: envelope.revision, ...(type === 'applyConfig' ? { config } : { blocks }) })
-      if (!mounted.current) return null
-      setEnvelope(result); acceptRevision(result.revision)
-      if (edit === editTicket.current) { setDraft(clone(result.config)); setDirty(false); dirtyRef.current = false; setFields([]) }
+      // The revision really changed even if another edit arrives during
+      // the save. Retain the undo information for this exact write.
+      onCommit?.()
+      if (!mounted.current) return t('model.failed.error')
+      // If a newer edit arrived while saving it must stay visible. Do not
+      // navigate away from it, even if the earlier revision was accepted.
+      const changed = edit !== editTicket.current
+      const pending = changed ? draftRef.current : keep
+      // The plan is previewed outside the draft. Only edits made against the
+      // pre-submit revision belong on top of its newly committed additions.
+      const next = pending ? rebase(onCommit ? envelope.config : config, pending, result.config) : result.config
+      acceptRevision(result.revision)
+      if (!next) { setNotice(t('diagnostics.stale.error')); return t('diagnostics.stale.error') }
+      envelopeRef.current = result; setEnvelope(result)
+      if (!changed) keyStart.current = null
+      replaceDraft(clone(next), result.config)
+      if (changed) return t('app.appBridge.busy.error')
       setNotice(type === 'resetBlocks' ? t('model.defaults.status') : notice)
       return null
     } catch (value) {
@@ -405,6 +512,79 @@ export function useDSControl(client: BridgeClient = nativeBridge, confirmWith?: 
       return error.message
     }
     finally { actionRef.current = false; if (mounted.current) setAction(null) }
+  }
+
+  async function applyControllerPlan(saved: Config, proposed: Config, onCommit: () => void): Promise<string | null> {
+    if (staleRef.current || saved !== envelopeRef.current?.config) return t('diagnostics.stale.error')
+    if (!client.isActive || dirtyRef.current || keyEditor.current || pendingParameters.current.size ||
+        checkingKeys.current.size || asking.current) return t('controller.plan.dirty.status')
+    return mutate('applyConfig', proposed, t('controller.plan.updated.status'), [], false, undefined, onCommit)
+  }
+
+  /** Project only the edits made in Keys onto the current native revision.
+   * The baseline moves with successful immediate settings writes. Conflicts
+   * stop the switch instead of overwriting changes made outside the window. */
+  function keyBaseline(): Config | null {
+    const start = keyStart.current, saved = envelopeRef.current?.config
+    return start && saved ? rebase(start.saved, start.before, saved) : null
+  }
+  async function finishKeys(): Promise<boolean> {
+    if (checkingKeys.current.size && (await Promise.all([...checkingKeys.current])).some(Boolean)) return false
+    if (!mounted.current || actionRef.current || flushingParameters.current || !client.isActive) return false
+    const editor = keyEditor.current
+    if (editor) {
+      if (editor.busy?.()) return false
+      const choice = await ask(t('keys.switch.macro.question'), true)
+      if (choice === 'cancel' || !mounted.current || editor !== keyEditor.current || editor.busy?.()) return false
+      if (choice === 'discard') editor.discard()
+      else if (!await editor.save()) return false
+    }
+    if (!keyStart.current) return true
+    const before = keyBaseline(), current = draftRef.current, saved = envelopeRef.current?.config
+    if (!before || !current || !saved) { setNotice(t('diagnostics.stale.error')); return false }
+    if (!countChanges(before, current)) { keyStart.current = null; return true }
+    const choice = await ask(t('keys.switch.question'), true)
+    if (choice === 'cancel' || !mounted.current) return false
+    if (current !== draftRef.current || saved !== envelopeRef.current?.config || actionRef.current || !client.isActive) {
+      setNotice(t('app.appBridge.busy.error')); return false
+    }
+    if (choice === 'discard') {
+      keyStart.current = null; setFocus(null); setFields([]); setNotice('')
+      replaceDraft(before, saved)
+      return true
+    }
+    const candidate = rebase(before, current, saved)
+    const failure = candidate ? await mutate('applyConfig', candidate, t('model.applied.status'), [], false, current) : t('diagnostics.stale.error')
+    if (failure) { setNotice(failure); return false }
+    return true
+  }
+  /** All exits use one gate. Clean switches stay synchronous for pad focus. */
+  function leaveKeys(go: () => void): void {
+    if (asking.current || leaving.current || actionRef.current || keyEditor.current?.busy?.()) return
+    if (!keyEditor.current && !keyStart.current && !checkingKeys.current.size) { go(); return }
+    leaving.current = true
+    void finishKeys().then(leave => {
+      leaving.current = false
+      if (leave && mounted.current) go()
+    }, value => { leaving.current = false; if (mounted.current) setError(asError(value)) })
+  }
+  function chooseKeyProfile(id: string | null, done?: () => void) {
+    const choose = () => {
+      if (id && !draftRef.current?.apps?.[id]) return
+      setProfile(id); done?.()
+    }
+    if (id === profile && !done) return
+    leaveKeys(choose)
+  }
+  async function resetKeys(scope: string | null): Promise<void> {
+    if (asking.current || leaving.current || actionRef.current || checkingKeys.current.size) return
+    const current = draftRef.current, host = envelopeRef.current
+    if (!current || !host || scope && !current.apps?.[scope]) return
+    if (!await confirmDiscard(t('keys.reset.question', { name: scope ? appName(scope) : t('profile.global.name') }))) return
+    if (!mounted.current || current !== draftRef.current || host !== envelopeRef.current) return
+    const next = resetKeyBindings(current, host.defaults, scope, host.catalog.selfProfile)
+    if (next !== current) updateDraft(() => next, true)
+    setFocus(null); setNotice(t('keys.reset.status'))
   }
   /**
    * 规范 1.2：设置页的开关、下拉、数字改了马上生效，不带上键位页还没应用的草稿。
@@ -471,8 +651,9 @@ export function useDSControl(client: BridgeClient = nativeBridge, confirmWith?: 
     try { await client.request('setFirstRunSeen', {}) } catch { /* the page's own mark stands */ }
   }
   /** ONBOARD: the first-run guide, in its own window. */
-  async function openGuide(): Promise<void> {
-    try { await client.request('openGuide', {}) } catch (value) { setError(asError(value)) }
+  async function openGuide(practice?: string): Promise<boolean> {
+    try { await client.request('openGuide', practice ? { practice } : {}); return true }
+    catch (value) { setError(asError(value)); return false }
   }
   /** TASTE-902: Input Monitoring given after launch reaches only a new process. */
   async function relaunch(): Promise<void> {
@@ -706,6 +887,7 @@ export function useDSControl(client: BridgeClient = nativeBridge, confirmWith?: 
     return () => clearTimeout(timer)
   }, [ambiguous, active]) // eslint-disable-line react-hooks/exhaustive-deps
   const stale = !!(envelope && latestRevision && !sameRevision(envelope.revision, latestRevision))
+  staleRef.current = stale
   const busy = action !== null || !!(snapshot && snapshot.config.phase !== 'idle')
   const shown = draft && effective(draft, profile)
   /** The base slots as `app` sees them: DS Control's own add the sticks and allow its interface keys. */
@@ -717,7 +899,7 @@ export function useDSControl(client: BridgeClient = nativeBridge, confirmWith?: 
   // TASTE-207: how many changes wait to be applied (the footer's 「应用 N 处修改」).
   const changes = useMemo(() => dirty && envelope && draft ? Math.max(1, countChanges(envelope.config, draft)) : 0, [dirty, envelope, draft])
   return { envelope, draft: shown, fullDraft: draft, changes, snapshot, question, applications, listApplications, appIcons, loadAppIcons,
-    profile, setProfile, frontProfile, baseSlots, appName, createProfile, copyProfileTo, moveProfileTo, deleteProfile, setProfileEnabled, exportProfile, exportConfig, importProfile,
+    profile, setProfile, chooseKeyProfile, registerKeyEditor, leaveKeys, resetKeys, controllerSetup, setControllerSetup, applyControllerPlan, frontProfile, baseSlots, appName, createProfile, copyProfileTo, moveProfileTo, deleteProfile, setProfileEnabled, exportProfile, exportConfig, importProfile,
     overridden: (path: string) => !!draft && overridden(draft, profile, path), inLayer: (path: string) => !!profile && inLayer(path),
     revert: (path: string) => { if (profile) change(previous => removeLayer(previous, profile, path)) },
     copyBindings: (from: string | null) => { if (profile) change(previous => copyBindings(previous, from, profile)) }, dirty, busy, stale, error, notice, fields, refreshResult,

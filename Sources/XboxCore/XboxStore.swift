@@ -26,10 +26,14 @@ package struct XboxSettings: Codable, Equatable {
 package struct XboxStore {
     private let directory: URL
     package init(directory: URL) { self.directory = directory }
-    package static var local: XboxStore {
-        XboxStore(directory: FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".config").appendingPathComponent("ds-pad-xbox"))
+    package static var local: XboxStore { installation(localBuild: true) }
+    /// Keep the original trial's file in place. A release never reads or migrates it.
+    package static func installation(localBuild: Bool, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> XboxStore {
+        XboxStore(directory: home
+            .appendingPathComponent(".config")
+            .appendingPathComponent(localBuild ? "ds-pad-xbox" : "ds-pad-xbox-release", isDirectory: true))
     }
+    package var memoDirectory: URL { directory.appendingPathComponent("memos", isDirectory: true) }
     private var file: URL { directory.appendingPathComponent("settings.json") }
     private func validate(_ settings: XboxSettings) throws {
         guard settings.schemaVersion == 1, (0...4).contains(settings.step), settings.source.utf8.count <= 1024,

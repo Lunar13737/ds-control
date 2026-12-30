@@ -5,7 +5,7 @@ import { initial, snapshot, type XboxState } from './session'
 import { t } from '../i18n'
 
 const sample: XboxState = {
-  ...initial, language: 'en', enableNonce:'current', step: 4, tested: true, accessibility: true, layer: 'lb',
+  ...initial, admission:'ready', language: 'en', enableNonce:'current', step: 4, tested: true, accessibility: true, layer: 'lb',
   controller: {family:'xbox', state:'connected', session:'local', link:'bluetooth'},
   liveInput: {...initial.liveInput, buttons:['a','lb'], lx:0.8, lt:0.5},
 }
@@ -27,7 +27,7 @@ describe('T12 · Xbox family and permission UI', () => {
     }
     frame({...sample,controller:{...sample.controller,state:'disconnected'}})
     expect(container.querySelector('[data-down="true"]')).toBeNull()
-    expect(screen.getByRole('button',{name:'Enable'}).hasAttribute('disabled')).toBe(true)
+    expect(screen.queryByRole('button',{name:'Enable'})).toBeNull()
   })
   it('rejects an absent descriptor or invalid analog data without carrying a held button across sessions', () => {
     expect(snapshot({...sample,controller:undefined})).toEqual({...initial,language:'en'})
@@ -40,7 +40,7 @@ describe('T12 · Xbox family and permission UI', () => {
     try {
       render(<SetupPanel/>)
       frame({...sample,enableNonce:''})
-      expect(screen.getByRole('button',{name:'Enable'}).hasAttribute('disabled')).toBe(true)
+      expect(screen.queryByRole('button',{name:'Enable'})).toBeNull()
       frame(sample)
       postMessage.mockClear()
       act(() => window.xboxPad!('y','stale'))
@@ -70,7 +70,7 @@ describe('T12 · Xbox family and permission UI', () => {
       window.webkit = previous
     }
   })
-  it('keeps the stop test inert and never chooses Quit by default', () => {
+  it('keeps the stop test inert and never closes the panel by default', () => {
     render(<SetupPanel/>)
     frame({...sample,step:1,tested:false})
     const buttons = screen.getAllByRole('button')
@@ -101,7 +101,7 @@ describe('T12 · Xbox family and permission UI', () => {
         expect(postMessage).toHaveBeenLastCalledWith({action:'step',value:String(step+1)})
       }
       frame({...sample,language,step:4,tested:false,enableNonce:'stale'})
-      expect(screen.getByRole('button',{name:t('xbox.enable.action')}).hasAttribute('disabled')).toBe(true)
+      expect(screen.queryByRole('button',{name:t('xbox.enable.action')})).toBeNull()
     } finally { window.webkit = previous }
   })
   it('switches language on the current page and labels both physical keys without assuming a pass', () => {
@@ -124,6 +124,72 @@ describe('T12 · Xbox family and permission UI', () => {
       expect(screen.getByText(t('xbox.setup.needView.text'))).toBeTruthy()
       frame({...second,tested:true})
       expect(screen.queryByRole('button',{name:t('guide.skip.action')})).toBeNull()
+    } finally { window.webkit = previous }
+  })
+  it.each(['zh-Hans','en'])('%s offers the missing permission action and accepts only a fresh ticket', language => {
+    const previous = window.webkit
+    const postMessage = vi.fn()
+    window.webkit = {messageHandlers: {xbox: {postMessage}}}
+    try {
+      render(<SetupPanel/>)
+      for (const admission of ['accessibility','posting'] as const) {
+        frame({...sample,language,accessibility:false,admission})
+        expect(screen.queryByRole('button',{name:t('xbox.enable.action')})).toBeNull()
+        expect(screen.getByText(t(admission === 'posting' ? 'xbox.grant.post.text' : 'xbox.grant.text'))).toBeTruthy()
+        fireEvent.click(screen.getByRole('button',{name:t('xbox.access.action')}))
+        expect(postMessage).toHaveBeenLastCalledWith({action:'accessibility'})
+      }
+      for (const admission of ['release','unlock','focus','paused'] as const) {
+        frame({...sample,language,admission})
+        expect(screen.queryByRole('button',{name:t('xbox.enable.action')})).toBeNull()
+      }
+      frame({...sample,language,enableNonce:'fresh'})
+      fireEvent.click(screen.getByRole('button',{name:t('xbox.enable.action')}))
+      expect(postMessage).toHaveBeenLastCalledWith({action:'enable',value:'fresh'})
+      frame({...sample,language,enabled:true})
+      expect(screen.getByRole('button',{name:t('xbox.hide.action')})).toBeTruthy()
+    } finally { window.webkit = previous }
+  })
+  it.each(['zh-Hans','en'])('%s directs grants to DS Control and routes panel close through the Xbox bridge only', language => {
+    const previous = window.webkit
+    const postMessage = vi.fn()
+    const main = vi.fn()
+    window.webkit = {messageHandlers: {xbox: {postMessage}, dsControl: {postMessage: main}}}
+    try {
+      render(<SetupPanel/>)
+      const blocked = {...sample,language,accessibility:false}
+      frame({...blocked,step:3})
+      expect(screen.getByText(t('xbox.setup.access.hint')).textContent).toContain(t('xbox.brand.title'))
+      frame(blocked)
+      expect(screen.getByText(t('xbox.grant.text')).textContent).toContain(t('xbox.brand.title'))
+      fireEvent.click(screen.getByRole('button',{name:t('xbox.quit.action')}))
+      expect(postMessage).toHaveBeenLastCalledWith({action:'quit'})
+      expect(main).not.toHaveBeenCalled()
+    } finally { window.webkit = previous }
+  })
+  it('shows the Sony conflict and rejects stale Xbox enablement until the host grants a new ticket', () => {
+    render(<SetupPanel/>)
+    const blocked = {...sample,enabled:true,outputBlocked:true}
+    expect(snapshot(blocked).enableNonce).toBe('')
+    frame(blocked)
+    expect(screen.getByText(t('xbox.grant.sony.text'))).toBeTruthy()
+    expect(screen.queryByRole('button',{name:t('xbox.enable.action')})).toBeNull()
+    expect(screen.queryByRole('button',{name:t('xbox.hide.action')})).toBeNull()
+    frame({...sample,enableNonce:''})
+    expect(screen.queryByRole('button',{name:t('xbox.enable.action')})).toBeNull()
+    frame({...sample,enableNonce:'fresh'})
+    expect(screen.getByRole('button',{name:t('xbox.enable.action')})).toBeTruthy()
+  })
+  it('does not restart the setup wizard when B is pressed in the dashboard', () => {
+    const previous = window.webkit
+    const postMessage = vi.fn()
+    window.webkit = {messageHandlers: {xbox: {postMessage}}}
+    try {
+      render(<SetupPanel/>)
+      frame(sample)
+      postMessage.mockClear()
+      act(() => window.xboxPad!('b','current'))
+      expect(postMessage).not.toHaveBeenCalled()
     } finally { window.webkit = previous }
   })
   it('previews media in a foreground panel without executing a command', () => {
@@ -164,7 +230,7 @@ describe('T12 · Xbox family and permission UI', () => {
     expect(screen.getByText(t('xbox.setup.imu.hint'))).toBeTruthy()
     expect(screen.getByText(t('xbox.setup.hardware.hint'))).toBeTruthy()
     frame({...sample,accessibility:false,language})
-    expect(screen.getByRole('button',{name:t('xbox.enable.action')}).hasAttribute('disabled')).toBe(true)
+    expect(screen.queryByRole('button',{name:t('xbox.enable.action')})).toBeNull()
     fireEvent.click(screen.getByRole('radio',{name:t('xbox.tab.probes')}))
     expect(screen.getByText(t.of('xbox.probe','8'))).toBeTruthy()
   })

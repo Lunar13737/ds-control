@@ -12,7 +12,7 @@ enum Copy {
     static subscript(_ key: String) -> String { values[key]?[language.hasPrefix("zh") ? 0 : 1] ?? key }
 }
 
-final class HUD {
+package final class HUD {
     private let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 444, height: 48),
                                 styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
     private let label = NSTextField(labelWithString: "")
@@ -68,7 +68,7 @@ final class HUD {
         return false
     }
 
-    init() {
+    package init() {
         panel.level = .statusBar
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -87,12 +87,20 @@ final class HUD {
 
     func show(_ code: String, target: String = "", sound: Bool = false) {
         if code.hasSuffix("Clear") { clear(); return }
+        show(code, text: Copy[code], target: target, sound: sound)
+    }
+
+    package func showStatus(_ text: String, warning: Bool) {
+        show(warning ? "stop" : "ready", text: text, target: "", sound: false)
+    }
+
+    private func show(_ code: String, text: String, target: String, sound: Bool) {
         key = code
         recheckAt = 0
         clearAtLastCheck = false
         let persistent = code.hasPrefix("return") || ["voice","capture","memoReview","fault"].contains(code)
         until = persistent ? .infinity : ProcessInfo.processInfo.systemUptime + 2.4
-        label.stringValue = (target.isEmpty ? "" : String(target.prefix(14)) + "  ·  ") + Copy[code]
+        label.stringValue = (target.isEmpty ? "" : String(target.prefix(14)) + "  ·  ") + text
         let color: NSColor = ["voice","capture","fault","stop"].contains(code)
             ? .init(srgbRed: 0.66, green: 0.09, blue: 0.18, alpha: 0.98)
             : .init(srgbRed: 0.07, green: 0.19, blue: 0.53, alpha: 0.98)
@@ -110,6 +118,6 @@ final class HUD {
         if sound { NSSound(named: "Tink")?.play() }
     }
 
-    func tick(_ now: Double) { if !key.isEmpty && now >= until { clear() } }
-    func clear() { key = ""; panel.orderOut(nil) }
+    package func tick(_ now: Double) { if !key.isEmpty && now >= until { clear() } }
+    package func clear() { key = ""; panel.orderOut(nil) }
 }

@@ -107,6 +107,29 @@ final class RemindersTests: XCTestCase {
         XCTAssertNotNil(conflictFree(#""apps":{"com.apple.Safari":{"parameters":{"workdayEnd":1080}}}"#), "only in Global")
     }
 
+    func testXboxSchedulesRunWithoutInventingABatteryReading() {
+        let service = ReminderService(), reminders = Reminders(service: service)
+        var cues = [String](), now = at(9, 50)
+        reminders.setCalendar(calendar)
+        reminders.now = { now }
+        reminders.configured = { nil }
+        service.log = { _ in }
+        service.port = .init(cue: { cues.append($0.id); return 0 }, voice: { _ in 0 }, stop: {})
+        let frame = PadFrame(sample: .init(buttons: [.cross]), touch: .ignored, pressed: false, state: .init(), isXbox: true)
+        reminders.reading(level: 90, charging: false, at: 0)
+        reminders.frame(frame, at: 1)
+        reminders.frame(frame, at: 4)
+        XCTAssertNil(reminders.battery)
+        XCTAssertTrue(cues.isEmpty, "the zero in an empty input state must not raise a low-battery alarm")
+        now = at(10, 0)
+        reminders.tick(at: 5, stand: 0, water: 30)
+        XCTAssertEqual(cues, ["water"])
+        reminders.disconnected()
+        now = at(10, 30)
+        reminders.tick(at: 1805, stand: 0, water: 30)
+        XCTAssertEqual(reminders.outcomes["water"]?.skipped, L10n.t("app.reminders.skipped.disconnected.status"))
+    }
+
     func testBatteryTiersSettleAndRearm() {
         var watch = BatteryOracle(), said: [ReminderKind] = []
         for (level, charging, t) in [(25, false, 0.0), (15, false, 1), (15, false, 3.5), (15, false, 9), (5, false, 10), (5, false, 12.5),
@@ -184,6 +207,24 @@ final class RemindersTests: XCTestCase {
         XCTAssertEqual(played, [[0.4, -0.2], [0.4, -0.2]])
         volume = 0; played = []
         XCTAssertEqual(speaker.play(ReminderKind.water.reminder), 0); XCTAssertTrue(played.isEmpty)
+    }
+
+    func testReminderOnComputerHonorsGainAndDoesNotTouchTheController() {
+        var played = [[Float]](), forwarding = false
+        let speaker = ReminderSpeaker(port: .init(transport: { nil }, forwarding: { forwarding },
+            usbPlay: { _ in XCTFail(); return false }, usbStop: { XCTFail() }, route: { _ in XCTFail() },
+            bluetoothPlay: { _ in XCTFail(); return false }, bluetoothStop: { XCTFail() },
+            after: { _, _ in }, volume: { 0.5 }), library: .init(clips: ["water": [0.8, -0.4]]))
+        var item = ReminderKind.water.reminder
+        item.volume = 0.5
+        let computer: ([Float]) -> Double = { played.append($0); return 0.12 }
+        XCTAssertEqual(speaker.play(item, computer: computer), 0.12)
+        forwarding = true
+        XCTAssertEqual(speaker.play(item, computer: computer), 0)
+        forwarding = false
+        item.volume = 0
+        XCTAssertEqual(speaker.play(item, computer: computer), 0)
+        XCTAssertEqual(played, [[0.2, -0.1]])
     }
 
     /// LAB-DICE: a hit is the library material's grain on the coils, as hard as the page says; off with the haptics.

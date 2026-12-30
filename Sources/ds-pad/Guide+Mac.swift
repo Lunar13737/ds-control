@@ -20,7 +20,7 @@ enum VoiceInputMethods {
 extension GuideParts {
     static func thisMac(_ access: AppSystemAccess = .init()) -> GuideParts {
         GuideParts(permissions: {
-            ["accessibility": access.accessibility() ? "authorized" : "denied", "inputMonitoring": access.inputMonitoringState(),
+            ["accessibility": access.accessibilityState(), "inputMonitoring": access.inputMonitoringState(),
              "microphone": access.microphone() == .authorized ? "authorized" : "denied"]
         }, doubao: { VoiceInputMethods.doubao() }, open: { place in
             if place == .bluetooth { _ = access.open(URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings")!) }

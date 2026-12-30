@@ -16,7 +16,7 @@ const near = (elapsed: number, constant: number) => 1 - Math.exp(-Math.min(0.1, 
 /** The first-run guide's (guide/Guide.tsx): the keys it presses on its own body to show them, and until when it talks
  *  (`performance.now()`). With keys to show it faces the user and holds still. `held`: the keys the user
  *  holds on their own controller; they show in place of its own. */
-export type Lesson = { showing: boolean; keys: readonly ControllerInputId[]; held: readonly ControllerInputId[]; talk: number }
+export type Lesson = { showing: boolean; keys: readonly ControllerInputId[]; held: readonly ControllerInputId[]; talk: number; rightTrigger?: number }
 
 export function Companion({ open, mood, shell, light, lesson }: { open: boolean; mood: Mood; shell: string; light: RefObject<string>; lesson?: RefObject<Lesson> }) {
   const pad = useRef<HTMLDivElement>(null), values = useRef<Partial<Record<ControllerInputId, number>>>({}), attitude = useRef<Pose>(hold('', 0)), lights = useRef<GapLight | null>(null)
@@ -47,7 +47,8 @@ export function Companion({ open, mood, shell, light, lesson }: { open: boolean;
         attitude.current.pitch += turn * it.turns
       } else {
         const task = lesson?.current
-        values.current = Object.fromEntries(((task?.held.length ? task.held : task?.keys) ?? []).map(key => [key, 1]))
+        const keys = task?.held.length ? task.held : task?.keys ?? []
+        values.current = Object.fromEntries(keys.map(key => [key, key === 'rightTrigger' && !task?.held.length ? task?.rightTrigger ?? 1 : 1]))
         const target = task?.showing && !mood ? teach(still ? 0 : now) : hold(mood, still ? 0 : now), first = gesture(it.mood, still ? Infinity : now - it.since)
         const k = still ? 1 : Math.min(1, (now - it.flipped) / flipFor)
         for (const axis of axes) { it.pose[axis] += (target[axis] - it.pose[axis]) * (still ? 1 : near(elapsed, ease)); attitude.current[axis] = it.pose[axis] + first[axis] }

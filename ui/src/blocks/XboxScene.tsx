@@ -1,8 +1,9 @@
-import { memo, useId } from 'react'
+import { memo, useId, type ReactNode } from 'react'
 import { t } from '../i18n'
+import { BLACK, WHITE, best, isHex } from '../theme/color'
 import './xbox-scene.css'
 
-interface LiveInput {
+export interface XboxSceneInput {
   buttons: string[]
   lx: number
   ly: number
@@ -11,6 +12,9 @@ interface LiveInput {
   lt: number
   rt: number
 }
+
+export const xboxRest: XboxSceneInput = { buttons: [], lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0 }
+export const xboxFrame = { width: 800, height: 560 }
 
 const axis = (v: number) => Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0
 const mirror = 'translate(800 0) scale(-1 1)'
@@ -224,7 +228,7 @@ function Center({ held }: { held: Set<string> }) {
       <g className="xbox-key">
         <circle r="18" fill="var(--x-shell)" stroke="var(--x-top)" strokeWidth="1.5" />
         <path d={i ? 'M-9 -7H9M-9 0H9M-9 7H9' : 'M-7 3H-10V-8H4V-5M-4 -2H10V8H-4Z'}
-          fill="none" stroke="var(--x-dark)" strokeWidth="2.5" />
+          fill="none" stroke="var(--x-legend, var(--x-dark))" strokeWidth="2.5" />
       </g>
     </g>)}
     <g transform="translate(400 267)" data-channel="share" data-down={held.has('share')}>
@@ -233,7 +237,7 @@ function Center({ held }: { held: Set<string> }) {
         stroke="var(--x-dark)" strokeWidth="3" />}
       <g className="xbox-key">
         <rect x="-27" y="-13" width="54" height="26" rx="13" fill="var(--x-shell)" stroke="var(--x-top)" strokeWidth="1.5" />
-        <path d="M-9 -1V7H9V-1M0 3V-8M-5 -3L0 -8L5 -3" fill="none" stroke="var(--x-dark)" strokeWidth="2.5" />
+        <path d="M-9 -1V7H9V-1M0 3V-8M-5 -3L0 -8L5 -3" fill="none" stroke="var(--x-legend, var(--x-dark))" strokeWidth="2.5" />
       </g>
     </g>
   </>
@@ -241,12 +245,21 @@ function Center({ held }: { held: Set<string> }) {
 
 /** A self-contained local model. Hardware legends keep their physical colours.
  * The board, its readouts and the active light use the surrounding theme. */
-export function XboxScene({ liveInput: s, layer, teachStop=false }: { liveInput: LiveInput; layer: string; teachStop?:boolean }) {
+export function XboxScene({ liveInput: s, layer, shellColor, teachStop = false, children }: {
+  liveInput: XboxSceneInput
+  layer: string
+  shellColor?: string
+  teachStop?: boolean
+  /** Optional labels for a binding, in the same coordinate space as the model. */
+  children?: ReactNode
+}) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '')
+  const painted = shellColor && isHex(shellColor) && shellColor.toLowerCase() !== WHITE
+  const coating = painted ? { ['--x-shell' as string]: shellColor, ['--x-legend' as string]: best(shellColor, [BLACK, WHITE]) } : undefined
   const held = new Set(s.buttons)
   const media = layer === 'media'
   const status = held.size ? t('xbox.model.status', { buttons: [...held].join(' + ').toUpperCase() }) : ''
-  return <svg className="b-xbox-scene" viewBox="0 0 800 560" role="img"
+  return <svg className="b-xbox-scene" viewBox={`0 0 ${xboxFrame.width} ${xboxFrame.height}`} role="img" style={coating} data-painted={painted || undefined}
     aria-label={`${t('xbox.model.label')} ${status}`.trim()} data-layer={layer}>
     <path d={outline} fill="var(--ink)" opacity=".22" transform="translate(0 18)" />
     <Shoulder right={false} value={s.lt} held={held.has('lb')} claimed={layer === 'lb' || media} />
@@ -257,6 +270,7 @@ export function XboxScene({ liveInput: s, layer, teachStop=false }: { liveInput:
     <DPad held={held} media={media} />
     <Face held={held} media={media} />
     <Center held={held} />
+    {children}
     {teachStop && (['view','menu'] as const).map((key,i) => {
       const x = i ? 458 : 342
       const label = i ? 506 : 294

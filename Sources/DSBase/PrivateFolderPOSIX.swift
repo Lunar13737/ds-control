@@ -13,6 +13,15 @@ package struct ConfigurationFileSystem {
     package var close: (Int32) -> Int32 = { Foundation.close($0) }
     package var rename: (Int32, String, Int32, String) -> Int32 = { renameat($0, $1, $2, $3) }
     package var unlink: (Int32, String) -> Int32 = { unlinkat($0, $1, 0) }
+    #if os(macOS)
+    /// Publish a newly prepared file without ever replacing a concurrent writer.
+    /// Keep the ordinary configuration transaction's replacement semantics intact.
+    package var exclusiveCreation: Self {
+        var copy = self
+        copy.rename = { renameatx_np($0, $1, $2, $3, UInt32(RENAME_EXCL)) }
+        return copy
+    }
+    #endif
     package init() {}
     /// For tests: folders are checked from `root` down.
     package init(trusting root: String) { directoryRoot = root }

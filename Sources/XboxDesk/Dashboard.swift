@@ -8,14 +8,15 @@ final class Dashboard: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1160, height: 780),
                           styleMask: [.titled,.closable,.miniaturizable,.resizable],
                           backing: .buffered, defer: false)
+    var returnToMain: () -> Void = {}
     var received: (String,String) -> Void = { _,_ in }
     private let page: URL
     private let web: WKWebView
-    private var ready = false
+    private(set) var ready = false
     private var last: Data?
     private var inFlight = false
     private var nextFrame = 0.0
-    init(page: URL) {
+    init(page: URL, title: String = ProcessInfo.processInfo.processName) {
         self.page = page
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
@@ -26,7 +27,7 @@ final class Dashboard: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         window.delegate = self
         window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: 980, height: 680)
-        window.title = Copy["title"]
+        window.title = title
         window.contentView = web
         window.center()
         web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
@@ -37,6 +38,16 @@ final class Dashboard: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         last = nil
+    }
+
+    func finish() {
+        // WKUserContentController otherwise keeps the entire dashboard alive.
+        received = { _, _ in }
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "xbox")
+        web.navigationDelegate = nil
+        web.stopLoading()
+        window.delegate = nil
+        window.orderOut(nil)
     }
     func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -52,6 +63,7 @@ final class Dashboard: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
               message.frameInfo.request.url?.standardizedFileURL == page.standardizedFileURL,
               let body = message.body as? [String:String], let action = body["action"] else { return }
         if action == "ready" { ready = true; last = nil }
+        if action == "main" { returnToMain(); return }
         received(action, body["value"] ?? "")
     }
     func update(_ frame: @autoclosure () -> [String:Any], now: Double) {
@@ -125,13 +137,20 @@ final class Dashboard: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
 }
 
 extension Dashboard: NSWindowDelegate {
-    // A windowless foreground host has no desktop target. Hand focus back
-    // just as the dashboard's explicit Hide command does.
+    // Closing this panel must not take focus away from DS Control's other windows.
+    private func returnFocusIfNeeded() {
+        guard NSApp.isActive, !NSApp.windows.contains(where: {
+            $0 !== window && $0.isVisible && !$0.isMiniaturized && $0.canBecomeMain
+        }) else { return }
+        NSApp.deactivate()
+    }
+
     func windowWillClose(_ notification: Notification) {
-        if NSApp.isActive { NSApp.deactivate() }
+        returnToMain()
+        returnFocusIfNeeded()
     }
 
     func windowDidMiniaturize(_ notification: Notification) {
-        if NSApp.isActive { NSApp.deactivate() }
+        returnFocusIfNeeded()
     }
 }

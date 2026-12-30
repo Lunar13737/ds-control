@@ -109,7 +109,7 @@ extension BridgeContract {
         "openPermissionPane": Request(domain: "System", required: ["pane"], optional: []),
         "playHaptic": Request(domain: "System", required: ["name"], optional: []),
         "previewReminder": Request(domain: "System", required: ["kind"], optional: []),
-        "openGuide": Request(domain: "System", required: [], optional: []),
+        "openGuide": Request(domain: "System", required: [], optional: ["practice"]),
         "relaunchApp": Request(domain: "System", required: [], optional: []),
         "restartAudio": Request(domain: "System", required: [], optional: []),
         "setFirstRunSeen": Request(domain: "System", required: [], optional: []),

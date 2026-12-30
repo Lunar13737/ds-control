@@ -62,7 +62,7 @@ package final class MemoPanelFlow {
         session.onIssue = { [weak self] name, note, link, error in self?.issued(name, note: note, link: link, error: error) }
         session.onTidyFailed = { [weak self] note in self?.tidyFailed(note) }
         // REC-LEVEL (F1): the recording stopped on its own — end it as 录音 would, and say why.
-        session.endLost = { [weak self] in if let self, self.stage == .recording, self.session.recording != nil { self.end() } }
+        session.endLost = { [weak self] in self?.end() }
         session.stops.listen { [weak self] kind, reason in
             guard let self, kind == .memo || kind == .transcribe, self.stage != .closed else { return }
             self.lostLine = RecordingStops.line(kind, reason); self.surface.hint(self.lostLine ?? "")
@@ -102,12 +102,15 @@ package final class MemoPanelFlow {
         surface.show(); focus()
         // The input method types into the focused field, so the key is tapped once the panel has the keyboard.
         AppEngine.loop.schedule(after: 0.3) { [weak self] in
-            guard let self, self.stage == .recording else { return }
+            guard let self, self.stage == .recording, self.session.recording != nil else { return }
             self.dictating = self.port.startDictation()
             if !self.dictating, self.lostLine == nil { self.surface.hint(L10n.t("app.memoPanel.dictationFailed.status")) }
         }
     }
-    private func end() {
+    /// Keep the draft for review even when a controller goes away. During the input method's
+    /// final commit the stage still reads 'recording', but another stop must never start a new take.
+    package func end() {
+        guard stage == .recording, session.recording != nil else { return }
         if dictating { port.endDictation(); dictating = false }
         measure(live: false); meter?.cancel(); meter = nil
         id = session.toggle(typed: true)

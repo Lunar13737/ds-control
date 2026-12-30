@@ -111,8 +111,9 @@ final class PlatformBoundaryTests: XCTestCase {
     /// Code written for one system on purpose. A program that is decided to stay on one system is added here with the
     /// reason, the way the platform modules are.
     static let oneSystemOnly: [String: String] = [
-        "Sources/PlatformXboxMac/": "Apple GameController and Core Audio adapter for the isolated macOS experiment",
-        "Sources/XboxDesk/": "macOS-only local experiment entry point using AppKit and WebKit",
+        "Sources/PlatformXboxMac/": "Apple GameController and Core Audio adapter for Xbox on macOS",
+        "Sources/XboxDesk/": "the Xbox panel hosted inside the macOS app using AppKit and WebKit",
+        "Sources/ds-pad/XboxIntegration.swift": "connects the macOS delegate to the Xbox WebKit session and local launch diagnostics",
         "Sources/PlatformMac/": "the macOS implementation of the platform interfaces",
         "Sources/PlatformWindows/": "the Windows implementation of the platform interfaces",
         // XP-103: PlatformHost, one module name with one folder for each system (Package.swift picks the folder).

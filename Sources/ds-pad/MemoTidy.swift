@@ -10,10 +10,12 @@ extension MemoTidyAgents {
         let codexEnv = ProcessInfo.processInfo.environment["CODEX_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
         let skill = AgentSkill.shared.skill
         let dsctl = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/dsctl").path
-        return .init(home: home, codexHome: codexEnv, skillState: { id in
+        var agents = MemoTidyAgents(home: home, codexHome: codexEnv, skillState: { id in
             guard let skill, let target = ToolSkill.targets.first(where: { $0.id == id }) else { return nil }
             return skill.state(target).rawValue
         }, dsctl: FileManager.default.isExecutableFile(atPath: dsctl) ? dsctl : nil, log: log)
+        agents.localAidaSkill = MacAida.localSkill
+        return agents
     }
 
     /// The user's login shell (zsh, bash or sh; anything else gets zsh, which reads its own files).

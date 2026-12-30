@@ -1,3 +1,4 @@
+import { useXbox } from './core/controllerFamily'
 import { useEffect, useRef, useState } from 'react'
 import { Slab, SlabProvider, noSlab, useSlab, type SlabPlace } from './blocks'
 import { useMeasuredLayout, WindowLayoutContext } from './shell/useWindowLayout'
@@ -57,6 +58,7 @@ if (started?.section && startPage === 'settings') rememberSection(settingsBar, s
 
 export function App({ client }: { client?: BridgeClient }) {
   const model = useDSControl(client)
+  const xbox = useXbox()
   // TASTE-703: the language lock (设置 › 通用 › 语言), as the App holds it: another language starts the page again,
   // once for each lock (`restartInLanguage`; the App's window tells the new page the lock).
   // REFIT (语言原地换): the page starts again where it was — the same page, small page and row (`startPlace`).
@@ -86,8 +88,12 @@ export function App({ client }: { client?: BridgeClient }) {
   // A page turn: the tab plate, the content and the slab move together; the flip is timed for the budget (TASTE-106).
   const setPage = (next: Page) => {
     if (next === shown.current) return
-    setDirection(order(next) < order(shown.current) ? -1 : 1); shown.current = next; setPageNow(next)
-    void measureFlip(300)
+    const turn = () => {
+      setDirection(order(next) < order(shown.current) ? -1 : 1); shown.current = next; setPageNow(next)
+      void measureFlip(300)
+    }
+    if (shown.current === 'keys') currentModel.current.leaveKeys(turn)
+    else turn()
   }
   const [workshopRequest, setWorkshopRequest] = useState<WorkshopRequest | null>(null)
   // TB-01: which Workshop tools have unsaved work (their names, for the question).
@@ -159,7 +165,7 @@ export function App({ client }: { client?: BridgeClient }) {
     setPage(next)
   }
   // PADUI：整个界面包在手柄交互层里（焦点引擎、焦点框、底部按键提示条）。
-  return <BridgeProvider client={client}><WorkshopNavigation.Provider value={openWorkshop}><PadProvider client={client}><WindowLayoutContext.Provider value={layout}><div ref={appBox} className="ds-app ds-shell">
+  return <BridgeProvider client={client}><WorkshopNavigation.Provider value={openWorkshop}><PadProvider client={client}><WindowLayoutContext.Provider value={layout}><div ref={appBox} className="ds-app ds-shell" data-xbox={xbox || undefined}>
     <ConfirmDialog question={model.question} />
     <MemoDialog model={model} />
     {/* REFIT §1: one header row — the page tabs in the middle, the controller's state at the right end. */}

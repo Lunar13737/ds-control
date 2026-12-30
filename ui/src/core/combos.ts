@@ -1,7 +1,7 @@
 import type { Config } from '../contracts'
 import { removeLayer, writeLayer } from './profiles'
 import { t } from '../i18n'
-import keyTable from '../components/input-icons/keys.json'
+import { padSymbol } from '../components/input-icons/xboxCap'
 
 /**
  * Design 12: a combo is any controller input other than a plain press, written as a trigger key
@@ -13,13 +13,11 @@ export type Gesture = 'tap' | 'hold' | 'double' | 'chord' | 'seq'
 export interface Combo { gesture: Gesture; prefix: string[]; inputs: string[]; seconds?: number }
 
 const names: Record<string, string> = {
-  // KEY-ICONS: the buttons' characters from the one key table (the app's `PadKeys.symbols` is generated from it).
-  ...Object.fromEntries(Object.entries(keyTable.keys).flatMap(([id, key]) => 'symbol' in key ? [[id, key.symbol]] : [])),
   leftStickUp: t('combo.input.leftStickUp.name'), leftStickDown: t('combo.input.leftStickDown.name'), leftStickLeft: t('combo.input.leftStickLeft.name'), leftStickRight: t('combo.input.leftStickRight.name'),
   rightStickUp: t('combo.input.rightStickUp.name'), rightStickDown: t('combo.input.rightStickDown.name'), rightStickLeft: t('combo.input.rightStickLeft.name'), rightStickRight: t('combo.input.rightStickRight.name'),
-  touchpad: t('combo.input.touchpad.name'), touchpadLeft: t('combo.input.touchpadLeft.name'), touchpadRight: t('combo.input.touchpadRight.name'),
+  get touchpad() { return t('combo.input.touchpad.name') }, touchpadLeft: t('combo.input.touchpadLeft.name'), touchpadRight: t('combo.input.touchpadRight.name'),
   touchpadQ1: t('combo.input.touchpadQ1.name'), touchpadQ2: t('combo.input.touchpadQ2.name'), touchpadQ3: t('combo.input.touchpadQ3.name'), touchpadQ4: t('combo.input.touchpadQ4.name'),
-  l2Full: t('combo.input.l2Full.name'), r2Full: t('combo.input.r2Full.name'),
+  get l2Full() { return t('combo.input.l2Full.name') }, get r2Full() { return t('combo.input.r2Full.name') },
   // CFG-INPUT: a stick pushed to the edge (`parameters.stickEdge`), only in a hold of a group.
   lsUp: t('combo.input.lsUp.name'), lsDown: t('combo.input.lsDown.name'), lsLeft: t('combo.input.lsLeft.name'), lsRight: t('combo.input.lsRight.name'),
   rsUp: t('combo.input.rsUp.name'), rsDown: t('combo.input.rsDown.name'), rsLeft: t('combo.input.rsLeft.name'), rsRight: t('combo.input.rsRight.name'),
@@ -41,7 +39,7 @@ export function gestureSentence(key: string): string {
   const parts = [...rest.map(inputName), ...(both ? [both] : sticks.map(inputName))]
   return rest.length === 0 ? parts.join(t('list.comma.label')) : t('combo.holdAll.status', { inputs: parts.join(' + ') })
 }
-export const inputName = (id: string) => names[id] ?? id
+export const inputName = (id: string) => padSymbol(id) ?? (Object.hasOwn(names, id) ? names[id] : id)
 /** Quadrant → the regions holding it, smallest first: what a recorded touch may be widened to. */
 export const touchRegions: Record<string, string[]> = {
   touchpadQ1: ['touchpadQ1', 'touchpadRight', 'touchpad'], touchpadQ2: ['touchpadQ2', 'touchpadLeft', 'touchpad'],

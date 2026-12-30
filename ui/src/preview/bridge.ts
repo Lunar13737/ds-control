@@ -14,6 +14,23 @@ import { guardTheme } from '../theme/model'
 type Request = { version: number; id: string; type: string; payload: Record<string, unknown> }
 let envelope: ConfigEnvelope = structuredClone(previewEnvelope)
 let snapshot: Snapshot = structuredClone(previewSnapshot)
+// A synthetic USB pad for layout checks and a hardware-free preview. Family
+// selection stays in this tab. There is no event injector or haptic device.
+if (typeof location !== 'undefined' && new URLSearchParams(location.hash.slice(1)).get('controller') === 'xbox') {
+  snapshot.controller = { family: 'xbox', session: 'preview', state: 'connected', link: 'usb' }
+  snapshot.connection = { state: 'connected', deviceName: 'Xbox Wireless Controller', transport: 'usb', hidCount: 1 }
+  snapshot.battery = null
+  window.__dsControllerPreference = 'auto'
+  window.__dsXbox = true
+  window.addEventListener('ds-xbox-preview', event => {
+    const command: unknown = (event as CustomEvent).detail
+    if (command !== 'family:auto' && command !== 'family:xbox' && command !== 'family:dualsense') return
+    window.__dsControllerPreference = command === 'family:auto' ? 'auto' : command === 'family:xbox' ? 'xbox' : 'dualsense'
+    window.dispatchEvent(new Event('ds-controller-preference'))
+    window.dispatchEvent(new CustomEvent('ds-xbox', { detail: command !== 'family:dualsense' }))
+  })
+}
+const detected = structuredClone(snapshot.connection)
 // `#firstRun=1` opens as a new Mac does — no controller, nothing allowed (what is to do stands in the notice centre).
 // A refresh finds the controller and 「去打开」 allows the permission a moment later, as the player would in System Settings.
 /** 设置 › Agent: who AIDA is (HARNESS). */
@@ -91,7 +108,7 @@ export const previewClient = new BridgeClient(raw => {
     result = copy(envelope)
     break
   case 'refreshConnection': {
-    if (firstRunPreview) { snapshot = { ...snapshot, connection: copy(previewSnapshot.connection) }; setTimeout(pushStatus, 600) }
+    if (firstRunPreview) { snapshot = { ...snapshot, connection: copy(detected) }; setTimeout(pushStatus, 600) }
     const refreshed: RefreshResult = {
       connection: { outcome: 'connected', hidCount: 1, error: null },
       configuration: { outcome: 'retained', error: null, revision: envelope.revision },

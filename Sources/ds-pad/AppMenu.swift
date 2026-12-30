@@ -6,7 +6,18 @@ import ServiceManagement
 import UniformTypeIdentifiers
 
 struct AppSystemAccess {
-    var accessibility:()->Bool = {AXIsProcessTrusted()}
+    var accessibility:()->Bool = { AXIsProcessTrusted() }
+    var posting:()->Bool = { CGPreflightPostEventAccess() }
+    static var trustedAtLaunch: Bool?
+    var initiallyTrusted:()->Bool? = { AppSystemAccess.trustedAtLaunch }
+
+    /// The AX grant can become visible before event posting does. Reuse
+    /// the guide's relaunch action only on a fresh grant, never in a loop.
+    func accessibilityState(xbox: Bool = L10n.xboxLayout) -> String {
+        guard accessibility() else { return "denied" }
+        guard xbox, !posting() else { return "authorized" }
+        return initiallyTrusted() == false ? "needsRestart" : "denied"
+    }
     var inputMonitoring:()->Bool = {CGPreflightListenEventAccess()}
     /// TASTE-902: Input Monitoring as it was when this process started. Given since, the system only lets a new process
     /// read the controller, so the status says `needsRestart` until the App is opened again.
@@ -98,10 +109,15 @@ struct AppSystemAccess {
         let suffix:String
         switch pane {
         case "bluetoothAudio":
+            guard !AppPolicy.localBuild else { return nil }
             AudioHelper.shared.openApprovalSettings()
             return ["opened":true,"guidance":AppInstallation.translocatedOriginal() != nil ? L10n.t("app.appMenu.bluetoothAudio.translocated.status") : L10n.t("app.appMenu.bluetoothAudio.installing.status")]
         case "localNetwork":suffix="LocalNetwork"
-        case "accessibility":suffix="Accessibility";requestAccessibility()
+        case "accessibility":
+            suffix="Accessibility"
+            if L10n.xboxLayout && AXIsProcessTrusted() && !CGPreflightPostEventAccess() {
+                _ = CGRequestPostEventAccess()
+            } else { requestAccessibility() }
         case "inputMonitoring":suffix="ListenEvent";requestInputMonitoring()
         case "microphone":suffix="Microphone";if microphone() == .notRequested {requestMicrophone()}
         default:return nil
@@ -113,6 +129,7 @@ struct AppSystemAccess {
 
 /// The icon in the menu bar, the menu bar of the App and the Dock's menu. What the icon's menu says and does is DSApp's
 /// `AppMenuModel`; this draws it.
+@MainActor
 final class AppMenu:NSObject,NSApplicationDelegate,NSMenuDelegate {
     private let item:NSStatusItem
     private let menu=NSMenu()
@@ -122,7 +139,9 @@ final class AppMenu:NSObject,NSApplicationDelegate,NSMenuDelegate {
     private let gate=AppExitGate()
     private let openWindow:()->Void,uiAvailable:()->Bool
     private var reopenObserver:NSObjectProtocol?
-    init(mode:AppMode,model:AppMenuModel,cleanup:@escaping()->Void,openWindow:@escaping ()->Void,uiAvailable:@escaping ()->Bool) {
+    private let xbox: XboxIntegration?
+    init(mode:AppMode,model:AppMenuModel,cleanup:@escaping()->Void,openWindow:@escaping ()->Void,uiAvailable:@escaping ()->Bool,xbox:XboxIntegration? = nil) {
+        self.xbox=xbox
         self.mode=mode;self.model=model;self.cleanup=cleanup
         self.openWindow=openWindow;self.uiAvailable=uiAvailable
         item=NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
@@ -132,7 +151,7 @@ final class AppMenu:NSObject,NSApplicationDelegate,NSMenuDelegate {
         installMainMenu()
         if uiAvailable() {
             reopenObserver=DistributedNotificationCenter.default().addObserver(forName:AppMode.reopenNotification,object:AppMode.reopenObject,queue:.main) { [weak self] _ in
-                guard let self,self.uiAvailable() else {return};self.openWindow()
+                MainActor.assumeIsolated { guard let self,self.uiAvailable() else {return};self.reopen() }
             }
         }
     }
@@ -151,22 +170,57 @@ final class AppMenu:NSObject,NSApplicationDelegate,NSMenuDelegate {
         let content=model.content
         item.button?.toolTip=content.hint
         menu.removeAllItems()
-        for line in content.items {
+        if let xbox, L10n.xboxLayout {
+            if let state=xbox.statusLine { menu.addItem(withTitle:state,action:nil,keyEquivalent:"") }
+            menu.addItem(withTitle:L10n.t("app.xbox.chapters.action"),action:#selector(showChapters),keyEquivalent:"").target=self
+            if xbox.connected && !xbox.preferred && !xbox.paused {
+                menu.addItem(withTitle:L10n.t("xbox.pulse.action"),action:#selector(testGrips),keyEquivalent:"").target=self
+            }
+            if !xbox.paused {
+                menu.addItem(withTitle:L10n.t("xbox.alternate.action"),action:#selector(showXbox),keyEquivalent:"").target=self
+            }
+            if xbox.paused && !xbox.preferred {
+                menu.addItem(withTitle:L10n.t("app.xbox.resume.action"),action:#selector(resumeXbox),keyEquivalent:"").target=self
+            } else {
+                menu.addItem(withTitle:L10n.t("app.xbox.pause.action"),action:#selector(pauseXbox),keyEquivalent:"").target=self
+            }
+            menu.addItem(.separator())
+        }
+        for (index, line) in content.items.enumerated() {
+            if index == 0, xbox?.preferred == true, !connection.accepting { continue }
+            if line.id == AppMenuModel.Choice.unlock.rawValue, xbox?.paused == true, connection.xboxActive { continue }
             if line.kind == .separator {menu.addItem(.separator());continue}
             let entry=NSMenuItem(title:line.title,action:line.enabled ? #selector(choose):nil,keyEquivalent:"")
             entry.target=self;entry.representedObject=line.id;entry.state=line.checked ? .on:.off
             menu.addItem(entry)
         }
     }
-    @objc private func choose(_ sender:NSMenuItem) {if let id=sender.representedObject as? String {model.choose(id)}}
-    @objc private func showWindow() {if uiAvailable() {openWindow()}}
-    @objc private func refreshConnection() {model.choose(AppMenuModel.Choice.refresh.rawValue)}
+    @objc private func choose(_ sender:NSMenuItem) {
+        guard let id=sender.representedObject as? String else {return}
+        if id == AppMenuModel.Choice.open.rawValue {showWindow();return}
+        if id == AppMenuModel.Choice.refresh.rawValue {refreshConnection();return}
+        model.choose(id)
+    }
+    @objc private func showXbox() { HapticEvents.shared.emit("app-summon"); xbox?.show() }
+    @objc private func showChapters() { xbox?.showChapters() }
+    @objc private func testGrips() { xbox?.testGrips() }
+    @objc private func resumeXbox() { xbox?.resume() }
+    @objc private func pauseXbox() { xbox?.pause(); HapticEvents.shared.emit("desktop-off") }
+    private func reopen() { if xbox?.preferred == true { showXbox() } else { showWindow() } }
+    @objc private func showWindow() {if uiAvailable() {xbox?.useMainWindow();openWindow()}}
+    @objc private func refreshConnection() {
+        model.choose(AppMenuModel.Choice.refresh.rawValue)
+    }
     @objc private func about() {NSApplication.shared.orderFrontStandardAboutPanel(nil)}
     /// The language it is written in: it may be chosen after launch (the guide, the settings), before this menu is ever seen.
     private var written=""
-    func applicationDidBecomeActive(_ notification:Notification) {if written != L10n.appLanguage {installMainMenu()}}
+    private var wroteXbox = false
+    func applicationDidBecomeActive(_ notification:Notification) {
+        if written != L10n.appLanguage || wroteXbox != L10n.xboxLayout { installMainMenu() }
+    }
     private func installMainMenu() {
         written=L10n.appLanguage
+        wroteXbox=L10n.xboxLayout
         let main=NSMenu(),root=NSMenuItem(),application=NSMenu(title:AppPolicy.displayName)
         root.submenu=application;main.addItem(root)
         func entry(_ title:String,_ action:Selector,_ key:String="") {
@@ -174,6 +228,11 @@ final class AppMenu:NSObject,NSApplicationDelegate,NSMenuDelegate {
         }
         entry(L10n.t("app.appMenu.about.action", ["app": AppPolicy.displayName]),#selector(about));application.addItem(.separator())
         if uiAvailable() {entry(L10n.t("app.appMenu.openWindow.action"),#selector(showWindow),"0")}
+        if xbox != nil, L10n.xboxLayout {
+            entry(L10n.t("app.xbox.chapters.action"),#selector(showChapters))
+            entry(L10n.t("xbox.alternate.action"),#selector(showXbox))
+            entry(L10n.t("app.xbox.pause.action"),#selector(pauseXbox))
+        }
         entry(L10n.t("app.appMenu.refresh.action"),#selector(refreshConnection),"r");application.addItem(.separator())
         let hide=NSMenuItem(title:L10n.t("app.appMenu.hide.action", ["app": AppPolicy.displayName]),action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")
         hide.target=NSApplication.shared;application.addItem(hide)
@@ -186,11 +245,16 @@ final class AppMenu:NSObject,NSApplicationDelegate,NSMenuDelegate {
         }
         NSApplication.shared.mainMenu=main
     }
-    func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows:Bool)->Bool {showWindow();return false}
+    func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows:Bool)->Bool {reopen();return false}
     func applicationDockMenu(_ sender:NSApplication)->NSMenu? {
         let dock=NSMenu()
         func entry(_ title:String,_ action:Selector) {let item=NSMenuItem(title:title,action:action,keyEquivalent:"");item.target=self;dock.addItem(item)}
         if uiAvailable() {entry(L10n.t("app.appMenu.openWindow.action"),#selector(showWindow))}
+        if xbox != nil, L10n.xboxLayout {
+            entry(L10n.t("app.xbox.chapters.action"),#selector(showChapters))
+            entry(L10n.t("xbox.alternate.action"),#selector(showXbox))
+            entry(L10n.t("app.xbox.pause.action"),#selector(pauseXbox))
+        }
         entry(L10n.t("app.appMenu.refresh.action"),#selector(refreshConnection));entry(L10n.t("app.appMenu.about.action", ["app": AppPolicy.displayName]),#selector(about));entry(L10n.t("app.appMenu.quit.action", ["app": AppPolicy.displayName]),#selector(quit))
         return dock
     }
@@ -211,12 +275,16 @@ extension MenuParts {
                 func row(_ pane:String,_ name:String,_ state:String)->TrayItem {
                     TrayItem(id:own+pane,title:L10n.t("app.appMenu.permission.row.label",["name":L10n.t(name),"state":state]))
                 }
+                let ax = access.accessibilityState()
+                let axStatus = ax == "needsRestart" ? L10n.t("permission.needsRestart.status")
+                    : AppPolicy.permissionText(ax == "authorized" ? .authorized : .denied)
                 var lines=[TrayItem(title:L10n.t("app.appMenu.permission.title")),
-                    row("accessibility","app.permission.pane.Accessibility.name",AppPolicy.permissionText(access.accessibility() ? .authorized:.denied)),
+                    row("accessibility","app.permission.pane.Accessibility.name",axStatus),
                     row("inputMonitoring","app.permission.pane.ListenEvent.name",access.inputMonitoring() ? AppPolicy.permissionText(.authorized):L10n.t("app.permission.unconfirmed.status")),
                     row("microphone","app.permission.pane.Microphone.name",AppPolicy.permissionText(access.microphone()))]
                 // BT-REPAIR: always here, so a passed check can still be installed again (the page hides its row once all pass).
-                if AudioHelper.shared.started {lines.append(row("bluetoothAudio","app.permission.pane.BluetoothAudio.name",AudioHelper.shared.stateText))}
+                if L10n.xboxLayout { lines.removeAll { $0.id == own+"inputMonitoring" } }
+                if !L10n.xboxLayout && AudioHelper.shared.started {lines.append(row("bluetoothAudio","app.permission.pane.BluetoothAudio.name",AudioHelper.shared.stateText))}
                 lines.append(TrayItem(title:L10n.t("app.appMenu.permission.hint")))
                 return lines
             },choose:{id in

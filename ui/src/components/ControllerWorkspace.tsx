@@ -2,6 +2,7 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { controllerInputIds, slotInput, type ControllerInputId } from '../contracts'
+import { useXbox } from '../core/controllerFamily'
 import { physicalInput } from '../core/controllerSurfaces'
 import type { DSControlModel } from '../hooks/useDSControl'
 import { DualSenseScene } from './DualSenseScene'
@@ -84,6 +85,7 @@ export function ControllerWorkspace({ model, stand, onPick, pointed, open, capti
   /** A part of the model was clicked (or chosen with the controller). */
   onPick?: (input: ControllerInputId) => void
 }) {
+  const xbox = useXbox()
   const { section, preview, caption: under } = useStandOnSlab(stand.box)
   const mapped = useMemo(() => {
     const inputs = new Set<ControllerInputId>()
@@ -93,11 +95,11 @@ export function ControllerWorkspace({ model, stand, onPick, pointed, open, capti
     return inputs
   }, [model.draft])
   return <div className="controller-workspace">
-    <section ref={section} className="controller-stage" aria-label={t('scene.preview.label')}>
+    <section ref={section} className="controller-stage" aria-label={t(xbox ? 'xbox.model.label' : 'scene.preview.label')}>
       <div ref={preview} className="controller-preview">
       <DualSenseScene selectedInput={open ?? null} activeValuesRef={model.activeValuesRef} subscribeActiveValues={model.subscribeActiveValues}
         availableInputs={controllerInputIds.filter(id => id !== 'share')} mappedInputs={mapped}
-        attitudeRef={model.appearance.follow ? model.attitudeRef : undefined} shellColor={model.appearance.shell}
+        attitudeRef={!xbox && model.appearance.follow ? model.attitudeRef : undefined} shellColor={model.appearance.shell}
         onSelect={input => onPick?.(input)} onDeselect={nothing} anchorRef={stand.anchors} resetRef={stand.reset} pointedInput={pointed} />
       </div>
       {caption && <div ref={under} className="controller-caption">{caption}</div>}
@@ -107,4 +109,4 @@ export function ControllerWorkspace({ model, stand, onPick, pointed, open, capti
 
 /** FIX-1208 §4: 重置视角 in the row under the controller, an icon whose name shows on focus, so it never lies on the model. */
 export const ResetViewButton = ({ stand }: { stand: ControllerStand }) =>
-  <IconButton label={t('scene.reset.action')} icon={<RotateCcw size={15} aria-hidden="true" />} onClick={() => stand.reset.current()} />
+  useXbox() ? null : <IconButton label={t('scene.reset.action')} icon={<RotateCcw size={15} aria-hidden="true" />} onClick={() => stand.reset.current()} />

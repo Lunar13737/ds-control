@@ -141,9 +141,12 @@ final class VoiceInput {
         }
         guard status == noErr, let made else { return false }
         queue = made
-        var name = uid as CFString
-        guard AudioQueueSetProperty(made, kAudioQueueProperty_CurrentDevice, &name,
-                                    UInt32(MemoryLayout<CFString>.size)) == noErr, bound == uid else { stop(); return false }
+        // CurrentDevice expects a pointer to a live CFStringRef, not the
+        // object's character buffer. Keep the bridged UID alive for the call.
+        let selected = withUnsafePointer(to: uid as CFString) { name in
+            AudioQueueSetProperty(made, kAudioQueueProperty_CurrentDevice, name, UInt32(MemoryLayout<CFString>.size))
+        }
+        guard selected == noErr, bound == uid else { stop(); return false }
         let token = Unmanaged.passUnretained(self).toOpaque()
         guard AudioQueueAddPropertyListener(made, kAudioQueueProperty_CurrentDevice, Self.changed, token) == noErr
             else { stop(); return false }

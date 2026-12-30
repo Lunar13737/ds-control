@@ -27,6 +27,8 @@ export function MaterialEditor({ model }: { model: DSControlModel }) {
   const { cues, materials, voicing } = useHapticsConfig(model)
   const [chosen, setChosen] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [previewProblem, setPreviewProblem] = useState<string | null>(null)
+  const preview = useRef(0)
   // ← → change the value at every step: the material is played once they stop.
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   if (catalogError) return <Notice tone="error">{t('haptics.events.load.error', { reason: catalogError })}</Notice>
@@ -41,9 +43,13 @@ export function MaterialEditor({ model }: { model: DSControlModel }) {
   const { limits } = catalog
   const mine = own.includes(name), changed = !mine && !!materials[name]
 
-  const play = (of: Record<string, Material>, which = name) => void haptic(client, 'hapticPreview',
-    { cue: { layers: [{ hits: [{ kind: 'impact', material: which, amp: 1, pan: 0 }] }] }, cues, materials: of, voicing })
-    .then(() => setProblem(null), value => setProblem(failure(value)))
+  const play = (of: Record<string, Material>, which = name) => {
+    const current = ++preview.current
+    const report = (message: string | null) => { if (preview.current === current) setPreviewProblem(message) }
+    void haptic(client, 'hapticPreview',
+      { cue: { layers: [{ hits: [{ kind: 'impact', material: which, amp: 1, pan: 0 }] }] }, cues, materials: of, voicing })
+      .then(result => report(result.played ? null : t('haptics.studio.silent.error')), value => report(failure(value)))
+  }
   const write = async (next: Record<string, Material>) => {
     const ok = await model.applyParameter('haptics.materials', next)
     setProblem(ok ? null : model.error?.message ?? t('settings.rejected.error'))
@@ -87,5 +93,6 @@ export function MaterialEditor({ model }: { model: DSControlModel }) {
       {mine && <DeleteButton of={name} onClick={() => change(without(), t('haptics.material.removed.status', { name }))} />}
     </Inline>
     {problem && <Notice tone="error">{problem}</Notice>}
+    {previewProblem && <Notice tone="error">{previewProblem}</Notice>}
   </OptionGroup>
 }

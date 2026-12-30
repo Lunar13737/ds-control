@@ -14,11 +14,12 @@ import { Companion, type Lesson } from '../aida/Companion'
 import type { Mood } from '../aida/moods'
 import { KeyText, PadKey as PadIcon } from '../components/input-icons/KeyGlyph'
 import { slotInput, type ControllerInputId } from '../contracts'
+import { isXbox, useXbox } from '../core/controllerFamily'
 import { setHostSystem } from '../core/hostKeys'
 import { currentLanguage, sourceLanguage, t } from '../i18n'
 import { PadProvider, usePadCue, usePadHeard } from '../pad/PadLayer'
 import { listenWindow, type PadKey, type PadSender } from '../pad/protocol'
-import { after, askedBy, asks, blind, chapters, edited, kept, look, nothing, others, over, parse, pieces, spell, steps, type GuideState, type Seen, type Step } from './steps'
+import { after, askedBy, asks, blind, chapters, demoForController, edited, exercises, guideForController, kept, look, nothing, others, over, parse, pieces, spell, steps, type GuideState, type Seen, type Step } from './steps'
 
 type Post = (message: unknown) => Promise<unknown>
 /** The guide for Agents as it stands online, for one that cannot read the copy in the app. */
@@ -39,53 +40,92 @@ export function Guide({ post }: { post: Post }) {
 }
 
 function Lessons({ post }: { post: Post }) {
-  const [now, setNow] = useState(nothing), [at, setAt] = useState<Step | null>(null), [known, setKnown] = useState(false)
+  const xbox = useXbox()
+  const [received, setNow] = useState(nothing), [at, setAt] = useState<Step | null>(null), [known, setKnown] = useState(false)
+  const now = useMemo(() => guideForController(received, xbox), [received, xbox])
   const [done, setDone] = useState(false), [stuck, setStuck] = useState(false), [sorry, setSorry] = useState(false)
   const [copied, setCopied] = useState(false), [none, setNone] = useState(false), [placed, setPlaced] = useState(false), [text, setText] = useState(''), [seconds, setSeconds] = useState(0), [asking, setAsking] = useState(0)
   const seen = useRef<Seen>({ was: nothing, had: {} }), latest = useRef(nothing)
+  const finished = useRef(false), observed = useRef(false), targetPress = useRef<number | null>(null), stepNow = useRef<Step | null>(null)
+  const live = useRef(false), answeredAt = useRef(0)
+  const [composing, setComposing] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const request = useRef<{ id: string; epoch: number } | null>(null)
+  const standalone = !!now.practice && now.practice === at?.id
   const lesson = useRef<Lesson>({ showing: false, keys: [], held: [], talk: 0 }), light = useRef(''), answered = useRef(-1), box = useRef<HTMLTextAreaElement>(null)
   /** The steps gone through, for ○; the row of keys to find; what can be chosen. */
   const trail = useRef<Step[]>([]), parts = useRef<HTMLDivElement>(null), choices = useRef<HTMLDivElement>(null)
   const copy = useCopy(), cue = usePadCue(), heard = usePadHeard()
+  // The pad hook returns a fresh callback each render. A host status refresh
+  // must not restart the dictation timer while the text has stayed the same.
+  const markHeard = useRef(heard); markHeard.current = heard
   const say = useCallback((type: string, words?: string) => post({ type, ...(words === undefined ? {} : { text: words }) }).then(() => true, () => false), [post])
 
   const begin = useCallback((step: Step, knows: boolean) => {
+    if (!latest.current.open || (request.current && request.current.id !== step.id)) return
     seen.current = { was: latest.current, had: {} }
+    stepNow.current = step; finished.current = false; observed.current = false; targetPress.current = null
+    answeredAt.current = 0; live.current = false; setComposing(false)
+    setAttempt(previous => previous + 1)
     setAt(step); setKnown(knows); setDone(false); setStuck(false); setSorry(false); setCopied(false); setNone(false); setPlaced(false); setAsking(0); answered.current = -1
     setText(has(`${step.id}.sample.text`) ? line(`${step.id}.sample.text`) : '')
     void say('step', kept(step, knows)); void say('cue', 'tutorial-tick')
   }, [say])
   const go = useCallback((step: Step, knows: boolean) => { if (at) trail.current.push(at); begin(step, knows) }, [at, begin])
-  const next = useCallback(() => { if (latest.current.alone) void say('close'); else if (at) go(after(at, latest.current, known), known) }, [at, known, go, say])
+  const next = useCallback(() => {
+    if (!latest.current.open || request.current) return
+    if (latest.current.alone) void say('close')
+    else if (at) go(after(at, latest.current, known), known)
+  }, [at, known, go, say])
   /** A step whose thing is so by now would only go on again. */
-  const last = () => trail.current.map(step => !over(step, latest.current, known)).lastIndexOf(true)
+  const last = () => trail.current.map(step => step.here?.(latest.current) !== false && !over(step, latest.current, known)).lastIndexOf(true)
+  useEffect(() => {
+    latest.current = now
+    if (xbox && at && at.here?.(now) === false && at.id !== 'chrome' && !now.alone && !done) next()
+  }, [now, xbox, at, next, done])
   const back = () => { const from = last(); if (from >= 0) begin(trail.current.splice(from)[0], known) }
   const succeed = useCallback(() => {
-    setDone(true); setStuck(false); heard(); void say('cue', 'tutorial-success')
-    if (at?.leaves) void say('focus')
-  }, [say, at, heard])
+    if (finished.current || !latest.current.open) return
+    finished.current = true
+    setDone(true); setStuck(false); markHeard.current(); void say('cue', 'tutorial-success')
+    if (stepNow.current?.leaves) void say('focus')
+  }, [say])
 
   // `parts`: the key asked for, by what is really held on the controller (`held`), or, without that, by what the controller layer makes of it.
-  const live = useRef(false), answeredAt = useRef(0)
   /** How many things this step asks for, one after another. */
   const count = at?.id === 'parts' ? asks.length : at?.drills?.length ?? 0, drill = done ? undefined : at?.drills?.[asking]
-  const answer = () => {
-    // One press may say so twice: by the stick and by its key, by the selection and its event.
-    if (answered.current === asking) return
-    answered.current = asking
+  // A single GameController drain can deliver several presses and releases
+  // before React renders. Advance the physical cursor in the same callback.
+  const answer = (index: number) => {
+    const step = stepNow.current, total = step?.id === 'parts' ? asks.length : step?.drills?.length ?? 0
+    if (!latest.current.open || finished.current || index !== answered.current + 1 || index >= total) return
+    answered.current = index
     answeredAt.current = performance.now()
-    if (asking === count - 1) succeed(); else { setAsking(asking + 1); heard(); void say('cue', 'tutorial-tick') }
+    if (index === total - 1) succeed(); else { setAsking(index + 1); heard(); void say('cue', 'tutorial-tick') }
   }
   const practising = at?.id === 'parts' && !done
   const press = useRef((_: ControllerInputId[]) => {}); press.current = keys => {
-    if (at?.id === 'zoom' && lesson.current.held.includes('leftShoulder')) for (const way of ['in', 'out']) if (keys.includes(way === 'in' ? 'rightStickUp' : 'rightStickDown')) zoom(way)
-    if (!practising || document.activeElement !== parts.current) return
-    if (keys.some(key => asks[asking].keys.includes(key))) answer()
+    const step = stepNow.current
+    if (!latest.current.open || !latest.current.pad || finished.current) return
+    if (step?.id === 'zoom' && lesson.current.held.includes('leftShoulder')) {
+      if (keys.includes('rightStickUp')) zoom('in')
+      else if (keys.includes('rightStickDown')) zoom('out')
+    }
+    // A click on the caption or blank space blurs the row. Only actual
+    // navigation elsewhere, such as the footer buttons, takes it out of play.
+    const focus = document.activeElement
+    if (step?.id !== 'parts' || (focus && focus !== document.body && focus !== parts.current)) return
+    const index = answered.current + 1
+    if (keys.some(key => asks[index]?.keys.includes(key))) answer(index)
     else if (!keys.every(key => key === 'dpadDown' || key === 'leftStickDown')) cue('deny')   // ↓ goes on to what is below
   }
   // `zoom`: the sample grows and shrinks, by the keys the controller presses, or by the stick itself when they do not get here.
   const [large, setLarge] = useState(false)
-  const zoom = (way: string) => { setLarge(way === 'in'); if (drill?.id === way) answer() }
+  const drillAnswer = (id: string) => {
+    const index = answered.current + 1
+    if (stepNow.current?.drills?.[index]?.id === id) answer(index)
+  }
+  const zoom = (way: string) => { setLarge(way === 'in'); drillAnswer(way) }
   const zooming = useRef(zoom); zooming.current = zoom
   useEffect(() => {
     if (at?.id !== 'zoom') return
@@ -95,9 +135,9 @@ function Lessons({ post }: { post: Post }) {
       if (way) { event.preventDefault(); zooming.current(way) }
     }
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key)
-  }, [at])
+  }, [at, attempt])
   // `edit`: what was really done to the words in the box.
-  const does = useRef((_: string) => {}); does.current = what => { if (at?.id === 'edit' && drill?.id === what) answer() }
+  const does = useRef((_: string) => {}); does.current = what => { if (stepNow.current?.id === 'edit') drillAnswer(what) }
   useEffect(() => {
     const element = at?.id === 'edit' ? box.current : null
     if (!element) return
@@ -106,13 +146,13 @@ function Lessons({ post }: { post: Post }) {
       const what = edited(event), selection = what === 'select' || what === 'selectionchange'
       if (selection ? !all() : what === 'copy' || what === 'cut' ? element.selectionEnd === element.selectionStart : !what) return
       // Once the box has it: a page drawn anew in the middle of the event puts the words back.
-      setTimeout(() => does.current(selection ? 'all' : what))
+      setTimeout(() => { if (element === box.current) does.current(selection ? 'all' : what) })
     }
     const kinds = ['input', 'select', 'copy', 'cut', 'paste'] as const
     for (const kind of kinds) element.addEventListener(kind, happen)
     document.addEventListener('selectionchange', happen)
     return () => { for (const kind of kinds) element.removeEventListener(kind, happen); document.removeEventListener('selectionchange', happen) }
-  }, [at])
+  }, [at, attempt])
   // Deleted down to nothing there is nothing left to choose or to copy: the words come back, unless they were just cut.
   useEffect(() => {
     if (at?.id !== 'edit' || text || !['all', 'copy', 'cut'].includes(drill?.id ?? '')) return
@@ -120,11 +160,15 @@ function Lessons({ post }: { post: Post }) {
     return () => clearTimeout(timer)
   }, [at, drill, text])
   const find = useRef((_key: PadKey, _repeat: boolean): boolean => false); find.current = (key, repeat) => {
-    if (live.current) {
-      const directions = asks[asking].id === 'dpad' || asks[asking].id === 'left'
+    const index = answered.current + 1, ask = asks[index]
+    if (!ask || finished.current) return true
+    // Xbox sends physical edges. A logical confirm can be B, and a direction
+    // alone cannot distinguish the left stick from the D-pad.
+    if (live.current || isXbox()) {
+      const directions = ask.id === 'dpad' || ask.id === 'left'
       return key !== 'down' || repeat || directions || performance.now() - answeredAt.current < 400
     }
-    if (askedBy(asks[asking], key)) { if (!repeat) answer(); return true }
+    if (askedBy(ask, key)) { if (!repeat) answer(index); return true }
     if (key === 'down') return false
     cue('deny'); return true
   }
@@ -134,33 +178,67 @@ function Lessons({ post }: { post: Post }) {
     const key = (event: Event) => { const { key, repeat } = (event as CustomEvent<{ key: PadKey; repeat: boolean }>).detail; if (find.current(key, repeat)) event.preventDefault() }
     element.addEventListener('padkey', key)
     return () => element.removeEventListener('padkey', key)
-  }, [practising])
+  }, [practising, attempt])
 
   // What the window says. The first time it also says how far the user got.
   const started = useRef(false), alone = useRef(false)
+  const resetInput = useCallback(() => {
+    lesson.current.held = []; live.current = false; targetPress.current = null
+  }, [])
+  useEffect(() => {
+    window.addEventListener('ds-xbox', resetInput)
+    return () => window.removeEventListener('ds-xbox', resetInput)
+  }, [resetInput])
   useEffect(() => {
     const page = window as unknown as { __dsGuide?: { update(state: GuideState): void; held(names: string[]): void } }
-    page.__dsGuide = { update: state => {
+    page.__dsGuide = { update: received => {
+      if ((received.pad || received.xbox) && typeof received.xbox === 'boolean' && isXbox() !== received.xbox) {
+        window.dispatchEvent(new CustomEvent('ds-xbox', { detail: received.xbox }))
+      }
+      const state = guideForController(received, isXbox())
+      if (!state.open || !state.pad) resetInput()
       setHostSystem(state.system)
-      latest.current = state; setNow(state)
+      latest.current = state; setNow(received)
+      // A short recording, picker or guide toggle can come and go before
+      // React next paints. Retain both edges of the host's report.
+      seen.current = look(seen.current, state)
+      if (!state.open) return
+      // Some practice windows can open and close in a single batch. Keep
+      // the positive observation, but never latch a permission or setup state.
+      const current = stepNow.current
+      if (current && exercises.includes(current.id) && current.done?.(state, seen.current)) observed.current = true
+      // The host owns the saved first-run step. Repeated status pushes, or
+      // hiding and showing the guide with LB+RB, are not a new request.
+      if (state.practice) {
+        const id = state.practice, epoch = state.practiceEpoch ?? 0
+        if (!exercises.includes(id) || (request.current?.id === id && request.current.epoch === epoch)) return
+        request.current = { id, epoch }; trail.current = []
+        begin(parse(id).step, false)
+        return
+      }
+      if (request.current) { request.current = null; started.current = false }
       // Finished, and opened again from the settings: from the beginning. One step out of turn, or back from it: from there.
-      if (started.current && (!state.open || state.step && state.alone === alone.current)) return
+      if (started.current && state.step && state.alone === alone.current) return
       started.current = true; alone.current = state.alone; trail.current = []
       const from = parse(state.step), known = from.known
-      begin(!state.alone && (over(from.step, state, known) || from.step.here?.(state) === false) ? after(from.step, state, known) : from.step, known)
+      // A saved parts lesson can arrive before the first controller snapshot.
+      const unavailable = from.step.id !== 'parts' && from.step.here?.(state) === false
+      begin(!state.alone && (over(from.step, state, known) || unavailable) ? after(from.step, state, known) : from.step, known)
     }, held: names => {
+      if (!latest.current.open || !latest.current.pad) return
       const now = names.map(name => slotInput[name] ?? name as ControllerInputId), fresh = now.filter(key => !lesson.current.held.includes(key))
-      live.current = true; lesson.current.held = now
+      if (now.length) live.current = true
+      lesson.current.held = now
       if (fresh.length) press.current(fresh)
     } }
     void say('ready')
     void post({ type: 'padReady', payload: { ready: true } }).catch(() => undefined)
     return () => { delete page.__dsGuide }
-  }, [say, begin, post])
+  }, [say, begin, post, resetInput])
   useEffect(() => {
-    if (!at || done) return
+    if (!at || done || at !== stepNow.current || !now.open) return
     seen.current = look(seen.current, now)
-    if (!at.done?.(now, seen.current)) return
+    if (!observed.current && !at.done?.(now, seen.current)) return
     if (at.id === 'ask') void say('done'); else succeed()
   }, [now, at, done, say, succeed])
 
@@ -169,10 +247,10 @@ function Lessons({ post }: { post: Post }) {
   const renew = at?.id === 'chrome' ? now.outdated || seen.current.was.outdated : ''
   const ended = done && at ? line(`${renew ? 'chrome.renew' : at.id}.ok.title`) : ''
   useEffect(() => {
-    if (!ended) return
+    if (!ended || standalone || !now.open) return
     const timer = setTimeout(next, 1900 + ended.length * letter)
     return () => clearTimeout(timer)
-  }, [ended, next])
+  }, [ended, next, standalone, now.open])
   // Nothing for half a minute: what usually goes wrong here comes up by itself.
   /** Connected already: only shown. */
   const linked = !!at?.taught && now.pad
@@ -181,7 +259,7 @@ function Lessons({ post }: { post: Post }) {
     if (!waits || done || stuck || !now.open) return
     const timer = setTimeout(() => setStuck(true), quiet)
     return () => clearTimeout(timer)
-  }, [at, waits, done, stuck, now.open, asking])
+  }, [at, waits, done, stuck, now.open, asking, attempt])
   // It did not go in: felt as what goes wrong in any step is.
   useEffect(() => { if (at?.id === 'update' && now.update.phase === 'failed') void say('cue', 'tutorial-fail') }, [at, now.update.phase, say])
   const fail = () => { setStuck(true); setSorry(true); void say('cue', 'tutorial-fail') }
@@ -189,15 +267,17 @@ function Lessons({ post }: { post: Post }) {
 
   // The demonstration, over and over: the keys go down on AIDA's own body, and a long press is counted.
   useEffect(() => {
-    const beats = drill?.demo ?? at?.demo, timers = new Set<ReturnType<typeof setTimeout>>()
+    const beats = drill?.demo ?? demoForController(at, xbox), timers = new Set<ReturnType<typeof setTimeout>>()
     let flash: ReturnType<typeof setInterval> | undefined
     lesson.current.showing = (!!beats || practising) && !done; lesson.current.keys = []
+    lesson.current.rightTrigger = undefined
     light.current = at?.dark && !done ? lamp.off : ''
     setSeconds(0)
     const later = (ms: number, run: () => void) => { const timer = setTimeout(() => { timers.delete(timer); run() }, ms); timers.add(timer) }
     const play = (i: number) => {
       const beat = beats![i]
       lesson.current.keys = beat.keys
+      lesson.current.rightTrigger = beat.rightTrigger
       clearInterval(flash)
       if (beat.lamp === 'blink') { let on = false; flash = setInterval(() => { on = !on; light.current = on ? lamp.lit : lamp.off }, 150) }
       else light.current = beat.lamp === 'dark' || at!.dark ? lamp.off : ''
@@ -213,11 +293,11 @@ function Lessons({ post }: { post: Post }) {
       show(0)
     }
     return () => { for (const timer of timers) clearTimeout(timer); clearInterval(flash) }
-  }, [at, done, now.open, practising, asking, drill])
+  }, [at, done, now.open, practising, asking, drill, xbox, attempt])
 
   // Esc puts the guide away; it goes on from here the next time.
   useEffect(() => {
-    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); event.stopImmediatePropagation(); void say('close') } }
+    const key = (event: KeyboardEvent) => { if (latest.current.open && event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); event.stopImmediatePropagation(); void say('close') } }
     // Before the controller layer, to which Esc is ○.
     window.addEventListener('keydown', key, true); return () => window.removeEventListener('keydown', key, true)
   }, [say])
@@ -230,7 +310,7 @@ function Lessons({ post }: { post: Post }) {
     first?.focus({ preventScroll: true })
     // The caret behind the words that are there already.
     if (first instanceof HTMLTextAreaElement) first.setSelectionRange(first.value.length, first.value.length)
-  }, [at, done, none, now.open, now.driver, now.agents.length, now.update.phase])
+  }, [at, done, none, now.open, now.driver, now.agents.length, now.update.phase, attempt])
   useEffect(() => {
     const element = writes ? box.current : null
     if (!element) return
@@ -238,13 +318,13 @@ function Lessons({ post }: { post: Post }) {
     const key = (event: Event) => { if ((event as CustomEvent<{ key: PadKey }>).detail.key === 'confirm') { event.preventDefault(); cue('deny') } }
     element.addEventListener('padkey', key)
     return () => element.removeEventListener('padkey', key)
-  }, [writes, cue])
+  }, [writes, at, cue, attempt])
   // Dictation writes in pieces: a sentence is over when nothing more has come for a moment.
   useEffect(() => {
-    if (at?.id !== 'speak' || done || !text.trim()) return
+    if (at?.id !== 'speak' || done || composing || !now.open || !text.trim()) return
     const timer = setTimeout(succeed, 1200)
     return () => clearTimeout(timer)
-  }, [at, done, text, succeed])
+  }, [at, attempt, done, composing, now.open, text, succeed])
 
   const relaunch = Object.values(now.permissions).includes('needsRestart')
   const news = at?.id === 'update' ? now.update.phase === 'none' ? 'offer' : now.update.phase : ''
@@ -263,6 +343,9 @@ function Lessons({ post }: { post: Post }) {
 
   if (!at) return <div className="guide ds-stage" />
   const id = at.id, asked = id === 'agent' && !now.agents.length && !none
+  const showChapters = (xbox || standalone) && !now.alone
+  const list = () => { void say('chapters') }
+  const retry = () => begin(at, standalone ? false : known)
   const prompt = has(`${id}.need.text`) ? line('prompt.text', { computer: line('prompt.computer.name'), document: now.document, link: online, need: line(`${id}.need.text`) }) : ''
   const words = id === 'github' ? t('github.prompt.text') : prompt
   // Copying may take the focus away with it: it goes back to the choice that was pressed.
@@ -307,7 +390,20 @@ function Lessons({ post }: { post: Post }) {
   const note = renew ? t('extension.reload.status') : id === 'agent' && now.agents.length ? t('guide.agent.found.text') : (id === 'agent' || id === 'github') && none ? '' : has(`${stage}.text`) && !placed ? line(`${stage}.text`) : ''
   const mood: Mood = done ? 'done' : sorry ? 'failed' : ''
   const names = (keys: string) => spell(keys, key => t.of('key', `${key}.name`))
-  const move = (id === 'move' || id === 'right') && !done, keys = has(`${stage}.keys.text`) ? `${stage}.keys.text` : `${id}.keys.text`
+  const move = (id === 'move' || id === 'right') && !done && now.open, keys = has(`${stage}.keys.text`) ? `${stage}.keys.text` : `${id}.keys.text`
+  const blocked = xbox && move && now.pointerBlock && t.has('guide.pointer', `${now.pointerBlock}.status`)
+    ? t.of('guide.pointer', `${now.pointerBlock}.status`) : ''
+  // WKWebView can suppress the menu or the final click when the stick moves a
+  // little during a press. Both ends must still land on the real pointer target.
+  const button = id === 'move' ? 0 : 2
+  const down = (event: { button: number; ctrlKey: boolean }) => {
+    targetPress.current = move && event.button === button && !event.ctrlKey ? button : null
+  }
+  const cancel = () => { targetPress.current = null }
+  const up = (event: { button: number }) => {
+    if (move && targetPress.current === button && event.button === button) succeed()
+    cancel()
+  }
 
   return <div className="guide ds-stage">
     <main className="guide-shell" data-pad-page="guide">
@@ -316,9 +412,10 @@ function Lessons({ post }: { post: Post }) {
         {!move && <span className="guide-how"><KeyText text={t('guide.choose.keys.text')} /></span>}
         <IconButton label={t('guide.pause.action')} icon={<X size={16} aria-hidden="true" />} onClick={() => void say('close')} />
       </header>
-      <div className="guide-page" key={id} data-pad-scroll="">
+      <div className="guide-page" key={attempt} data-pad-scroll="">
         <p className="guide-say" key={title} data-long={title.length > 75 || told || undefined} aria-live="polite">{pieces(title).map((piece, i) => <span key={i} style={{ animationDelay: `${60 + i * letter}ms` }}>{piece}</span>)}</p>
         {!done && note && <p className="guide-note">{note}</p>}
+        {xbox && move && <p className="guide-note">{t('guide.pointer.ready.text')}</p>}
         {!done && has(keys) && <p className="guide-keys"><KeyText text={line(keys)} />{seconds > 0 && <b>{t('guide.seconds.label', { count: seconds })}</b>}</p>}
         {told && <section className="guide-news">
           {now.update.news.map(({ version, words }) => <Fragment key={version}><h2>{t('guide.update.news.title', { version })}</h2>
@@ -326,7 +423,9 @@ function Lessons({ post }: { post: Post }) {
         {id === 'perm' && <ul className="guide-list">{Object.entries(now.permissions).map(([name, state]) => <li key={name} data-on={state === 'authorized' || undefined}>
           <span>{line(`perm.${name}.label`)}</span><span>{state === 'authorized' ? t('guide.on.status') : line(`perm.${name}.text`)}</span></li>)}</ul>}
         {id === 'parts' && !done && <div ref={parts} className="guide-parts" role="group" tabIndex={0} data-pad-widget="" data-pad-hints="" aria-label={t('guide.parts.keys.label')}>
-          {asks.map((ask, i) => <i key={ask.id} data-on={i < asking || undefined} data-now={i === asking || undefined}><PadIcon id={ask.glyph} /></i>)}</div>}
+          {asks.map((ask, i) => <i key={ask.id} data-on={i < asking || undefined} data-now={i === asking || undefined}>
+            <PadIcon id={ask.glyph} motion={ask.id === 'left' ? 'leftStick' : ask.id === 'right' ? 'rightStick' : undefined} />
+          </i>)}</div>}
         {id === 'key' && <ul className="guide-list"><li><span>{t('guide.key.hold.label')}</span><b>{names(now.holdKey)}</b></li><li><span>{t('guide.key.toggle.label')}</span><b>{names(now.toggleKey)}</b></li></ul>}
         {id === 'mic' && now.microphone && <ul className="guide-list"><li><span>{t('guide.mic.own.label')}</span><b>{now.microphone}</b></li><li data-on={now.listening || undefined}><span>{t('guide.mic.system.label')}</span><span>{t(now.listening ? 'guide.mic.system.on.status' : 'guide.mic.system.off.status')}</span></li></ul>}
         {id === 'chrome' && placed && !done && <>{wrong && <Notice>{wrong}</Notice>}<Steps items={[t('extension.step.developer.status'), t('extension.step.drag.status')]} />
@@ -343,8 +442,10 @@ function Lessons({ post }: { post: Post }) {
           <li><span>{t('guide.github.self.login.label')}</span><b>gh auth login</b></li></ul>}
         {id === 'ask' && <ul className="guide-list">{['first', 'second', 'third'].map(name => <li key={name}><span>{line(`ask.example.${name}.text`)}</span></li>)}</ul>}
         {writes && <div className="guide-box" data-pad-frame="" data-pad-keyboard="own"><textarea ref={box} rows={2} data-pad-widget="" aria-label={t('guide.speak.input.label')} value={text} readOnly={done} onChange={event => setText(event.currentTarget.value)}
+          onCompositionStart={() => setComposing(true)}
+          onCompositionEnd={event => { setComposing(false); setText(event.currentTarget.value) }}
           onKeyDown={event => {
-            if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return
+            if (event.key !== 'Enter' || composing || event.nativeEvent.isComposing || event.keyCode === 229) return
             event.preventDefault()
             if (id === 'send' && !done && text.trim()) succeed()
           }} /></div>}
@@ -352,21 +453,29 @@ function Lessons({ post }: { post: Post }) {
         {!done && (asked || copied) && words && <pre className="guide-prompt">{words}</pre>}
       </div>
       <div className="guide-acts" ref={choices}>
-        {done && id !== 'ask' && pick(t('guide.next.action'))}
+        {done && !standalone && id !== 'ask' && pick(t('guide.next.action'))}
+        {(xbox || standalone) && exercises.includes(id) && (done || stuck) &&
+          pick(t('guide.retry.action'), retry, standalone ? 'primary' : 'secondary')}
         {!done && acts[id]}
-        {!done && wrong && prompt && !acts[id] && agent(t('guide.copy.action'))}
+        {!standalone && !done && wrong && prompt && !acts[id] && agent(t('guide.copy.action'))}
       </div>
-      <footer className="guide-foot">
-        <span data-on={done || undefined}>{done ? t('guide.done.status') : told ? <KeyText text={t('guide.update.scroll.keys.text')} /> : waiting}</span>
+      <footer className="guide-foot" data-chapters={showChapters || undefined}>
+        <span data-on={done || undefined}>{done ? t('guide.done.status') : told ? <KeyText text={t('guide.update.scroll.keys.text')} /> : blocked || waiting}</span>
+        {showChapters && <Button kind="quiet" data-pad-back={standalone ? '' : undefined} onClick={list}>
+          {t(standalone && done ? 'guide.chapters.return.action' : 'guide.chapters.action')}
+        </Button>}
         {last() >= 0 && <Button kind="quiet" data-pad-back="" onClick={back}>{t('guide.back.action')}</Button>}
         {news === 'offer' && <><Button kind="quiet" onClick={() => void say('open', 'release')}>{t('guide.update.notes.action')}</Button><Button kind="quiet" onClick={() => void say('update', 'skip')}>{t('guide.update.skip.action')}</Button></>}
         {!done && waits && !stuck && <Button kind="quiet" onClick={fail}>{t('guide.stuck.action')}</Button>}
-        {!done && !linked && !['language', 'hi', 'what', 'seen', 'mic', 'more', 'github', 'update', 'ask'].includes(id) && <Button kind="quiet" onClick={now.alone ? () => void say('extension', 'no') : next}>{t(now.alone ? 'guide.chrome.never.action' : 'guide.skip.action')}</Button>}
+        {!standalone && !done && !linked && !['language', 'hi', 'what', 'seen', 'mic', 'more', 'github', 'update', 'ask'].includes(id) && <Button kind="quiet" onClick={now.alone ? () => void say('extension', 'no') : next}>{t(now.alone ? 'guide.chrome.never.action' : 'guide.skip.action')}</Button>}
       </footer>
     </main>
     {/* In their steps the model is what the pointer has to reach: a press anywhere on it counts. */}
-    <div className="guide-body" data-open={now.open || undefined} data-target={move || undefined} onClick={move && id === 'move' ? succeed : undefined}
-      onContextMenu={move && id === 'right' ? event => { event.preventDefault(); succeed() } : undefined}>
+    <div className="guide-body" data-open={now.open || undefined} data-target={move || undefined}
+      onPointerDown={down} onPointerUp={up} onPointerCancel={cancel} onPointerLeave={cancel}
+      onMouseDown={down} onMouseUp={up} onMouseLeave={cancel}
+      onClick={move && id === 'move' ? event => { if (!event.ctrlKey && event.button === 0) succeed() } : undefined}
+      onContextMenu={move ? event => { event.preventDefault(); if (id === 'right') succeed() } : undefined}>
       <Companion open={now.open} mood={mood} shell={now.shell} light={light} lesson={lesson} />
     </div>
   </div>

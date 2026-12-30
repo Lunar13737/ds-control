@@ -111,6 +111,6 @@ function FilterBench({ model }: Pick<WorkshopContext, 'model'>) {
 }
 
 export const tool: WorkshopTool = {
-  id: 'filter', label: t('workshop.tool.filter.name'), order: 50, slab: noSlab,
+  id: 'filter', label: t('workshop.tool.filter.name'), order: 50, slab: noSlab, dualSenseOnly: true,
   render: ({ model }) => <FilterBench model={model} />,
 }

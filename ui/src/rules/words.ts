@@ -24,7 +24,7 @@ export const keep: Record<string, string[]> = {
   // when it sits between Chinese characters, as App and Mac do.
   // Free Diving (maintainer, 2026-12-23): AIDA's status while its Agent works the computer through dsctl.
   专名: ['Agent', 'AIDA', 'Free', 'Diving'],
-  按键名: ['View', 'Menu', 'LB', 'RB', 'LT', 'RT', 'LS', 'RS', 'L1', 'L2', 'L3', 'R1', 'R2', 'R3', 'PS', 'Create', 'Options', 'Esc', 'Shift', 'Command', 'Option', 'Ctrl', 'Cmd', 'Tab', 'Enter', 'Return', 'Clear', 'Fn', 'Space', 'Delete', 'Alt', 'Num', 'Lock'],
+  按键名: ['Share', 'View', 'Menu', 'LB', 'RB', 'LT', 'RT', 'LS', 'RS', 'L1', 'L2', 'L3', 'R1', 'R2', 'R3', 'PS', 'Create', 'Options', 'Esc', 'Shift', 'Command', 'Option', 'Ctrl', 'Cmd', 'Tab', 'Enter', 'Return', 'Clear', 'Fn', 'Space', 'Delete', 'Alt', 'Num', 'Lock'],
   // TASTE-703: a language's own name, as the language picker shows it (设置 › 通用 › 语言).
   语言名: ['English'],
   单位和格式: ['ms', 'Hz', 'dB', 'dBFS', 'KB', 'KiB', 'MB', 'MiB', 'px', 'mm', 'JSON', 'ZIP', 'zip', 'PNG', 'SVG', 'AHAP', 'PCM', 'wav', 'm4a'],

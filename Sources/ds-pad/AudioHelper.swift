@@ -93,6 +93,7 @@ final class AudioHelper {
     /// Runs the self-check again, off the main thread: at start, on connecting or losing the helper, after an install,
     /// and when the window opens.
     func refreshService() {
+        guard !AppPolicy.localBuild else { return }
         asking.async { [self] in
             let found = selfCheck()
             AppEngine.loop.post { self.settle(found) }
@@ -133,6 +134,9 @@ final class AudioHelper {
     /// Installs the helper if this App has none yet (one password prompt) and connects. Only the packaged App carries
     /// the helper.
     func start() {
+        // There is only one system daemon. A local copy must never remove its
+        // registration, change the installed audio driver or request an installer.
+        guard !AppPolicy.localBuild else { return }
         started = true
         removeLoginItemHelper()
         if selfCheck() == .missing { installUnasked() } else { service = .installed }
@@ -168,7 +172,7 @@ final class AudioHelper {
     /// App's are installed.
     func install() {
         // Never for a translocated temporary copy: that path is gone after the App quits.
-        guard service != .installing, AppInstallation.translocatedOriginal() == nil,
+        guard !AppPolicy.localBuild, service != .installing, AppInstallation.translocatedOriginal() == nil,
               let helper = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("ds-control-audiod").path,
               FileManager.default.isExecutableFile(atPath: helper) else { return }
         service = .installing

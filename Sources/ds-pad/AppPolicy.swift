@@ -1,11 +1,13 @@
 import Foundation
+import DSBase
 
 enum AppPolicy {
-    static let displayName="DS Control Wireless"
+    static let displayName = localBuild ? "DS Control" : "DS Control Wireless"
     /// The App's own name as the system shows it (the bundle's display name, which packaging sets); the fixed name outside
     /// a bundle (`swift run`, tests). SHAPE-09: the window's title and the name in the page's top bar.
     static var appName:String {Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? displayName}
-    static let bundleID="com.lunar13737.ds-control"
+    static let bundleID = localBuild ? AppFolders.localBundleID : "com.lunar13737.ds-control"
+    static var localBuild: Bool { AppFolders.localBuild }
     static let blocked:[String:String] = [
         "--trigger-audition":L10n.t("app.appPolicy.--trigger-audition.name"), "--usage-report":L10n.t("app.appPolicy.--usage-report.name"),
         "--usage-help":L10n.t("app.appPolicy.--usage-help.name"), "--ax-inspect":L10n.t("app.appPolicy.--ax-inspect.name"),

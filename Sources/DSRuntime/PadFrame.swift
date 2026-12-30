@@ -13,8 +13,10 @@ package struct PadFrame {
     package let touch: TouchpadInput.Frame
     package let pressed: Bool
     package let state: InputState
-    package init(sample: DesktopInput.Snapshot, touch: TouchpadInput.Frame, pressed: Bool, state: InputState) {
+    package let isXbox: Bool
+    package init(sample: DesktopInput.Snapshot, touch: TouchpadInput.Frame, pressed: Bool, state: InputState, isXbox: Bool = false) {
         self.sample = sample; self.touch = touch; self.pressed = pressed; self.state = state
+        self.isXbox = isXbox
     }
 
     package static func usbState(_ report: HIDInputReport) -> [UInt8]? {
@@ -49,13 +51,19 @@ package struct PadFrame {
         guard report.result == 0, report.type == .input,
               let bytes=report.transport == .usb ? usbState(report):bluetoothState(report),
               bytes[8] & 15 <= 8, let state=InputReport.parse(bytes) else {return nil}
+        return make(state, touch: report.touchFrame, voiceButton: voiceButton)
+    }
+
+    /// Decoded physical inputs share the binding slots and axes used throughout the desktop runtime.
+    /// Only HID reports go through the byte decoder.
+    static func make(_ state: InputState, touch: TouchpadInput.Frame, voiceButton: String, isXbox: Bool = false) -> Self {
         let mapping=buttonMap
         let voice=voiceButtons[voiceButton]
         let buttons=Set(mapping.compactMap { state.buttons.contains($0.0) && $0.0 != voice ? $0.1:nil })
         let sample=DesktopInput.Snapshot(buttons:buttons,l2:Float(state.l2),r2:Float(state.r2),
             leftX:Float(state.leftX),leftY:Float(-state.leftY),rightX:Float(state.rightX),rightY:Float(-state.rightY),
             l2IsVoice:voiceButton == "l2",r2IsVoice:voiceButton == "r2",actualR3:state.buttons.contains(.r3))
-        return Self(sample:sample,touch:report.touchFrame,pressed:state.buttons.contains(.touchpad),state:state)
+        return Self(sample:sample,touch:touch,pressed:state.buttons.contains(.touchpad),state:state,isXbox:isXbox)
     }
 }
 
@@ -64,9 +72,12 @@ package struct PadFrame {
 package final class PadDevice {
     package let id: UInt64
     package let transport: ControllerTransport
-    package var name: String { "DualSense" }
+    package let isXbox: Bool
+    package var name: String { isXbox ? "Xbox" : "DualSense" }
     package var frame: PadFrame?
-    package init(id: UInt64, transport: ControllerTransport) { self.id=id; self.transport=transport }
+    package init(id: UInt64, transport: ControllerTransport, isXbox: Bool = false) {
+        self.id=id; self.transport=transport; self.isXbox=isXbox
+    }
 }
 
 extension DesktopInput.Snapshot {

@@ -3,8 +3,10 @@ import { hostCapLabel, hostName } from '../../core/hostKeys'
 import { nameForCode, ownCodeBase } from '../../core/keyPlans'
 import { keyLabelForKeyCode, macosKeyCodeFor, supportedKeyboardEventCodes } from '../../core/macosKeyCodes'
 import { t } from '../../i18n'
+import { isXbox } from '../../core/controllerFamily'
+import type { PadKeyId } from './KeyGlyph'
 
-export interface SymbolInfo { label: string; alias?: string; icon?: string }
+export interface SymbolInfo { label: string; alias?: string; icon?: string; pad?: PadKeyId }
 const ps = (name: string) => `playstation/${name}.svg`
 const km = (name: string) => `keyboard-mouse/${name}.svg`
 
@@ -32,10 +34,20 @@ const aliases: Partial<Record<ControllerInputId, string>> = {
   leftStickUp: 'Left Stick Up', leftStickDown: 'Left Stick Down', leftStickLeft: 'Left Stick Left', leftStickRight: 'Left Stick Right',
   rightStickUp: 'Right Stick Up', rightStickDown: 'Right Stick Down', rightStickLeft: 'Right Stick Left', rightStickRight: 'Right Stick Right',
 }
+const xboxKeys: Partial<Record<ControllerInputId, PadKeyId>> = {
+  buttonA: 'cross', buttonB: 'circle', buttonX: 'square', buttonY: 'triangle',
+  dpadUp: 'up', dpadDown: 'down', dpadLeft: 'left', dpadRight: 'right',
+  leftShoulder: 'l1', rightShoulder: 'r1', leftTrigger: 'l2', rightTrigger: 'r2',
+  leftStickClick: 'l3', rightStickClick: 'r3', view: 'create', menu: 'options',
+  // The legacy "share" input in the UI contract is an alias of Create/View.
+  // The Xbox Share press arrives on the shared touchpad press slot.
+  touchpad: 'touchpad', share: 'create', home: 'ps',
+}
 export function inputSymbol(id: string, fallback = id): SymbolInfo {
   // Own-property lookup keeps unknown IDs (including Object prototype names) literal.
   if (!Object.hasOwn(inputDisplayNames, id)) return { label: fallback }
   const input = id as ControllerInputId
+  if (isXbox()) return { label: inputDisplayNames[input], pad: xboxKeys[input] }
   return { label: inputDisplayNames[input], alias: aliases[input], icon: controllerIcons[input] }
 }
 export function slotSymbol(id: string, fallback: string): SymbolInfo {

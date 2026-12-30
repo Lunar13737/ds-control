@@ -5,6 +5,7 @@
 import { mix, WHITE } from '../theme/color'
 import { softEdge } from './softEdge'
 import keyTable from '../components/input-icons/keys.json'
+import { xboxPath } from '../components/input-icons/xboxGlyph'
 import { shorten } from './shorten'
 
 export type Box = [x: number, y: number, width: number, height: number]
@@ -42,6 +43,18 @@ function make<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, name
 const icons = keyTable.keys as Record<string, { icon?: string }>
 /** A controller key as its icon, in the text colour around it (keys.css). */
 function keyIcon(doc: Document, key: string): HTMLElement[] {
+  if (window.__dsXbox === true) {
+    const outline = xboxPath(key)
+    if (!outline) return []
+    const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path')
+    svg.setAttribute('viewBox', '0 0 24 24')
+    path.setAttribute('d', outline)
+    svg.append(path)
+    const cap = make(doc, 'span', 'padicon', {}, svg)
+    cap.dataset.xbox = ''
+    return [cap]
+  }
   const icon = icons[key]?.icon
   if (!icon) return []
   const mask = `url("${new URL(`${import.meta.env.BASE_URL}input-icons/playstation/${icon}.svg`, document.baseURI).href}")`
@@ -222,7 +235,7 @@ export class Part<K extends Kind = Kind> {
   show(content: Contents[K] | null): [number, number] | null {
     if (!content) { this.sheet.replaceChildren(); this.draw = undefined; this.shown = ''; return null }
     this.draw ??= makers[this.kind](this.sheet, this.sheet.ownerDocument)
-    const text = JSON.stringify(content), same = text === this.shown
+    const text = JSON.stringify([window.__dsXbox === true, content]), same = text === this.shown
     if (!same) { this.measured = this.draw(content); this.shown = text }
     // Once more each time: a font or an icon may have come since.
     return this.measured ? [this.measured.offsetWidth, this.measured.offsetHeight] : null

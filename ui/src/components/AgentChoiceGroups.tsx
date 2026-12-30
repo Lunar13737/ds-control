@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import type { AidaOptionsState } from '../contracts/agent'
 import type { DSControlModel } from '../hooks/useDSControl'
 import { usePhysicalConfirm } from '../hooks/usePhysicalConfirm'
+import { useXbox } from '../core/controllerFamily'
 import { Button, FieldError, Hint, LayerRow, Notice, OpenRow, OptionGroup, PhysicalConfirmPad, Row, Rows, TextField } from '../blocks'
 import { NativeError } from '../bridge'
 import { t } from '../i18n'
@@ -13,6 +14,7 @@ import { openSettings } from '../settings/open'
 import { AgentChoice, tidyAgentName } from './AgentChoice'
 
 export function AidaAgentGroup() {
+  const xbox = useXbox()
   const client = useBridge(), cue = usePadCue()
   const [state, setState] = useState<AidaOptionsState | null>(null)
   const [problem, setProblem] = useState<string | null>(null), [misplaced, setMisplaced] = useState<string | null>(null)
@@ -35,6 +37,7 @@ export function AidaAgentGroup() {
   }
   const agent = state.agent ?? state.agents[0]?.id ?? '', options = state.options[agent]
   return <OptionGroup title={t('agent.aida.title')}>
+    {xbox && <Hint>{t('xbox.standard.agent.hint')}</Hint>}
     <AgentChoice key={agent} setting="agent.aida" agents={state.agents} agent={agent} model={options?.model ?? null} effort={options?.effort ?? null}
       onAgent={id => change({ agent: id })} onOptions={next => change({ ...next, forAgent: agent })} />
     {problem && <Notice tone="error">{problem}</Notice>}

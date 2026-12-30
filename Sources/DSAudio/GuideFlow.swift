@@ -28,7 +28,9 @@ package final class GuideFlow {
     /// What is true now: cheap, read four times a second while the guide is in view.
     package struct Facts: Equatable {
         /// The controller is connected.
-        package var pad = false
+        package var pad = false, xbox = false
+        /// Empty when the controller is free to move and click the pointer.
+        package var pointerBlock = ""
         /// Each permission this system asks for, as the status names it (`authorized`, `denied`, `needsRestart`…).
         package var permissions: [String: String] = [:]
         /// DS Control's window is in front; a note is being recorded; the floating keyboard is open; the real AIDA is open.
@@ -49,9 +51,11 @@ package final class GuideFlow {
         package var update = UpdateFlow.State()
         package init() {}
         var object: [String: Any] {
-            ["pad": pad, "permissions": permissions, "app": app, "recording": recording, "keyboard": keyboard, "aida": aida,
+            var result: [String: Any] = ["pad": pad, "xbox": xbox, "permissions": permissions, "app": app, "recording": recording, "keyboard": keyboard, "aida": aida,
              "picking": picking, "front": front, "microphone": microphone, "listening": listening, "linked": linked, "outdated": outdated,
              "holdKey": holdKey, "toggleKey": toggleKey, "driver": driver, "driverResult": driverResult, "update": update.object]
+            if !pointerBlock.isEmpty { result["pointerBlock"] = pointerBlock }
+            return result
         }
     }
     /// What takes files to find out: read off the engine, and again and again only in the steps that wait for it.
@@ -117,6 +121,10 @@ package final class GuideFlow {
     static let pointing: Set<String> = ["move", "right"]
     /// The step that asks for one key after another: none of them does anything else meanwhile.
     static let practising = "parts"
+    /// Replayable controller exercises. Setup and sign-in stay in the first-run guide.
+    private static let lessons: Set<String> = [
+        "parts", "move", "right", "speak", "send", "edit", "apps", "zoom", "memo", "keyboard", "reach", "call",
+    ]
 
     /// The first question of all, before anything is said: only on a computer new to DS Control, and only until it is answered.
     static let language = "language"
@@ -128,6 +136,15 @@ package final class GuideFlow {
     private let port: Port, local: LocalStore
     private let surface: GuideSurface
     package private(set) var visible = false
+    /// A pointer lesson needs the desktop even if another DS Control window can
+    /// still take navigation. It never enables the desktop or grants access.
+    package private(set) var practisingPointer = false
+    package var onPointerChanged: () -> Void = {}
+    package var onChapters: () -> Void = {}
+    /// One request can go through several exercises. Replaying the same one
+    /// explicitly must also restart it in a page that is already loaded.
+    private var practice: (start: String, step: String)?
+    private var practiceEpoch = 0
     /// Put away by L1 + R1 in the step that teaches it.
     private var tucked = false
     private var ready = false, pagePad = false, held: [String] = [], hold: Cancellation?, facts = Facts(), found = Found(), watch: Cancellation?, search: Cancellation?, searching = false
@@ -145,7 +162,7 @@ package final class GuideFlow {
 
     // MARK: How far
 
-    private var step: String { aside ?? local.value(Self.section, "step") as? String ?? "" }
+    private var step: String { practice?.step ?? aside ?? local.value(Self.section, "step") as? String ?? "" }
     private var state: String { local.value(Self.section, "state") as? String ?? "" }
     /// The step without what the page keeps behind it (`doubao+`: the user knows the controller).
     private var at: String { String(step.prefix { $0 != "+" }) }
@@ -158,13 +175,25 @@ package final class GuideFlow {
     }
     /// From the settings: from where it was put away, or, once finished, from the beginning.
     package func open() {
-        aside = nil
+        practice = nil; aside = nil
         if state == "done" { local.set(Self.section, "step", nil) }
         local.set(Self.section, "state", "on")
         tucked = false
         // Put away, or the app closed, over the question: it is asked again.
         if at == Self.language { asks = !port.languageChosen() }
         show()
+    }
+    /// Bring back the current lesson without restarting the first-run guide.
+    package func focus() { if visible { surface.focus() } }
+    /// A temporary lesson never writes the first-run position, even when
+    /// requested while the original guide is still in progress.
+    @discardableResult package func practise(_ step: String) -> Bool {
+        guard Self.lessons.contains(step), aside == nil else { return false }
+        practiceEpoch += 1
+        practice = (step, step)
+        tucked = false
+        show()
+        return true
     }
     /// Reach was asked for in a browser without its extension: the step that installs it, by itself. Once in a run of the
     /// app, and never again once the user has said so; the browser may only just have started, so it is looked at again first.
@@ -214,24 +243,29 @@ package final class GuideFlow {
         visible = true
         surface.show()
         facts = truth()
+        updatePointer()
         push()
         watch?.cancel(); watch = AppEngine.loop.schedule(after: 0.25, repeating: 0.25) { [weak self] in self?.read() }
         search?.cancel(); search = AppEngine.loop.schedule(after: 2, repeating: 2) { [weak self] in
             if let self, visible, Self.looking.contains(at) { lookInStep() }
         }
-        hold?.cancel(); hold = AppEngine.loop.schedule(after: 0.03, repeating: 0.03) { [weak self] in self?.feel() }
-        look(); askGitHub()
+        hold?.cancel(); hold = AppEngine.loop.schedule(after: 0.03, repeating: 0.03) { [weak self] in self?.observeInput() }
+        if practice == nil { look(); askGitHub() }
     }
     private func hide() {
         visible = false
         hold?.cancel(); hold = nil
-        surface.hide(); push()
+        surface.hide()
+        updatePointer()
+        reportHeld([])
+        push()
         search?.cancel(); search = nil
         if !tucked { watch?.cancel(); watch = nil }
     }
     private func end(_ state: String) {
         guard visible || tucked else { return }
         tucked = false
+        if practice != nil { putAway(); return }
         let alone = aside != nil
         // Put away while it loads: it was not to be, then.
         if aside == Self.newer { _ = port.update("closed") }
@@ -240,6 +274,13 @@ package final class GuideFlow {
         port.cue(state == "done" ? "page-tutorial-clear" : "aida-close")
         hide()
         port.asked()
+    }
+    /// Returning to the chapter list leaves even an unfinished language
+    /// question untouched. Hide before handing the keyboard to another window.
+    private func putAway() {
+        port.cue("aida-close")
+        hide()
+        practice = nil
     }
     /// Esc, the window's own close button.
     package func close() { end("away") }
@@ -253,22 +294,44 @@ package final class GuideFlow {
 
     // MARK: The controller
 
+    private func updatePointer(completed: Bool = false) {
+        let needed = visible && ready && !completed && Self.pointing.contains(at)
+        guard needed != practisingPointer else { return }
+        practisingPointer = needed
+        onPointerChanged()
+    }
+
     /// What of the controller is the page's now (`InputCoordinator.aidaReach`): its choices are made with it, as in AIDA's chat.
     package var reach: AidaKeys.Reach {
-        guard visible, ready, pagePad, surface.keyboard, !Self.pointing.contains(at) else { return .away }
+        guard visible, ready, pagePad, surface.keyboard, !practisingPointer else { return .away }
         return at == Self.practising ? .all : .page
     }
     package func pad(_ message: PadMessage) { if ready { surface.call("window.__dsControl?.receive", message.object) } }
-    /// AIDA's body wears the keys the user presses, and the step that asks for keys goes by them.
-    private func feel() {
-        guard ready else { return }
-        let now = port.held()
-        if now != held { held = now; surface.call("window.__dsGuide?.held", now) }
+    /// GameController can deliver a down and an up in the same queue drain.
+    /// Observe each physical change, retaining the timer for HID and disconnects.
+    package func observeInput() {
+        guard visible, ready else { return }
+        reportHeld(port.held())
+    }
+    private func reportHeld(_ now: [String]) {
+        guard ready, now != held else { return }
+        held = now
+        surface.call("window.__dsGuide?.held", now)
     }
 
     // MARK: What is true
 
-    private func truth() -> Facts { var now = port.facts(); now.front = surface.keyboard; return now }
+    private func truth() -> Facts {
+        var now = port.facts()
+        now.front = surface.keyboard
+        if now.xbox {
+            // Only the Sony HID and microphone paths need these. Re-read
+            // the original values when another controller becomes active.
+            now.permissions.removeValue(forKey: "inputMonitoring")
+            now.permissions.removeValue(forKey: "bluetoothAudio")
+        }
+        return now
+    }
     private func read() {
         let now = truth()
         guard now != facts else { return }
@@ -302,24 +365,39 @@ package final class GuideFlow {
     // MARK: The page
 
     /// The page started over.
-    package func reloaded() { ready = false; pagePad = false; held = [] }
+    package func reloaded() {
+        ready = false; pagePad = false; held = []
+        updatePointer()
+    }
     package func receive(_ message: [String: Any], reply: @escaping (Any?, String?) -> Void) {
         let text = message["text"] as? String ?? ""
         switch message["type"] as? String {
-        case "ready": ready = true; push()
+        case "ready":
+            if !ready { ready = true; updatePointer() }
+            push()
         case "step":
-            guard (1...24).contains(text.count), text.allSatisfy({ $0.isASCII && ($0.isLetter || $0 == "+") }) else { reply(nil, "bad message"); return }
-            if aside == nil, text != step { local.set(Self.section, "step", text) }
+            guard visible, (1...24).contains(text.count), text.allSatisfy({ $0.isASCII && ($0.isLetter || $0 == "+") }) else { reply(nil, "bad message"); return }
+            if practice != nil {
+                let id = text.hasSuffix("+") ? String(text.dropLast()) : text
+                guard Self.lessons.contains(id) else { reply(nil, "bad message"); return }
+                practice?.step = text
+            } else if aside == nil, text != step {
+                local.set(Self.section, "step", text)
+            }
+            updatePointer() // Includes an explicit retry of the same target.
             if Self.looking.contains(at) { lookInStep() }
-        case "focus": if visible { surface.focus() }
+        case "focus": focus()
+        case "chapters":
+            guard visible, aside == nil else { reply(nil, "bad message"); return }
+            putAway(); onChapters()
         case "close", "cancel": close()
         case "done": end("done")
         case "open":
             if let place = Place(rawValue: text) { port.open(place) }
-            else if let link = Self.links[text].flatMap(URL.init(string:)) { port.link(link) }
+            else if practice == nil, let link = Self.links[text].flatMap(URL.init(string:)) { port.link(link) }
             else { reply(nil, "bad message"); return }
         case "language":
-            guard asks, Self.languages.contains(text) else { reply(nil, "bad message"); return }
+            guard practice == nil, asks, Self.languages.contains(text) else { reply(nil, "bad message"); return }
             port.choose(text) { [weak self] kept in
                 guard let self, kept else { reply(nil, "cannot"); return }
                 asks = false
@@ -331,9 +409,10 @@ package final class GuideFlow {
             }
             return
         case "driver":
-            guard ["install", "restart"].contains(text) else { reply(nil, "bad message"); return }
+            guard practice == nil, ["install", "restart"].contains(text) else { reply(nil, "bad message"); return }
             port.driver(text); read()
         case "extension":
+            guard practice == nil else { reply(nil, "bad message"); return }
             if text == "no" { if renewing { local.set(Self.section, "extensionUpdate", renewed) } else { local.set(Self.section, "extension", "no") }; close() }
             else if !["install", "update"].contains(text) { reply(nil, "bad message"); return }
             else if !(text == "update" ? port.updateExtension() : port.installExtension()) { reply(nil, "cannot"); return }
@@ -342,12 +421,15 @@ package final class GuideFlow {
             guard port.update(text) else { reply(nil, "cannot"); return }
             if text == "install" { read() } else { close() }
         case "agent":
-            guard found.agents.contains(text) else { reply(nil, "bad message"); return }
+            guard practice == nil, found.agents.contains(text) else { reply(nil, "bad message"); return }
             AidaSettings(local: local).set(agent: text)
-        case "relaunch": guard port.relaunch() else { reply(nil, "cannot"); return }
+        case "relaunch": guard practice == nil, port.relaunch() else { reply(nil, "cannot"); return }
         // `PageBridge.pageHaptics`: a step begins, is done, did not work; the guide is over.
         case "cue":
             guard PageBridge.pageHaptics.contains(text) else { reply(nil, "bad message"); return }
+            // Only the page can tell whether the click actually landed on
+            // its target. A physical A or B edge alone must never pass.
+            if practisingPointer && text == "tutorial-success" { updatePointer(completed: true) }
             port.cue("page-" + text)
         case "padCue":
             guard let payload = message["payload"] as? [String: Any], Set(payload.keys) == PadRequests.types["padCue"] else { reply(nil, "bad message"); return }
@@ -365,7 +447,11 @@ package final class GuideFlow {
         var state = facts.object
         state.merge(["open": visible, "step": step, "system": KeyCatalog.System.current == .win ? "win" : "mac",
                      "shell": port.shell(), "document": port.document, "doubao": found.doubao, "agents": found.agents, "github": github,
-                     "browser": found.browser, "folder": found.folder, "alone": aside != nil, "asks": asks] as [String: Any]) { $1 }
+                     "browser": found.browser, "folder": found.folder, "alone": aside != nil, "asks": practice == nil && asks] as [String: Any]) { $1 }
+        if let practice {
+            state["practice"] = practice.start
+            state["practiceEpoch"] = practiceEpoch
+        }
         surface.call("window.__dsGuide?.update", state)
     }
 

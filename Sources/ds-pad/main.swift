@@ -51,10 +51,13 @@ import IOKit.hid
 import PlatformHost
 
 setvbuf(stdout, nil, _IOLBF, 0)
+MainActor.assumeIsolated { XboxIntegration.diagnosticsIfRequested() }
+let checkXboxLaunch:Bool = AppPolicy.localBuild && Configuration.launchArguments.contains("--show-xbox")
 DualSenseHID.wire()
 let appMode:AppMode?=AppMode.bootstrap()
 // TASTE-902: Input Monitoring at launch; given later, only a new process can read the controller.
 AppSystemAccess.inputMonitoringAtLaunch=CGPreflightListenEventAccess()
+AppSystemAccess.trustedAtLaunch=AXIsProcessTrusted()
 
 // MARK: - 参数
 // Every global here says its type: the other files read some of them, and one the compiler has to work out through
@@ -94,6 +97,9 @@ func value(of flag: String) -> String? {
 let options: LaunchOptions = LaunchOptions(arguments: args, app: appMode != nil)
 let buttonName: String = options.voiceButton
 let dryRun: Bool = args.contains("--dry-run")
+let xboxPanel: XboxIntegration? = MainActor.assumeIsolated {
+    XboxIntegration(disabled: appMode == nil || dryRun || args.contains("--no-desktop"))
+}
 // CFG-CORE: these settings are in the configuration (`dictation`, `light`, `haptics`); the flags above override them for
 // one launch (`Configuration.launchFlags`). Read where used, so a changed configuration applies at once.
 var useHaptics: Bool { Configuration.live.haptics.enabled }
@@ -111,6 +117,7 @@ let source: CGEventSource? = CGEventSource(stateID: .hidSystemState)
 // Voice-only mode also uses the shared Return sender without Desktop.install.
 Desktop.dryRun=dryRun
 Desktop.coordinator.keyboard.dryRun=dryRun
+if AppPolicy.localBuild { MicrophoneLock.shared.localInputOnly = true }
 let appSettings:AppSettings? = appMode.map { _ in
     // CFG-CORE: the UserDefaults settings move into the configuration and local.json, once.
     return AppSettings.open(configurationResolution,arguments:args,writer:ConfigurationStore.appBuild,local:.shared,secrets:UserDefaults.standard,move:.here({path,transaction in
@@ -134,12 +141,13 @@ let postVoiceKey:(Configuration.KeyPlan,Bool) throws -> Void={plan,down in
     }
     guard let event=Desktop.VoiceKeyOutput.event(plan:plan,pressed:down,source:source) else {throw VoiceOutputError.construction}
     try Desktop.submit(event)
+    if connection.xboxActive { XboxOutputObservation.voice(down) }
 }
 let voiceKeyOutput:Desktop.VoiceKeyOutput=Desktop.VoiceKeyOutput(plan:{Desktop.session.configuration.macros["dictation"]},post:postVoiceKey)
 let toggleKeyOutput:Desktop.VoiceKeyOutput=Desktop.VoiceKeyOutput(plan:{Desktop.session.configuration.macros["dictation_toggle"]},post:postVoiceKey)
 // ONE-APP: what this Mac hands to the application. Speaking, the connection, the light, the coils and the handoff are put
 // together in DSApp (PadSession), once for both systems.
-let audioHelper: Part<AudioHelperParts> = appMode == nil ? .absent(because:"the bare command line leaves it to the App") : .here(.init(
+let audioHelper: Part<AudioHelperParts> = appMode == nil || AppPolicy.localBuild ? .absent(because:"the command line and local build leave system audio untouched") : .here(.init(
     presence:{AudioHelper.shared.setPresence($0)},quietRadio:{AudioHelper.shared.quietRadio($0)},start:{ lease in
         AudioHelper.shared.log={ say("🎙 \($0)") }
         AudioHelper.shared.onLease={ lease($0,$1) }
@@ -156,11 +164,12 @@ let appParts:AppParts=AppParts(controller:DualSenseHID.parts,voice:.init(
     meter:.init(start:{VoiceLevel.shared.start()},stop:{VoiceLevel.shared.stop()},
                 level:{VoiceLevel.shared.running ? VoiceLevel.shared.level:nil},configure:{VoiceLevel.shared.apply($0)}),
     tail:{0},   // the plug-in's 40 ms and a network are within the key's own release delay
-    bluetooth:appMode != nil ? .helper(AudioHelper.shared):.none,usbMicrophone:{try HandoffMicrophone.open($0)},helper:audioHelper))
+    bluetooth:appMode != nil && !AppPolicy.localBuild ? .helper(AudioHelper.shared):.none,usbMicrophone:{try HandoffMicrophone.open($0)},helper:audioHelper))
 let pad:PadSession=PadSession(parts:appParts,options:options,configuration:Configuration.startup.configuration,say:say)
 let connection:ConnectionRuntime=pad.connection,feedback:DesktopFeedback=pad.feedback
 
 func releaseAndExit() {
+    MainActor.assumeIsolated { xboxPanel?.finish() }
     if let appRun {
         // While the controller can still be written to: it takes its light off again.
         agentStatus?.stop()
@@ -181,12 +190,14 @@ guard PadFrame.voiceButtons[buttonName] != nil else {
 
 // MARK: - 启动
 
-// The one GameController use left: DS Control owns every control, so macOS's own controller shortcuts are switched
+// On Sony controllers, DS Control owns every control, so macOS's own controller shortcuts are switched
 // off for all of them (PS: Launchpad / Game Overlay; Create: screenshot or screen recording; hardware 2026-11-19:
 // microphone frames read as button state double-pressed Create and asked to record the screen). macOS still sees the
 // input, so its idle timer keeps working (V6a). Input itself comes from HID.
 GCController.shouldMonitorBackgroundEvents = true
 func optOutOfSystemGesture(_ controller: GCController) {
+    // The Xbox panel gives the device back to games, including system gestures.
+    guard !(controller.extendedGamepad is GCXboxGamepad), controller.productCategory != GCProductCategoryXboxOne else { return }
     for element in controller.physicalInputProfile.allElements { element.preferredSystemGestureState = .disabled }
     controller.extendedGamepad?.buttonHome?.preferredSystemGestureState = .disabled
     controller.extendedGamepad?.buttonOptions?.preferredSystemGestureState = .disabled
@@ -212,7 +223,7 @@ if args.contains("--list-mics") {
 
 say(L10n.t("app.main.started.status", ["gapMs": options.gap, "dryRun": dryRun ? "(dry-run)" : ""]))
 
-if appMode != nil { LocalNetworkAccess.shared.start() }
+if appMode != nil && !AppPolicy.localBuild { LocalNetworkAccess.shared.start() }
 
 if let directory = agentStatusDirectory {
     let runtime = AgentStatusRuntime(connection: connection, voice: pad.voice, coordinator: Desktop.coordinator,
@@ -259,18 +270,24 @@ let appRun:AppRun? = {
 }()
 // Without the App only the controller runs, and the picking.
 let agentPicking:AgentPicking? = appRun == nil ? AgentPicking(.thisMac,browsers:.thisMac,session:pad):nil
-let appMenu:AppMenu? = appRun.flatMap {run in appMode.map {mode in
-    AppMenu(mode:mode,model:run.menu,cleanup:releaseAndExit,openWindow:{run.page.window.show()},uiAvailable:{run.page.window.available})
-}}
+let appMenu:AppMenu? = MainActor.assumeIsolated { appRun.flatMap {run in appMode.map {mode in
+    AppMenu(mode:mode,model:run.menu,cleanup:releaseAndExit,openWindow:{run.page.window.show()},
+        uiAvailable:{run.page.window.available},xbox:xboxPanel)
+}}}
 if let appMenu {app.delegate=appMenu}
-if appMenu != nil {
+if appMenu != nil && !AppPolicy.localBuild {
     AppUpdate.watch(relaunch:{_=AppSystemAccess().relaunch()},quit:{PlatformHost.quit()},log:{say($0)})
 }
 // The menu bar icon is all that shows, unless a restart asks for the window.
 let showWindow:Bool=getenv("DS_CONTROL_SHOW_WINDOW") != nil
 unsetenv("DS_CONTROL_SHOW_WINDOW")
 if let appRun {
-    appRun.start(usage:usageOptions,budget:.init(dataBytes:1048576),background:!showWindow)
+    MainActor.assumeIsolated {
+        xboxPanel?.start(openMain: { appRun.page.window.show() }, report: checkXboxLaunch ? appMode?.logDirectory : nil)
+        appRun.guide?.onChapters = { MainActor.assumeIsolated { xboxPanel?.showChapters() } }
+    }
+    appRun.start(usage:usageOptions,budget:.init(dataBytes:1048576),background:!(showWindow || checkXboxLaunch),
+                 preferMainWindow:checkXboxLaunch)
 } else {
     UsageRuntime.start(options:usageOptions,budget:nil) {
         SessionAvailability.shared.start()

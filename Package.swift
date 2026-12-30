@@ -94,7 +94,7 @@ let ahapTestsOnTheApp = ["AHAPCommandTests.swift", "AHAPConverterTests.swift", "
 // Not portable yet (P1 moves these up one by one), and what stays on macOS.
 targets += [
     .target(name: "PlatformXboxMac", dependencies: ["PAL"]),
-    .executableTarget(name: "XboxDesk", dependencies: ["XboxCore", "PlatformXboxMac", "PAL"], exclude: ["HUD.json", "Assistant.json", "Overlays.json"]),
+    .target(name: "XboxDesk", dependencies: ["XboxCore", "PlatformXboxMac", "PAL"], exclude: ["HUD.json", "Assistant.json", "Overlays.json"]),
     .testTarget(name: "XboxTests", dependencies: ["XboxCore", "PlatformXboxMac", "PAL", "XboxDesk"]),
     .testTarget(name: "AHAPConversionTests", dependencies: ["AHAPConversion", "ds-pad"], path: "Tests/AHAPConversionTests"),
     // dsctl's packaging tests lay the program out the way scripts/package-app.sh does (an .app's folders, a shell
@@ -116,7 +116,7 @@ targets += [
     // 手柄办公控制:按住说话(豆包)+ 灯条随人声 + 鼠标 / 滚动 / 回车 / 切窗口
     .executableTarget(
         name: "ds-pad",
-        dependencies: ["DSConfig", "VoiceCoil", "PadAudioShared", "PadCodec", "WebWire", "AHAPConversion",   // CFG-HAPTIC: AHAP cue layers (maintainer 2026-11-24)
+        dependencies: ["XboxDesk", "PlatformXboxMac", "DSConfig", "VoiceCoil", "PadAudioShared", "PadCodec", "WebWire", "AHAPConversion",   // CFG-HAPTIC: AHAP cue layers (maintainer 2026-11-24)
                        "DSBase", "DSProtocol", "PAL", "DSRuntime", "PlatformMac", "PlatformHost", "HandoffProtocol", "PickCore", "DSAudio", "DSApp"],   // XP-102; PlatformHost XP-109; XP-115; XP-113; XP-110
         path: "Sources/ds-pad"
     ),
