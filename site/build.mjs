@@ -10,6 +10,7 @@ rmSync(out, { recursive: true, force: true }); mkdirSync(join(out, 'show/lab'), 
 const read = f => readFileSync(f, 'utf8'), swap = (text, from, to, file) => { if (!text.includes(from)) throw new Error(`${file} 变了，找不到：${from}`); return text.replace(from, () => to) }
 
 for (const f of ['index.html', 'site.css', 'site.js', 'words.js', 'fonts.css']) cpSync(join(here, f), join(out, f))
+cpSync(join(here, 'icons'), join(out, 'icons'), { recursive: true }) // node site/icons.mjs 生成
 for (const f of ['fonts', 'sound']) for (const n of readdirSync(join(here, f))) cpSync(join(here, f, n), join(out, f === 'sound' ? n : join(f, n)))
 writeFileSync(join(out, 'texts.js'), `export const guide = ${read(join(here, 'guide.json'))}\nexport const asks = ${read(join(root, 'docs/agent-prompts.json'))}\n`)
 
@@ -44,6 +45,7 @@ const parts = [
 writeFileSync(join(out, 'licenses.html'), `<!doctype html>
 <html lang="zh-Hans">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>素材与许可 · Assets and licenses</title>
+<link rel="icon" href="icons/icon-96.png" type="image/png" sizes="96x96"><link rel="icon" href="icons/icon.svg" type="image/svg+xml" sizes="any">
 <style>body { max-width: 760px; margin: 0 auto; padding: 48px 20px 80px; font: 17px/1.7 system-ui, sans-serif; color: #0b1026; background: #fff; } h1 { font-size: 32px; line-height: 1.2; } h2 { margin: 40px 0 4px; font-size: 21px; } p { margin: 0; } a { color: #0062f2; } summary { cursor: pointer; margin-top: 8px; } pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; background: #f2f4f8; padding: 16px; }</style>
 <p>${link('← DS Control', './')}</p>
 <h1>素材与许可<br>Assets and licenses</h1>
