@@ -109,7 +109,8 @@ package struct ToolSkill {
     }
     /// Whether the Agent itself is here: its folder, and its command or app.
     package func here(_ agent: Agent) -> Bool {
-        exists(agent.folder) && (agent.commands.contains { commands.path($0, extra: agent.extra) != nil } || agent.apps.contains(where: commands.app))
+        exists(agent.folder) && (agent.commands.contains { commands.path($0, extra: agent.extra) != nil } || agent.apps.contains(where: commands.app)
+            || AgentPrograms.path(agent.id, commands) != nil)
     }
 
     func exists(_ relative: String) -> Bool { FileManager.default.fileExists(atPath: home.appendingPathComponent(relative).path) }

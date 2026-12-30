@@ -11,7 +11,7 @@ extension BridgeContract {
         .mac: [.primary: "⌘", .control: "⌃", .alt: "⌥", .shift: "⇧", .fn: "fn", .capsLock: "caps"],
         .win: [.primary: "Ctrl", .control: "Ctrl", .alt: "Alt", .shift: "⇧", .system: "Win", .capsLock: "caps"],
     ]
-    /// Every request the page may send (120): its domain, required and optional payload fields.
+    /// Every request the page may send (121): its domain, required and optional payload fields.
     package static let requests: [String: Request] = [
         "agentSkill": Request(domain: "Agent", required: ["action"], optional: []),
         "agentPermissions": Request(domain: "AgentPick", required: ["action"], optional: []),
@@ -59,6 +59,7 @@ extension BridgeContract {
         "revealMemo": Request(domain: "Memo", required: ["name"], optional: []),
         "revealMemoFolder": Request(domain: "Memo", required: [], optional: []),
         "saveMemo": Request(domain: "Memo", required: ["name", "title", "tags", "text", "modified"], optional: []),
+        "setAgentProgram": Request(domain: "Memo", required: ["agent"], optional: ["path"]),
         "setMemoFolder": Request(domain: "Memo", required: [], optional: []),
         "trashMemo": Request(domain: "Memo", required: ["name"], optional: []),
         "memoOriginal": Request(domain: "MemoTidy", required: ["name"], optional: []),

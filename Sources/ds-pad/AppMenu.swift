@@ -55,6 +55,11 @@ struct AppSystemAccess {
         let panel=NSOpenPanel();panel.canChooseDirectories=true;panel.canChooseFiles=false;panel.canCreateDirectories=true;panel.prompt=L10n.t("app.appMenu.chooseFolder.action")
         return panel.runModal() == .OK ? panel.url:nil
     }
+    /// An app counts as one file here; a command in a hidden folder (`~/.local/bin`) is shown too.
+    var chooseProgram:()->URL? = {
+        let panel=NSOpenPanel();panel.canChooseFiles=true;panel.canChooseDirectories=false;panel.showsHiddenFiles=true;panel.prompt=L10n.t("app.appMenu.chooseProgram.action")
+        return panel.runModal() == .OK ? panel.url:nil
+    }
     var openFile:()->Data? = {
         let panel=NSOpenPanel();panel.allowedContentTypes=[.json];panel.allowsMultipleSelection=false
         guard panel.runModal() == .OK,let url=panel.url,

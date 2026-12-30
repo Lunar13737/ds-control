@@ -11,6 +11,8 @@ package struct AgentCommands {
                                   "~/.bun/bin", "~/.volta/bin"]
 
     package var home: URL
+    /// Where the user said an Agent's program is, by the Agent's id (`AgentPrograms.chosen`): asked before everything else.
+    package var chosen: [String: String] = [:]
     /// Whether an executable file, or an app bundle, is at this path.
     package var found: (String) -> Bool
     /// Asked last: this system's own way to a command (PlatformHost).

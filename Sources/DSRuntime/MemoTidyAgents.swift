@@ -92,6 +92,8 @@ package struct MemoTidyAgents {
     package var closed: Set<String> = []
     /// Agents DS Control cannot start on this system yet.
     package var elsewhere: Set<String> = []
+    /// Where the user said each one's program is (`AidaSettings.programs`).
+    package var chosen = LocalStore.programs.withLock { $0 }
     /// Whether the App can start the command it found.
     package var usable: (String) -> Bool = { _ in true }
     package var log: (String) -> Void = { _ in }
@@ -168,10 +170,24 @@ package struct MemoTidyAgents {
     /// The command's path, nil when it is in none of its places.
     package func path(_ id: String) -> String? {
         guard let agent = Self.known.first(where: { $0.id == id }) else { return nil }
-        let commands = AgentCommands(home: home, found: isExecutable)
+        var commands = AgentCommands(home: home, found: isExecutable)
+        commands.chosen = chosen
         let found = agent.gated ? AgentPrograms.path(id, commands)
-            : commands.path(agent.command, extra: agent.extra.map { home.appendingPathComponent($0).path })
+            : AgentPrograms.chosen(id, commands) ?? commands.path(agent.command, extra: agent.extra.map { home.appendingPathComponent($0).path })
         return found.flatMap { usable($0) ? $0 : nil }
+    }
+    /// The Agent's program at a place the user gave, one the App can start.
+    package func program(_ id: String, at given: String) -> String? {
+        let found = isExecutable ?? { path in
+            var folder: ObjCBool = false
+            return FileManager.default.fileExists(atPath: path, isDirectory: &folder) && !folder.boolValue && FileManager.default.isExecutableFile(atPath: path)
+        }
+        return AgentPrograms.program(id, at: given, home: home) { found($0) && usable($0) }
+    }
+    /// Added to the environment of `dsctl --agent-run`, or of the shell below, when the user chose the program.
+    package func place(_ id: String) -> [String: String] {
+        guard let own = chosen[id], path(id) == own else { return [:] }
+        return [AgentPrograms.place: own]
     }
     /// Whether it can tidy here, why not (`noDsctl`, `system`, `noCommand`, `sandbox`, `noSkill`, `noPlan`, `signIn`), and its model/effort options.
     package func availability(_ id: String) -> CLIMemoTidyAgent {
@@ -203,10 +219,11 @@ package struct MemoTidyAgents {
     func start(_ id: String, _ words: [String], as name: String, shell: String) -> (executable: String, arguments: [String], environment: [String: String])? {
         guard let agent = Self.known.first(where: { $0.id == id }), let dsctl else { return nil }
         // Not `exec`: a shell function of that name (one that sets a proxy first, say) runs as it does when typed.
-        let command = agent.gated ? "dsctl" : agent.command
-        let script = "export PATH=\"$DS_CONTROL_DSCTL_DIR:$PATH\"; " + command + " \"$@\""
+        let command = agent.gated ? "dsctl" : agent.command, own = place(id)
+        let script = "export PATH=\"$DS_CONTROL_DSCTL_DIR:$PATH\"; " + (agent.gated || own.isEmpty ? command : "\"$\(AgentPrograms.place)\"") + " \"$@\""
         var environment = ["DS_CONTROL_DSCTL_DIR": Paths.parent(dsctl), "DSCTL_AGENT": name]
         if agent.gated { environment[AgentPrograms.marker] = id }
+        environment.merge(own) { $1 }
         return (shell, ["-l", "-i", "-c", script, command] + words, environment)
     }
 }

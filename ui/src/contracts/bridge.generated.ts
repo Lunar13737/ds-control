@@ -65,6 +65,7 @@ export type BridgeRequest =
   | "revealMemo"
   | "revealMemoFolder"
   | "saveMemo"
+  | "setAgentProgram"
   | "setMemoFolder"
   | "trashMemo"
   | "memoOriginal"
@@ -188,6 +189,7 @@ export const bridgeRequests: Readonly<Record<BridgeRequest, BridgeRequestFields>
   revealMemo: { domain: "Memo", required: ["name"], optional: [] },
   revealMemoFolder: { domain: "Memo", required: [], optional: [] },
   saveMemo: { domain: "Memo", required: ["name", "title", "tags", "text", "modified"], optional: [] },
+  setAgentProgram: { domain: "Memo", required: ["agent"], optional: ["path"] },
   setMemoFolder: { domain: "Memo", required: [], optional: [] },
   trashMemo: { domain: "Memo", required: ["name"], optional: [] },
   memoOriginal: { domain: "MemoTidy", required: ["name"], optional: [] },

@@ -25,7 +25,7 @@ extension PageParts {
         },permissionPane:{access.permissionPane($0)},firstRun:.here(.init(seen:{access.firstRunSeen()},see:{access.seeFirstRun()})),version:version,
         applications:{InstalledApplications.cached().prefix(2000).map(\.object)},openFile:{access.openFile()},saveFile:{access.saveFile($0,$1)},
         openLogs:{access.revealLogs(logs)},copyDiagnostics:{access.copyDiagnostics(logs)},relaunch:{access.relaunch()},
-        notes:.init(dropped:{try access.dragFiles()},chosen:{try access.openFiles()},folder:{access.chooseFolder()},reveal:{access.revealLogs($0)},open:{access.open($0)}),
+        notes:.init(dropped:{try access.dragFiles()},chosen:{try access.openFiles()},folder:{access.chooseFolder()},program:{access.chooseProgram()},reveal:{access.revealLogs($0)},open:{access.open($0)}),
         microphoneLock:MicrophoneLock.shared,
         audioHelper:.here(.init(status:{AudioHelper.shared.started ? AudioHelper.shared.status:nil},restart:{AudioHelper.shared.restartAudio()},
                                 refresh:{AudioHelper.shared.refreshService()})),

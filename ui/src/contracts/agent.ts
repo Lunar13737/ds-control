@@ -8,6 +8,8 @@ export interface AidaOptionsState {
   agent: string | null
   options: Record<string, { model: string | null; effort: string | null }>
   agents: MemoTidyAgent[]
+  /** Each Agent's program: where the user said it is, and the one in use (null: none was found). */
+  programs: Record<string, { chosen: string | null; path: string | null }>
 }
 
 export type AgentSkillState = 'installed' | 'stale' | 'foreign' | 'absent' | 'noAgent'

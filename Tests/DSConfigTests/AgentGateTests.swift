@@ -57,6 +57,21 @@ final class AgentGateTests: XCTestCase {
         XCTAssertEqual(AgentPrograms.gitBash(["Path": #"C:\Windows\System32;D:\Git\cmd"#]) { ["D:/Git/cmd/git.exe", "D:/Git/bin/bash.exe", "C:/Windows/System32/bash.exe"].contains($0) }, "D:/Git/bin/bash.exe")
     }
 
+    /// Issue 15: the user says where an Agent is; what they give may be the program, its folder, or a file beside it.
+    func testAnAgentIsWhereTheUserSaysAndIsLookedForAgainWhenItIsGone() {
+        let home = URL(fileURLWithPath: "/h", isDirectory: true), own = "F:/DSH/DeepSeek Harness.exe", mac = "/Volumes/A/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
+        func at(_ given: String, _ id: String = "deepseek") -> String? { AgentPrograms.program(id, at: given, home: home) { [own, mac].contains($0) || $0.hasSuffix("/h/bin/claude") } }
+        for given in ["F:/DSH", #"F:\DSH\"#, #""F:\DSH\DeepSeek Harness.exe""#, "F:/DSH/dsh.cmd"] { XCTAssertEqual(at(given), own, given) }
+        XCTAssertEqual(at("/Volumes/A/DeepSeek Harness.app"), mac); XCTAssertEqual(at("~/bin", "claude")?.hasSuffix("/h/bin/claude"), true)
+        for given in ["", "DSH", "F:/", "F:/DSH/more/deeper"] { XCTAssertNil(at(given), given) }
+        XCTAssertNil(at("F:/DSH", "zcode"))
+        XCTAssertEqual(AgentPrograms.deepseek(own).arguments.last?.hasPrefix("F:/DSH/resources/"), true)
+
+        var commands = AgentCommands(home: home) { $0 == own || $0.contains("/AppData/Local/Programs/") }
+        commands.chosen = ["deepseek": own]; XCTAssertEqual(AgentPrograms.path("deepseek", commands), own)
+        commands.chosen = ["deepseek": "G:/gone.exe"]; XCTAssertEqual(AgentPrograms.path("deepseek", commands)?.contains("/AppData/Local/Programs/"), true)
+    }
+
     private func object(_ line: String?) -> [String: Any] { (try? JSONSerialization.jsonObject(with: Data((line ?? "").utf8))) as? [String: Any] ?? [:] }
 
     /// ZCode's server, as it answered on 2026-12-23 (0.18.4).

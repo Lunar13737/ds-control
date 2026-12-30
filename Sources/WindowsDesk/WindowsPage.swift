@@ -44,6 +44,7 @@ package enum WindowsPage {
             copyDiagnostics: { clipboard.write(run.report(version: version)) }, relaunch: relaunch,
             notes: .init(dropped: { try Self.read(WindowsDrop.files) }, chosen: { try Self.read(panels.show(.openMany, button: L10n.t("app.appMenu.insertFiles.action"))) },
                          folder: { panels.show(.folder, button: L10n.t("app.appMenu.chooseFolder.action")).first },
+                         program: { panels.show(.open, types: "*.exe", button: L10n.t("app.appMenu.chooseProgram.action")).first },
                          reveal: { WindowsPanels.reveal($0) }, open: { WindowsPanels.open($0) }),
             microphoneLock: Self.microphoneLock, audioHelper: .absent(because: "Windows has no audio plug-in, and nothing here may restart its audio service"),
             firewall: .here({ WindowsHandoff.firewall() }), browsers: .thisComputer, reported: [:])

@@ -329,6 +329,7 @@ export function AgentPermissions({ model, skill }: { model: DSControlModel; skil
     'agent.aida.agent': { about: about('agent.aida.agent') },
     'agent.aida.model': { about: about('agent.aida.model'), default: t('memo.tidy.model.default.label') },
     'agent.aida.effort': { about: about('agent.aida.effort'), default: t('memo.tidy.effort.default.label') },
+    'agent.programs': layerItem('agent.programs'),
     'agent.tidy.agent': { about: about('agent.tidy.agent') },
     'agent.tidy.model': { about: about('agent.tidy.model'), default: t('memo.tidy.model.default.label') },
     'agent.tidy.effort': { about: about('agent.tidy.effort'), default: t('memo.tidy.effort.default.label') },

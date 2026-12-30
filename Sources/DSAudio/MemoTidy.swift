@@ -103,6 +103,8 @@ package final class MemoTidy {
     /// 60 ms on Windows, and the page's status is built four times a second on the thread that also moves the pointer. So
     /// only the first answer is waited for; after 5 s it is looked up again beside the engine, and shown when it is there.
     private var shown: (uptime: TimeInterval, agents: [CLIMemoTidyAgent])?, looking = false
+    /// The user said where one is: the next answer is a new one.
+    package func lookAgain() { shown = nil; agentsCache = nil }
     private var shownAgents: [CLIMemoTidyAgent] {
         let now = AppEngine.clock.now
         guard let shown else { let found = agents.all; self.shown = (now, found); return found }

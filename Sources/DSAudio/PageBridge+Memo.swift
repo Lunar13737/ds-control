@@ -9,12 +9,14 @@ package struct MemoAccess {
     package var chosen: () throws -> [(data: Data, name: String)]
     /// Another notes folder; nil when the user cancels.
     package var folder: () -> URL?
+    /// An Agent's program; nil when the user cancels.
+    package var program: () -> URL?
     /// Shows a file in the file manager; opens a link in the browser, or a folder in the file manager.
     package var reveal: (URL) -> Bool
     package var open: (URL) -> Bool
     package init(dropped: @escaping () throws -> [(data: Data, name: String)], chosen: @escaping () throws -> [(data: Data, name: String)],
-                 folder: @escaping () -> URL?, reveal: @escaping (URL) -> Bool, open: @escaping (URL) -> Bool) {
-        self.dropped = dropped; self.chosen = chosen; self.folder = folder; self.reveal = reveal; self.open = open
+                 folder: @escaping () -> URL?, program: @escaping () -> URL?, reveal: @escaping (URL) -> Bool, open: @escaping (URL) -> Bool) {
+        self.dropped = dropped; self.chosen = chosen; self.folder = folder; self.program = program; self.reveal = reveal; self.open = open
     }
 }
 
@@ -177,6 +179,22 @@ extension PageBridge {
                 let finish = request.finish
                 if let folder=access.folder() {memo.setFolder(folder)}
                 finish(true,memo.status)
+            },
+            /// 设置 › Agent: where an Agent's program is. `path`: as the user wrote it, empty to have it looked for again; without
+            /// it a panel asks. Answers as `aidaOptions` does.
+            "setAgentProgram": .init(["agent"], optional: ["path"]) { request in
+                guard let tidy = MemoSession.shared.tidy, let agent = request.payload["agent"] as? String, Configuration.memoTidyAgents.contains(agent),
+                      request.payload["path"].map({ ($0 as? String).map { $0.utf8.count <= 1024 } ?? false }) ?? true else {
+                    request.fail("INVALID_MESSAGE", L10n.t("app.appBridge.payload.error")); return
+                }
+                let settings = AidaSettings()
+                do {
+                    if let place = request.payload["path"] as? String ?? access.program()?.path {
+                        try settings.set(place: place, for: agent, agents: tidy.agents); tidy.lookAgain()
+                    }
+                    let agents = tidy.agents
+                    request.finish(true, ["state": settings.state(agents, agents.all, tidy: tidy.settings.agent)])
+                } catch { request.fail("INVALID_MESSAGE", error.localizedDescription) }
             },
             /// MP-02 (design.md §3.16 #9): the whole file to copy; `title` / `tags` / `text` are the unsaved edits, if any.
             "memoMarkdown": .init(["name"], optional: ["title", "tags", "text"]) { request in

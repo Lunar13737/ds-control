@@ -24,7 +24,7 @@ enum AgentRun {
         var options: [String: String] = [:]
         for at in stride(from: 1, to: split - 1, by: 2) { options[words[at]] = words[at + 1] }
         let home = URL(fileURLWithPath: Paths.home, isDirectory: true)
-        guard let program = AgentPrograms.path(id, AgentCommands(home: home)) else { fail("command not found: \(id)", 127) }
+        guard let program = environment[AgentPrograms.place] ?? AgentPrograms.path(id, AgentCommands(home: home)) else { fail("command not found: \(id)", 127) }
         let scope: AgentGate.Scope = environment["DSCTL_AGENT"]?.hasSuffix("-aida") == true ? .dsctl : .memo
         let door = id == "deepseek" && isWindows(program)
         let prompt = words[split + 1] + "\n\n[" + (door ? AgentDoor.refusal(scope) : AgentGate.refusal(scope)) + "]"

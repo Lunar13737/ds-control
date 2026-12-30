@@ -51,6 +51,16 @@ final class MemoTidyAgentsTests: XCTestCase {
         XCTAssertEqual(real.path("claude"), newest.path + "/claude")
     }
 
+    func testAProgramTheUserChoseIsStartedAndOneThatIsGoneIsNot() throws {
+        let own = "/opt/my tools/claude"
+        var subject = agents(commands: [own]); subject.chosen = ["claude": own, "deepseek": "/gone/dsh"]
+        XCTAssertTrue(subject.availability("claude").available); XCTAssertEqual(subject.availability("deepseek").reason, "noCommand")
+        let launch = try XCTUnwrap(subject.launch("claude", prompt: "x", shell: "/bin/zsh"))
+        XCTAssertEqual(launch.environment[AgentPrograms.place], own); XCTAssertTrue(launch.arguments[3].hasSuffix("; \"$DS_CONTROL_AGENT_PROGRAM\" \"$@\""), launch.arguments[3])
+        XCTAssertNil(try XCTUnwrap(subject.launch("deepseek", prompt: "x", shell: "/bin/zsh")).environment[AgentPrograms.place])
+        XCTAssertEqual(subject.program("claude", at: "/opt/my tools"), own); XCTAssertNil(subject.program("claude", at: "/opt"))
+    }
+
     func testTheAgentStartsThroughTheUsersShellOnItsName() throws {
         let subject = agents()
         let launch = try XCTUnwrap(subject.launch("claude", prompt: "tidy it", shell: "/bin/zsh"))

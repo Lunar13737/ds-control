@@ -1,6 +1,7 @@
 import { BridgeClient } from '../bridge'
 import { helloFor } from '../core/hostHello'
 import { slotLayout, type WheelSlot } from '../core/wheel'
+import type { AidaOptionsState } from '../contracts/agent'
 import type { Config, ConfigEnvelope, Handoff, HopComputer, MemoOriginal, MemoTidy, MemoTidyNote, RefreshResult, Snapshot } from '../contracts'
 import { shapeCell } from '../contracts'
 import { previewDefaults, previewEnvelope, previewSnapshot } from './data'
@@ -16,6 +17,8 @@ let snapshot: Snapshot = structuredClone(previewSnapshot)
 // `#firstRun=1` opens as a new Mac does — no controller, nothing allowed (what is to do stands in the notice centre).
 // A refresh finds the controller and 「去打开」 allows the permission a moment later, as the player would in System Settings.
 /** 设置 › Agent: who AIDA is (HARNESS). */
+const programs: AidaOptionsState['programs'] = { claude: { chosen: null, path: '/Users/me/.local/bin/claude' }, codex: { chosen: null, path: null }, zcode: { chosen: null, path: null },
+  deepseek: { chosen: 'F:/DSH/DeepSeek Harness.exe', path: 'F:/DSH/DeepSeek Harness.exe' } }
 const aida: { agent: string; options: Record<string, { model: string | null; effort: string | null }> } = { agent: 'deepseek', options: { deepseek: { model: 'deepseek-v4-pro', effort: 'high' } } }
 const firstRunPreview = typeof location !== 'undefined' && new URLSearchParams(location.hash.slice(1)).get('firstRun') === '1'
 if (firstRunPreview) {
@@ -230,7 +233,12 @@ export const previewClient = new BridgeClient(raw => {
     if (agent) aida.agent = agent
     const at = forAgent ?? aida.agent, old = aida.options[at] ?? { model: null, effort: null }
     aida.options[at] = { model: model === undefined ? old.model : model, effort: effort === undefined ? old.effort : effort }
-    result = { state: copy({ ...aida, agents: snapshot.memo!.tidy!.agents }) }; break
+    result = { state: copy({ ...aida, agents: snapshot.memo!.tidy!.agents, programs }) }; break
+  }
+  case 'setAgentProgram': {
+    const { agent, path } = request.payload as { agent: string; path?: string }
+    if (path !== undefined) programs[agent] = { chosen: path || null, path: path || null }
+    result = { state: copy({ ...aida, agents: snapshot.memo!.tidy!.agents, programs }) }; break
   }
   case 'setMemoTidyInstructions': result = { state: tidyState({ instructions: (request.payload.text as string).trim() }) }; break
   case 'retryMemoTidy': {

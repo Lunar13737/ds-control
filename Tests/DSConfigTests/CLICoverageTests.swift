@@ -37,7 +37,7 @@ final class CLICoverageTests: XCTestCase {
         "memo": ["folder": "~/Notes", "repositories": [["id": "a", "kind": "github", "host": "github.com", "path": "owner/repo"]],
                  "tidy": ["enabled": true, "agent": "claude", "model": "haiku", "effort": "low", "instructions": "保留口语"]],
         "microphone": ["fallback": "MacBook Pro Microphone"], "handoff": ["edge": "left", "host": "other.local", "computers": ["other.local": ["name": "书房", "symbol": "laptop", "slot": "upRight", "seen": "Mini"]]],
-        "aida": ["place": "1,2", "agent": "codex", "options": [String: Any]()],
+        "aida": ["place": "1,2", "agent": "codex", "options": [String: Any](), "programs": ["deepseek": "F:/DSH/DeepSeek Harness.exe"]],
     ]
 
     /// Every field the reader was told it may read: (file, path of the field).

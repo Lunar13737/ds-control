@@ -94,9 +94,13 @@ extension Configuration {
         },
         // HARNESS: which Agent AIDA is, and each Agent's model and effort for it (`AidaSettings`); `place` is Windows' window.
         "aida":{value,path in
-            let fields=try object(value,path,keys:["place","agent","options"])
+            let fields=try object(value,path,keys:["place","agent","options","programs"])
             if let place=fields["place"] {_ = try localText(place,path+".place",maxLength:64)}
             if let agent=fields["agent"] {_ = try choice(agent,path+".agent",memoTidyAgents)}
+            // Where the user said an Agent's program is; whether it is there is looked at when it is needed.
+            if let programs=fields["programs"] {
+                for (agent,value) in try object(programs,path+".programs",keys:Set(memoTidyAgents)) {_ = try localText(value,path+".programs."+agent,maxLength:1024)}
+            }
             if let options=fields["options"] {
                 for (agent,value) in try object(options,path+".options",keys:Set(memoTidyAgents)) {
                     let at=path+".options."+agent,chosen=try object(value,at,keys:["model","effort"])

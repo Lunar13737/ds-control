@@ -194,7 +194,7 @@ final class AppRunTests: XCTestCase {
         let lock = MicrophoneLock(audio: .init(devices: { [] }, defaultInput: { nil }, setDefaultInput: { _ in 0 }, listen: { _, _ in }))
         let page = PageParts(permissions: { [:] }, permissionPane: { _ in nil }, firstRun: .absent(because: "a test"), version: "7", applications: { [] }, openFile: { nil },
                              saveFile: { _, _ in false }, openLogs: { true }, copyDiagnostics: { true }, relaunch: { false },
-                             notes: .init(dropped: { [] }, chosen: { [] }, folder: { nil }, reveal: { _ in false }, open: { _ in false }), microphoneLock: lock,
+                             notes: .init(dropped: { [] }, chosen: { [] }, folder: { nil }, program: { nil }, reveal: { _ in false }, open: { _ in false }), microphoneLock: lock,
                              audioHelper: .absent(because: "a test"), firewall: .absent(because: "a test"), browsers: .none(), reported: [:])
         let work = WorkParts(
             notes: .init(microphone: { _, _ in Sound() }, player: { Sound() }, transcriber: { Sound() }, encoder: .absent(because: "a test"), tracker: { _, _, _, _, _ in },

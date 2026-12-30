@@ -67,7 +67,7 @@ extension PageBridge {
                 do { try settings.set(next, for: agent, agents: agents) }
                 catch { request.fail("INVALID_MESSAGE", error.localizedDescription); return }
             }
-            request.finish(true, ["state": settings.state(agents, tidy: other)])
+            request.finish(true, ["state": settings.state(tidy.agents, agents, tidy: other)])
         },
         "setMemoTidyInstructions": .init(["text"]) { request in
             guard let tidy = MemoSession.shared.tidy, let text = request.payload["text"] as? String else {

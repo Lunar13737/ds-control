@@ -42,7 +42,7 @@ final class PageRig {
         PageParts(permissions: { ["microphone": "authorized"] }, permissionPane: { _ in nil },
                   firstRun: .here(.init(seen: { [unowned self] in seen }, see: { [unowned self] in seen = true })), version: "7", applications: { [] },
                   openFile: { nil }, saveFile: { _, _ in false }, openLogs: { true }, copyDiagnostics: { true }, relaunch: { false },
-                  notes: .init(dropped: { [] }, chosen: { [] }, folder: { nil }, reveal: { _ in false }, open: { [unowned self] in opened.append($0); return true }),
+                  notes: .init(dropped: { [] }, chosen: { [] }, folder: { nil }, program: { nil }, reveal: { _ in false }, open: { [unowned self] in opened.append($0); return true }),
                   microphoneLock: MicrophoneLock(audio: .init(devices: { [] }, defaultInput: { nil }, setDefaultInput: { _ in 0 }, listen: { _, _ in })),
                   audioHelper: .here(.init(status: { nil }, restart: { true }, refresh: { [unowned self] in refreshed += 1 })), firewall: firewall,
                   browsers: .none(), reported: ["audio.virtualMic": true])

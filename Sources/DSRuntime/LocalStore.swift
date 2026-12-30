@@ -20,7 +20,7 @@ package protocol SettingsDefaults: AnyObject {
 /// | `memoRepositories`       | `local.json` memo.repositories |
 /// | `micLockFallback`        | `local.json` microphone.fallback |
 /// | `handoffEdge`, `handoffHost` | `local.json` handoff.edge / .host (`handoffComputers`: .computers, HOP-WHEEL) |
-/// | `aidaPlace`              | `local.json` aida.place (`aida.agent`, `aida.options`: `AidaSettings`) |
+/// | `aidaPlace`              | `local.json` aida.place (`aida.agent`, `aida.options`, `aida.programs`: `AidaSettings`) |
 /// | `guidePlace` (Windows)   | `local.json` guide.place (`guide.step`, `guide.state`: `GuideFlow`) |
 /// | `micLockEnabled`         | `config.json` dictation.micLock (read from `Configuration.live`; written by the page) |
 /// | `memoFeedbackRepository` | `config.json` dictation.memoFeedback (same) |
@@ -51,7 +51,11 @@ package final class LocalStore: SettingsDefaults {
     package static let secretKeys: Set<String> = ["handoffPassphrase"]
 
     package var secrets: (any SettingsDefaults)?
-    package private(set) var sections: [String: [String: Any]] = [:]
+    package private(set) var sections: [String: [String: Any]] = [:] {
+        didSet { if self === Self.shared { let now = sections["aida"]?["programs"] as? [String: String] ?? [:]; Self.programs.withLock { $0 = now } } }
+    }
+    /// `aida.programs` of the shared store, for any thread: the Agents are looked for beside the engine.
+    package static let programs = Lock(initialState: [String: String]())
     private var location: (directory: String, files: ConfigurationFileSystem)?
     /// The file as last read or written (AC-COVER B10): one that changed since (edited by hand) is read again before
     /// anything is read from or written to it, so a write never puts back what was there before the edit.

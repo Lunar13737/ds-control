@@ -17,10 +17,37 @@ package enum AgentPrograms {
     package static let commands = ["zcode": "zcode", "deepseek": "dsh"]
     /// The program: the app's own first, then the command in the usual folders.
     package static func path(_ id: String, _ found: AgentCommands) -> String? {
+        if let own = chosen(id, found) { return own }
         guard let command = commands[id] else { return nil }
         let windows = found.home.appendingPathComponent(id == "zcode" ? zcodeWindows : deepseekWindows).path
         return found.inApps(id == "zcode" ? zcodeApp : deepseekApp) ?? (found.found(windows) ? windows : nil) ?? found.path(command)
     }
+    /// The program the user chose for this Agent, while it is there: one that was moved or removed is looked for again.
+    package static func chosen(_ id: String, _ found: AgentCommands) -> String? { found.chosen[id].flatMap { found.found($0) ? $0 : nil } }
+    /// Set for `dsctl --agent-run` when the user chose the program.
+    package static let place = "DS_CONTROL_AGENT_PROGRAM"
+    /// What each Agent's program is called, in a folder of its own or in its app.
+    static let names = [
+        "claude": ["claude.exe", "claude"], "codex": ["codex.exe", "codex"],
+        "zcode": ["ZCode.exe", "ZCode/ZCode.exe", "Contents/MacOS/ZCode", zcodeApp, "zcode"],
+        "deepseek": ["DeepSeek Harness.exe", "DeepSeek Harness/DeepSeek Harness.exe", "Contents/Resources/runtime/cli/bin/dsh", deepseekApp, "dsh"],
+    ]
+    /// The Agent's program at a place the user gave: the program itself, its app, its folder (or the one above, as an
+    /// installer makes one of its own), or a file beside it. Only these
+    /// are looked at, no folder is searched. Nil when it is in none of them. `found`: a program, not a folder.
+    package static func program(_ id: String, at given: String, home: URL, found: (String) -> Bool) -> String? {
+        // As Explorer copies a path: in quotes.
+        var path = given.trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'"))
+        let windows = path.dropFirst().hasPrefix(":") || path.hasPrefix("\\\\")
+        if windows { path = path.replacingOccurrences(of: "\\", with: "/") }
+        if path.hasPrefix("~/") { path = home.appendingPathComponent(String(path.dropFirst(2))).path }
+        guard let names = names[id], path.hasPrefix("/") || windows else { return nil }
+        while path.count > 1, path.hasSuffix("/") { path.removeLast() }
+        let last = path.split(separator: "/").last.map { $0.lowercased() } ?? "", above = path.lastIndex(of: "/").map { String(path[..<$0]) } ?? path
+        let itself = names.contains { $0.split(separator: "/").last?.lowercased() == last } ? [path] : []
+        return (itself + names.map { path + "/" + $0 } + names.map { above + "/" + $0 }).first(where: found)
+    }
+
     private static func isWindows(_ path: String, _ program: String) -> Bool { path.lowercased().hasSuffix("/" + program.lowercased()) }
 
     /// ZCode's words and environment: the app itself runs its command line file, or a `zcode` command does.

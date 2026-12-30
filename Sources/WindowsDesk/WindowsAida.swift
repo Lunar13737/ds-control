@@ -13,6 +13,6 @@ package enum WindowsAida {
         guard let dsctl = agents.dsctl, let path = gated ? dsctl : agents.path(id),
               let words = AidaTurn.arguments(id, text, front: front, thread: thread, dsctl: dsctl, sandboxed: false,
                                                  model: options.model, effort: options.effort) else { return nil }
-        return .init(executable: path, arguments: words, environment: WindowsTidy.environment(dsctl, as: AidaTurn.name(id), gated: gated ? id : nil))
+        return .init(executable: path, arguments: words, environment: WindowsTidy.environment(dsctl, as: AidaTurn.name(id), gated: gated ? id : nil).merging(agents.place(id)) { $1 })
     }
 }

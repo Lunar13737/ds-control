@@ -28,7 +28,7 @@ package enum WindowsTidy {
         // Codex's sandbox takes the user's own pipe away from its commands (0.142.5): this job runs outside it.
         let arguments = id == "codex" ? MemoTidyAgents.codexArguments(prompt, model: model, effort: effort, sandboxed: false)
             : agent.arguments(prompt, dsctl, model, effort)
-        return .init(executable: path, arguments: arguments, environment: environment(dsctl, as: id + CLIMemoTidy.jobSuffix, gated: agent.gated ? id : nil))
+        return .init(executable: path, arguments: arguments, environment: environment(dsctl, as: id + CLIMemoTidy.jobSuffix, gated: agent.gated ? id : nil).merging(agents.place(id)) { $1 })
     }
     /// `gated`: the Agent that `dsctl` is to start (`--agent-run`).
     static func environment(_ dsctl: String, as name: String, gated: String? = nil) -> [String: String] {

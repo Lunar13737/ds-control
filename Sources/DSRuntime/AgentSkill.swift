@@ -54,7 +54,9 @@ package final class AgentSkill {
         return statusUnlocked()
     }
     private func statusUnlocked() -> [String: Any] {
-        var o = skill?.status() ?? ["targets": [Any](), "agents": [Any](), "stale": false]
+        var here = skill
+        here?.commands.chosen = LocalStore.programs.withLock { $0 }
+        var o = here?.status() ?? ["targets": [Any](), "agents": [Any](), "stale": false]
         o["enabled"] = enabled
         o["available"] = files != nil
         o["dsctl"] = AppBundle.dsctl()

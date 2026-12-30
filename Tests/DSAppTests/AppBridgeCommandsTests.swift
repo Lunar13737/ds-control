@@ -85,7 +85,7 @@ final class AppBridgeCommandsTests: XCTestCase {
         // AC-COVER B2: the one describer of an app's keys
         "describeKeys": ["config"],
         // AC-COVER B10: 录完自动整理
-        "setMemoTidy": ["enabled"], "setMemoTidyOptions": [], "aidaOptions": [], "setMemoTidyInstructions": ["text"], "retryMemoTidy": [], "resolveMemoTidy": ["id", "raise"],
+        "setMemoTidy": ["enabled"], "setMemoTidyOptions": [], "aidaOptions": [], "setAgentProgram": ["agent"], "setMemoTidyInstructions": ["text"], "retryMemoTidy": [], "resolveMemoTidy": ["id", "raise"],
         "memoOriginal": ["name"], "restoreMemoOriginal": ["name", "modified"],
         // TASTE-103: the page tells native code which theme it wears
         "themeShown": ["theme", "derived"],
@@ -104,7 +104,7 @@ final class AppBridgeCommandsTests: XCTestCase {
         "hapticRender": hapticCue, "hapticPreview": hapticCue, "hapticExport": ["name", "cue", "materials", "voicing", "cues"],
         "triggerAudition": ["l2", "r2"], "triggerCalibration": ["value"], "triggerFile": ["name", "text"],
         "setupExport": ["app", "name"],
-        "wheelEvent": ["pan"], "setMemoTidy": ["agent"], "setMemoTidyOptions": ["model", "effort", "forAgent"], "aidaOptions": ["agent", "model", "effort", "forAgent"],
+        "wheelEvent": ["pan"], "setMemoTidy": ["agent"], "setMemoTidyOptions": ["model", "effort", "forAgent"], "aidaOptions": ["agent", "model", "effort", "forAgent"], "setAgentProgram": ["path"],
         "hello": ["contract"],
         "memoMarkdown": ["title", "tags", "text"],
     ]
