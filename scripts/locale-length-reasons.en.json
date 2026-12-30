@@ -78,5 +78,9 @@
   "app.installer.stillRunning.text": {
     "max": 54,
     "why": "How to quit it, and that nothing was changed."
+  },
+  "app.appWindow.lowered.error": {
+    "max": 70,
+    "why": "The only thing shown when the window cannot open: what happened, how to repair it, and how to keep it from coming back."
   }
 }

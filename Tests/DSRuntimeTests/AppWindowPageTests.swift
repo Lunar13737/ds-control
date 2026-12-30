@@ -9,7 +9,7 @@ import XCTest
 final class AppWindowPageTests: XCTestCase {
     private final class Frame: AppWindowFrame {
         weak var page: AppWindowPage?
-        var scripts: [[String]] = [], listening: [Bool] = [], failed: [String] = [], inFront = true, takesInput = true, savesPower = false
+        var scripts: [[String]] = [], listening: [Bool] = [], failed: [String] = [], inFront = true, takesInput = true, savesPower = false, lowered = false
         var runs: [(text: String, done: (Data?) -> Void)] = []
         func show() { page?.opened(true) }
         func minimize() { page?.opened(false) }
@@ -94,6 +94,7 @@ final class AppWindowPageTests: XCTestCase {
         page.messaging(true); ready(); page.activity(true, generation: 1) { _ in done += 1 }
         page.failed(); page.terminated(); page.fail()
         XCTAssertEqual(said, ["failed", "terminated"]); XCTAssertEqual(frame.failed, [L10n.t("app.appWindow.crashed.status"), L10n.t("app.appWindow.reload.action")])
+        frame.lowered = true; page.fail(); XCTAssertEqual(frame.failed.first, L10n.t("app.appWindow.lowered.error"))
         frame.runs[0].done(ack(1, true)); page.messaging(true); ask("a"); page.activity(false, generation: 2) { _ in done += 1 }
         XCTAssertEqual(done, 0); XCTAssertEqual(heard, []); XCTAssertEqual(frame.runs.count, 1); XCTAssertEqual(frame.listening.last, false); XCTAssertFalse(page.focused)
         page.retry(); XCTAssertEqual(said.last, "retry"); XCTAssertEqual(frame.scripts.count, 2)

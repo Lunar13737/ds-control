@@ -138,6 +138,7 @@ public class Setup
                 double all = Math.Max(1, zip.Entries.Sum(entry => entry.Length)), done = 0;
                 var buffer = new byte[1 << 18];
                 Directory.CreateDirectory(folder);
+                Ordinary(folder);
                 foreach (var entry in zip.Entries)
                 {
                     var path = Path.GetFullPath(Path.Combine(folder, entry.FullName.Replace('/', Path.DirectorySeparatorChar)));
@@ -152,6 +153,19 @@ public class Setup
             }
         }
         catch (InvalidDataException error) { throw new SetupProblem("damaged", error); }
+    }
+
+    /// An Agent's sandbox may have marked the folder above as one of low integrity (DeepSeek Harness marks its workspace so, and
+    /// leaves it). What is made in there takes the mark over, and a program with it can write nothing of the person's:
+    /// no log, no window (issue 15). A mark of its own, before anything is in it, keeps that out. Without it, as before.
+    static void Ordinary(string folder)
+    {
+        try
+        {
+            using (var process = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "icacls.exe"), "\"" + folder + "\" /setintegritylevel (OI)(CI)M /Q") { UseShellExecute = false, CreateNoWindow = true }))
+                process.WaitForExit(10000);
+        }
+        catch (Win32Exception) { }
     }
 
     /// The Start menu and "Installed apps".

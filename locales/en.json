@@ -294,6 +294,7 @@
   "app.appPolicy.arguments.unknown.error": "Unknown argument or missing value. Ignored.",
   "app.appPolicy.recovery.status": "After a crash, reopen. Auto-start: next login.",
   "app.appWindow.crashed.status": "Window error. Drafts may be lost. Controller works.",
+  "app.appWindow.lowered.error": "The install folder is marked low-trust, so the window can't open. Please reinstall, and don't use that folder as an Agent's workspace.",
   "app.appWindow.reload.action": "Reload",
   "app.agentStatusInput.absolutePath.error": "Agent status folder must be an absolute path",
   "app.agentStatusInput.ancestor.error": "Agent folder's parent permissions aren't trusted",

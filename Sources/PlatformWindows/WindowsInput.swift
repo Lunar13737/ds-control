@@ -359,7 +359,7 @@ extension InputSystem {
     }
 
     /// The level Windows compares when one program sends input to another: 0x2000 an ordinary program, 0x3000 an elevated one.
-    private static func integrity(_ process: HANDLE?) -> DWORD? {
+    static func integrity(_ process: HANDLE?) -> DWORD? {
         var token: HANDLE?
         guard OpenProcessToken(process, DWORD(TOKEN_QUERY), &token) else { return nil }
         defer { CloseHandle(token) }

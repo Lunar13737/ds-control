@@ -52,6 +52,7 @@ package final class WindowsAppWindow: AppWindowFrame {
     package var inFront: Bool { window.inFront }
     package var takesInput: Bool { window.inFront }
     package var sight: WindowSight { .init(front: window.inFront, seen: window.seen) }
+    package var lowered: Bool { WindowsProgram.lowered }
     package var savesPower: Bool {
         var power = SYSTEM_POWER_STATUS()
         return GetSystemPowerStatus(&power) && power.SystemStatusFlag == 1            // battery saver

@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Win32;
@@ -95,6 +96,23 @@ static class SetupCheck
         return failed == 0 ? 0 : 1;
     }
 
+    /// The integrity mark of a file, as Windows writes it down: LW low, ME medium.
+    static string Label(string path)
+    {
+        IntPtr owner, group, access, audit, descriptor, text;
+        uint length;
+        if (GetNamedSecurityInfoW(path, 1, 0x10, out owner, out group, out access, out audit, out descriptor) != 0) return "";
+        try
+        {
+            if (!ConvertSecurityDescriptorToStringSecurityDescriptorW(descriptor, 1, 0x10, out text, out length)) return "";
+            try { return Marshal.PtrToStringUni(text); } finally { LocalFree(text); }
+        }
+        finally { LocalFree(descriptor); }
+    }
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern uint GetNamedSecurityInfoW(string name, int kind, uint what, out IntPtr owner, out IntPtr group, out IntPtr access, out IntPtr audit, out IntPtr descriptor);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern bool ConvertSecurityDescriptorToStringSecurityDescriptorW(IntPtr descriptor, uint revision, uint what, out IntPtr text, out uint length);
+    [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr memory);
+
     static void Installing()
     {
         var setup = Fresh("install");
@@ -137,6 +155,16 @@ static class SetupCheck
         Directory.Move(setup.Folder, setup.Folder + ".old");
         setup.Install(Package("three"), part => { });
         Check("goes on after an update that was cut off", Mark(setup) == "three" && Tidy(setup));
+
+        var marked = Fresh("marked");
+        var above = Path.GetDirectoryName(marked.Folder);
+        Directory.CreateDirectory(above);
+        using (var icacls = Process.Start(new ProcessStartInfo("icacls.exe", "\"" + above + "\" /setintegritylevel (OI)(CI)L /Q") { UseShellExecute = false, CreateNoWindow = true })) icacls.WaitForExit();
+        var beside = Path.Combine(above, "beside.exe");
+        File.WriteAllText(beside, "x");
+        marked.Install(Package("one"), part => { });
+        Check("a folder above that a sandbox marked low does not lower the program: " + Label(beside) + ", " + Label(marked.Program),
+            Label(beside).Contains(";;;LW)") && Label(marked.Program).Contains(";;;ME)") && !Label(marked.Program).Contains(";;;LW)"));
 
         var taken = Fresh("taken");
         Directory.CreateDirectory(taken.Folder); File.WriteAllText(Path.Combine(taken.Folder, "theirs"), "theirs");

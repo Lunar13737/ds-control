@@ -129,6 +129,7 @@ final class NativeAppWindow:NSObject,AppWindowFrame,NSWindowDelegate,WKNavigatio
         if message.name=="dsControl" {guard listening else {return}}
         page?.message(message.name,message.body,mainFrame:message.frameInfo.isMainFrame,url:url)
     }
+    var lowered:Bool {false}
     /// TASTE-106: Low Power Mode draws 全息 and 辉光 as 平涂; the page follows it (ui/src/theme/degrade.ts).
     var savesPower:Bool {ProcessInfo.processInfo.isLowPowerModeEnabled}
     func followPower(_ changed:@escaping ()->Void) {

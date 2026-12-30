@@ -28,6 +28,9 @@ package protocol AppWindowFrame: AnyObject {
     /// `inFront`, and nothing of the window's own (a sheet, a dialog) has the keyboard.
     var takesInput: Bool { get }
     var sight: WindowSight { get }
+    /// The system runs this program with fewer rights than the user's other programs, so no page can start; loading again
+    /// does not help (issue 15). False on a system that does not do this.
+    var lowered: Bool { get }
     /// The computer saves power: the page then draws less (ui/src/theme/degrade.ts).
     var savesPower: Bool { get }
     /// Asked once: `changed` is called on the engine each time `savesPower` may have changed, while the window lives.
@@ -74,7 +77,7 @@ package final class AppWindowPage: AppWindowSurface {
     }
     package func fail() {
         clear()
-        frame.fail(text: L10n.t("app.appWindow.crashed.status"), button: L10n.t("app.appWindow.reload.action"))
+        frame.fail(text: L10n.t(frame.lowered ? "app.appWindow.lowered.error" : "app.appWindow.crashed.status"), button: L10n.t("app.appWindow.reload.action"))
     }
     private func clear() { ready = false; pending = nil; messaging(false) }
 

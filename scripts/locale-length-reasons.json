@@ -122,5 +122,9 @@
   "app.installer.noDriver.title": {
     "max": 11,
     "why": "装好了、差什么，两件都要一眼看到；窗口里分两行。"
+  },
+  "app.appWindow.lowered.error": {
+    "max": 40,
+    "why": "窗口打不开时唯一能看到的一句：出了什么事、怎么修，以及怎样不再发生。少了最后一句，重装后还会再坏。"
   }
 }

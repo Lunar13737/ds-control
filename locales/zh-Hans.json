@@ -284,6 +284,7 @@
  "app.appPolicy.arguments.unknown.error": "参数不认识或缺值，已忽略；请改参数",
  "app.appPolicy.recovery.status": "崩溃后请重新打开；自启等下次登录",
  "app.appWindow.crashed.status": "界面出错，草稿可能丢，手柄照常。",
+ "app.appWindow.lowered.error": "安装文件夹被标成低权限，窗口打不开。请重装，别把它设为 Agent 的工作区。",
  "app.appWindow.reload.action": "重新载入",
  "app.assets.kind.error": "素材类型不符，请换一个",
  "app.assets.link.error": "素材路径含符号链接，请换成实际文件",

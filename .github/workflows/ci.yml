@@ -144,6 +144,9 @@ jobs:
           swift-build: 6.4.3-RELEASE
       - run: ./scripts/win/webview2.ps1
         shell: powershell
+      - name: The installer, every way it can go
+        run: ./scripts/win/setup-check.ps1
+        shell: powershell
       # GitHub's image sets a cipher policy without the pre-shared key suites that Hop uses and every ordinary Windows has.
       - name: The cipher suites Windows comes with
         run: Remove-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002' -Name Functions -ErrorAction SilentlyContinue
