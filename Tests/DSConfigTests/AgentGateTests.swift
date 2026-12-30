@@ -60,9 +60,9 @@ final class AgentGateTests: XCTestCase {
     /// Issue 15: the user says where an Agent is; what they give may be the program, its folder, or a file beside it.
     func testAnAgentIsWhereTheUserSaysAndIsLookedForAgainWhenItIsGone() {
         let home = URL(fileURLWithPath: "/h", isDirectory: true), own = "F:/DSH/DeepSeek Harness.exe", mac = "/Volumes/A/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
-        func at(_ given: String, _ id: String = "deepseek") -> String? { AgentPrograms.program(id, at: given, home: home) { [own, mac].contains($0) || $0.hasSuffix("/h/bin/claude") } }
+        func at(_ given: String, _ id: String = "deepseek") -> String? { AgentPrograms.program(id, at: given) { [own, mac].contains($0) || $0.hasSuffix("/bin/claude") } }
         for given in ["F:/DSH", #"F:\DSH\"#, #""F:\DSH\DeepSeek Harness.exe""#, "F:/DSH/dsh.cmd"] { XCTAssertEqual(at(given), own, given) }
-        XCTAssertEqual(at("/Volumes/A/DeepSeek Harness.app"), mac); XCTAssertEqual(at("~/bin", "claude")?.hasSuffix("/h/bin/claude"), true)
+        XCTAssertEqual(at("/Volumes/A/DeepSeek Harness.app"), mac); XCTAssertEqual(at("~/bin", "claude")?.hasSuffix("/bin/claude"), true)
         for given in ["", "DSH", "F:/", "F:/DSH/more/deeper"] { XCTAssertNil(at(given), given) }
         XCTAssertNil(at("F:/DSH", "zcode"))
         XCTAssertEqual(AgentPrograms.deepseek(own).arguments.last?.hasPrefix("F:/DSH/resources/"), true)

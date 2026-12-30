@@ -35,13 +35,13 @@ package enum AgentPrograms {
     /// The Agent's program at a place the user gave: the program itself, its app, its folder (or the one above, as an
     /// installer makes one of its own), or a file beside it. Only these
     /// are looked at, no folder is searched. Nil when it is in none of them. `found`: a program, not a folder.
-    package static func program(_ id: String, at given: String, home: URL, found: (String) -> Bool) -> String? {
+    package static func program(_ id: String, at given: String, found: (String) -> Bool) -> String? {
         // As Explorer copies a path: in quotes.
         var path = given.trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'"))
         let windows = path.dropFirst().hasPrefix(":") || path.hasPrefix("\\\\")
         if windows { path = path.replacingOccurrences(of: "\\", with: "/") }
-        if path.hasPrefix("~/") { path = home.appendingPathComponent(String(path.dropFirst(2))).path }
-        guard let names = names[id], path.hasPrefix("/") || windows else { return nil }
+        path = Paths.expandingTilde(path)
+        guard let names = names[id], windows || Paths.isAbsolute(path) else { return nil }
         while path.count > 1, path.hasSuffix("/") { path.removeLast() }
         let last = path.split(separator: "/").last.map { $0.lowercased() } ?? "", above = path.lastIndex(of: "/").map { String(path[..<$0]) } ?? path
         let itself = names.contains { $0.split(separator: "/").last?.lowercased() == last } ? [path] : []

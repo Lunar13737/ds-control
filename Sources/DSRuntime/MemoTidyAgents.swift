@@ -182,7 +182,7 @@ package struct MemoTidyAgents {
             var folder: ObjCBool = false
             return FileManager.default.fileExists(atPath: path, isDirectory: &folder) && !folder.boolValue && FileManager.default.isExecutableFile(atPath: path)
         }
-        return AgentPrograms.program(id, at: given, home: home) { found($0) && usable($0) }
+        return AgentPrograms.program(id, at: given) { found($0) && usable($0) }
     }
     /// Added to the environment of `dsctl --agent-run`, or of the shell below, when the user chose the program.
     package func place(_ id: String) -> [String: String] {
