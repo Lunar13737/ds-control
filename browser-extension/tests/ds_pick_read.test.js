@@ -351,15 +351,15 @@ describe('scroll areas (dsctl pick scroll --in)', () => {
   const buildWorkbench = () => {
     const canvas = scrolling(add(document.body, 'div', { left: 0, top: 0, width: 700, height: 800 }, { style: 'overflow-y: auto' }),
       { client: 800, content: 2400 })
-    add(canvas, 'button', { left: 300, top: 380, width: 100, height: 40 }, {}, 'Node')
+    add(canvas, 'button', { left: 300, top: 380, width: 100, height: 40 }, {}, 'Item')
     const panel = add(document.body, 'div', { left: 720, top: 560, width: 280, height: 240 })
-    add(panel, 'h2', { left: 720, top: 560, width: 280, height: 36 }, {}, 'Train.Dataset-fit 的属性')
+    add(panel, 'h2', { left: 720, top: 560, width: 280, height: 36 }, {}, 'Order.Address-form 的属性')
     const body = scrolling(add(panel, 'div', { left: 720, top: 600, width: 280, height: 200 }, { style: 'overflow-y: auto' }),
       { client: 200, content: 600 })
     add(body, 'button', { left: 730, top: 610, width: 120, height: 28 }, {}, 'Run')
-    const slot = add(body, 'div', { left: 730, top: 900, width: 260, height: 30 }, {}, 'dataset · 必填')
-    const pick = add(slot, 'select', { left: 730, top: 930, width: 200, height: 28 }, { 'aria-label': '科学实例' })
-    pick.innerHTML = '<option>dataset_reader</option>'
+    const slot = add(body, 'div', { left: 730, top: 900, width: 260, height: 30 }, {}, 'address · 必填')
+    const pick = add(slot, 'select', { left: 730, top: 930, width: 200, height: 28 }, { 'aria-label': '收货地区' })
+    pick.innerHTML = '<option>east_region</option>'
     return { canvas, body, pick }
   }
 
@@ -373,14 +373,14 @@ describe('scroll areas (dsctl pick scroll --in)', () => {
     for (const m of [...moves, ...winMoves, canvas.scrollBy, body.scrollBy]) expect(m).not.toHaveBeenCalled()
     expect(body.scrollTop).toBe(0)
 
-    expect(listed.items.map((i) => i.label)).not.toContain('科学实例') // below the panel's visible part
-    const area = listed.scrollAreas.find((a) => a.label === 'Train.Dataset-fit 的属性')
+    expect(listed.items.map((i) => i.label)).not.toContain('收货地区') // below the panel's visible part
+    const area = listed.scrollAreas.find((a) => a.label === 'Order.Address-form 的属性')
     expect(area).toMatchObject({ moreBelow: true, moreAbove: false, pagesBelow: 2, rect: { left: 720, top: 600, width: 280, height: 200 } })
     expect(listed.scrollAreas[0].rect.width).toBe(700) // largest first
     expect(listed.items.map((i) => i.id)).not.toContain(area.id) // same id space, no clash
     // The same area, the same id, from page.read; its hidden lines name it and the way to scroll.
     expect(read.scrollAreas.find((a) => a.id === area.id)).toBeTruthy()
-    const hidden = read.lines.find((l) => l.text.includes('科学实例'))
+    const hidden = read.lines.find((l) => l.text.includes('收货地区'))
     expect(hidden).toMatchObject({ area: area.id, areaDirection: 'down' })
     expect(read.lines.find((l) => l.text === 'Run').area).toBeUndefined()
     expect(page.handle('elements.list').result.scrollAreas.map((a) => a.id)).toEqual(listed.scrollAreas.map((a) => a.id))
@@ -389,7 +389,7 @@ describe('scroll areas (dsctl pick scroll --in)', () => {
   it('scrolls the chosen box, not the one at the centre; an element id means its nearest scroll box', () => {
     const { canvas, body, pick } = buildWorkbench()
     const page = globalThis.DsGamepad.create()
-    const area = page.handle('elements.list').result.scrollAreas.find((a) => a.label.startsWith('Train'))
+    const area = page.handle('elements.list').result.scrollAreas.find((a) => a.label.startsWith('Order'))
     page.handle('hints.open', { keepGeneration: true, onlyIds: [area.id], selectedId: area.id })
     const reply = page.handle('page.scroll', { dy: 160, in: area.id })
     expect(reply.result).toMatchObject({ dx: 0, dy: 160, scrolled: 'element', in: area.id })

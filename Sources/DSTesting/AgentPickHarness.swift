@@ -44,9 +44,9 @@ final class FakeWebBridge: AgentPickService.WebBridge {
     var holdNextStatus = false
     var heldCallbacks: [() -> Void] = []
     var readLines: [[String: Any]] = [
-        ["kind": "heading", "text": "检查清单 (2)", "inPanel": true],
-        ["kind": "item", "text": "1. 配置模型参数 未完成", "inPanel": true],
-        ["kind": "text", "text": "Test01 · Foundry", "inPanel": false],
+        ["kind": "heading", "text": "购物清单 (2)", "inPanel": true],
+        ["kind": "item", "text": "1. 买牛奶和面包 未完成", "inPanel": true],
+        ["kind": "text", "text": "Weekly shop · Tasks", "inPanel": false],
     ]
     var readPanelLines = 2
     var notices: [String] = []

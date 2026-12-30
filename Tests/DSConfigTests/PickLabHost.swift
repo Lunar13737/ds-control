@@ -14,13 +14,13 @@ final class PickLabHost: CLIHost, CLIPickService {
     var snapshot: Result<CLIPickSnapshot, CLIPickListError>
     var readResult: Result<CLIPickReadResult, CLIPickListError> = .success(CLIPickReadResult(
         source: "web", appBundle: "com.google.Chrome", appName: "Google Chrome",
-        domain: "staging.tasks.example.com", pageTitle: "Test01 · Tasks",
+        domain: "staging.tasks.example.com", pageTitle: "Weekly shop · Tasks",
         pageURL: "https://staging.tasks.example.com/tasks/1", pinnedTarget: true,
         lines: [
-            CLIPickTextLine(kind: "heading", text: "检查清单 (19)", inPanel: true),
-            CLIPickTextLine(kind: "item", text: "1. 模型配置 未完成", inPanel: true),
-            CLIPickTextLine(kind: "item", text: "2. 工具绑定 已完成", inPanel: true),
-            CLIPickTextLine(kind: "text", text: "Test01 · Tasks", inPanel: false),
+            CLIPickTextLine(kind: "heading", text: "购物清单 (19)", inPanel: true),
+            CLIPickTextLine(kind: "item", text: "1. 买牛奶和面包 未完成", inPanel: true),
+            CLIPickTextLine(kind: "item", text: "2. 订生日蛋糕 已完成", inPanel: true),
+            CLIPickTextLine(kind: "text", text: "Weekly shop · Tasks", inPanel: false),
         ],
         panelLines: 3
     ))

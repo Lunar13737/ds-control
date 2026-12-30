@@ -19,7 +19,7 @@ final class PickScrollAreaTests: XCTestCase {
     typealias Harness = AgentPickHarness
 
     static let panel: [String: Any] = [
-        "id": "1:400", "label": "Train.Dataset-fit 的属性",
+        "id": "1:400", "label": "Order.Address-form 的属性",
         "rect": ["left": 720.0, "top": 600.0, "width": 280.0, "height": 200.0], "moreBelow": true, "pagesBelow": 2.0,
     ]
 
@@ -39,8 +39,8 @@ final class PickScrollAreaTests: XCTestCase {
         web(h)
         var snap: CLIPickSnapshot?
         h.service.pickList(refresh: false) { snap = try? $0.get() }
-        XCTAssertEqual(snap?.scrollAreas, [CLIPickScrollArea(id: "1:400", label: "Train.Dataset-fit 的属性", rect: [720, 600, 280, 200], pagesBelow: 2)])
-        h.web.readLines = [["kind": "field", "text": "科学实例 = dataset_reader", "inPanel": false, "area": "1:400", "areaDirection": "down"]]
+        XCTAssertEqual(snap?.scrollAreas, [CLIPickScrollArea(id: "1:400", label: "Order.Address-form 的属性", rect: [720, 600, 280, 200], pagesBelow: 2)])
+        h.web.readLines = [["kind": "field", "text": "收货地区 = east_region", "inPanel": false, "area": "1:400", "areaDirection": "down"]]
         var read: CLIPickReadResult?
         h.service.pickRead(app: nil) { read = try? $0.get() }
         XCTAssertEqual(read?.lines.first?.area, "1:400")
@@ -51,7 +51,7 @@ final class PickScrollAreaTests: XCTestCase {
     func testScrollInAnAreaIsAnnouncedOnTheAreaAndScrollsOnlyThatBox() throws {
         let h = try Harness()
         web(h)
-        h.web.items = [["id": "1:0", "kind": "select", "label": "科学实例", "rect": ["left": 730.0, "top": 640.0, "width": 200.0, "height": 28.0]]]
+        h.web.items = [["id": "1:0", "kind": "select", "label": "收货地区", "rect": ["left": 730.0, "top": 640.0, "width": 200.0, "height": 28.0]]]
         var out: CLIPickOutcome?
         h.service.pickScroll(.init(direction: "down", pages: 1, why: "露出槽位下拉框", within: "1:400")) { out = $0 }
         h.runTimers()
@@ -72,7 +72,7 @@ final class PickScrollAreaTests: XCTestCase {
         guard case let .scrolled(_, direction, _, _, _, atEdge, snap) = out else { return XCTFail("expected scrolled, got \(String(describing: out))") }
         XCTAssertEqual(direction, "down")
         XCTAssertFalse(atEdge)
-        XCTAssertEqual(snap?.elements.first?.label, "科学实例", "read back: the newly visible control is listed")
+        XCTAssertEqual(snap?.elements.first?.label, "收货地区", "read back: the newly visible control is listed")
     }
 
     func testScrollInWaitsForThePersonAndChecksTheAreaAgain() throws {
@@ -85,7 +85,7 @@ final class PickScrollAreaTests: XCTestCase {
         XCTAssertTrue(h.cues.map(\.0).contains(.hold))
 
         // Released: the area is resolved live once, where it was, then scrolled.
-        h.web.commandReplies["element.resolve"] = ["item": ["id": "1:400", "kind": "other", "label": "Train.Dataset-fit 的属性",
+        h.web.commandReplies["element.resolve"] = ["item": ["id": "1:400", "kind": "other", "label": "Order.Address-form 的属性",
                                                              "rect": ["left": 720.0, "top": 600.0, "width": 280.0, "height": 200.0]]]
         h.clock.addTimeInterval(PickRegistry.personQuietSeconds)
         h.runTimers(maxDelay: PickRegistry.personQuietSeconds + 0.5)

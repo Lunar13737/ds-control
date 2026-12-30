@@ -232,14 +232,14 @@ final class AXReaderTests: XCTestCase {
     func testReadTextPrioritizesPopoverPanelMasksSecretsAndNonInputPreservesFullValue() {
         // Window with main heading, a long non-input row, an open popover checklist, and a password field
         window([2, 3, 10, 40])
-        ax.add(2, "AXHeading", CGRect(x: 110, y: 110, width: 300, height: 28), title: "Test01 · Foundry")
-        let longTitle = String(repeating: "Configuration checklist summary item ", count: 5).trimmingCharacters(in: .whitespaces)
+        ax.add(2, "AXHeading", CGRect(x: 110, y: 110, width: 300, height: 28), title: "Weekly shop · Tasks")
+        let longTitle = String(repeating: "Shopping list summary item ", count: 5).trimmingCharacters(in: .whitespaces)
         ax.add(3, "AXRow", CGRect(x: 110, y: 150, width: 400, height: 32), title: longTitle, actions: ["AXPress"])
         ax.add(10, "AXPopover", CGRect(x: 400, y: 120, width: 320, height: 360), children: [11, 12, 13])
-        ax.add(11, "AXHeading", CGRect(x: 410, y: 130, width: 200, height: 24), title: "检查清单 (2)")
-        ax.add(12, "AXStaticText", CGRect(x: 410, y: 164, width: 260, height: 20)) { $0.value = "1. 配置模型参数 未完成" }
+        ax.add(11, "AXHeading", CGRect(x: 410, y: 130, width: 200, height: 24), title: "购物清单 (2)")
+        ax.add(12, "AXStaticText", CGRect(x: 410, y: 164, width: 260, height: 20)) { $0.value = "1. 买牛奶和面包 未完成" }
         ax.add(13, "AXCheckBox", CGRect(x: 410, y: 192, width: 260, height: 24)) {
-            $0.title = "2. 启用安全护栏"
+            $0.title = "2. 预约周末配送"
             $0.numericValue = 1
         }
         ax.add(40, "AXTextField", CGRect(x: 110, y: 300, width: 260, height: 28)) {
@@ -258,15 +258,15 @@ final class AXReaderTests: XCTestCase {
         XCTAssertEqual(panelLines, 3)
         XCTAssertEqual(lines.prefix(3).map(\.inPanel), [true, true, true])
         XCTAssertEqual(lines.prefix(3).map(\.text), [
-            "检查清单 (2)",
-            "1. 配置模型参数 未完成",
-            "2. 启用安全护栏 [checked]",
+            "购物清单 (2)",
+            "1. 买牛奶和面包 未完成",
+            "2. 预约周末配送 [checked]",
         ])
         let joined = lines.map(\.text).joined(separator: "\n")
-        XCTAssertTrue(joined.contains("Test01 · Foundry"), joined)
+        XCTAssertTrue(joined.contains("Weekly shop · Tasks"), joined)
         XCTAssertTrue(joined.contains("Secret Token = ••••"), joined)
         XCTAssertFalse(joined.contains("ghp_very_secret_value"), joined)
-        XCTAssertEqual(lines.filter { $0.text == "1. 配置模型参数 未完成" }.count, 1)
+        XCTAssertEqual(lines.filter { $0.text == "1. 买牛奶和面包 未完成" }.count, 1)
     }
 
     func testSettingsRowsPairAdjacentTitleWithDropdownsAndDetectWindowChromeOnly() {

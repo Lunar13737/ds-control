@@ -42,8 +42,8 @@ final class PickDomainTests: XCTestCase {
     // MARK: Delta
 
     private func snap(_ elements: [CLIPickElement], generation: Int = 1, notices: [String] = []) -> CLIPickSnapshot {
-        PickLabHost.snap(elements, source: "web", bundle: "com.google.Chrome", app: "Google Chrome", domain: "localhost", title: "Foundry",
-                         url: "http://localhost:8000", generation: generation, tier: .direct, notices: notices)
+        PickLabHost.snap(elements, source: "web", bundle: "com.google.Chrome", app: "Google Chrome", domain: "localhost", title: "Tasks",
+                         url: "http://localhost:3000", generation: generation, tier: .direct, notices: notices)
     }
 
     func testDeltaAlreadySelectedStateChangesAndRemovals() {
@@ -90,11 +90,11 @@ final class PickDomainTests: XCTestCase {
     }
 
     func testDeltaNeverPairsDistinctNodes() {
-        let fix = CLIPickElement(id: "1:5", kind: "button", label: "修复 (4)", position: "top-right", rect: [800, 40, 90, 28], actions: ["press"], nodeIdentity: 50)
-        let old = CLIPickElement(id: "1:8", kind: "input", label: "名称", position: "right", rect: [900, 180, 220, 28], actions: ["fill"], valuePreview: "模型训练", nodeIdentity: 101)
+        let fix = CLIPickElement(id: "1:5", kind: "button", label: "待办 (4)", position: "top-right", rect: [800, 40, 90, 28], actions: ["press"], nodeIdentity: 50)
+        let old = CLIPickElement(id: "1:8", kind: "input", label: "名称", position: "right", rect: [900, 180, 220, 28], actions: ["fill"], valuePreview: "周末采购", nodeIdentity: 101)
         var replaced = old
         replaced.id = "1:12"
-        replaced.valuePreview = "BasicMSELoss"
+        replaced.valuePreview = "WeekdayList"
         replaced.nodeIdentity = 202
         let distinct = CLIPickDelta.compute(before: snap([fix, old]), after: snap([fix, replaced]), actedElement: fix)
         XCTAssertTrue(distinct.changed.isEmpty, "distinct nodeIdentity elements must never cross-match as changed")
@@ -102,7 +102,7 @@ final class PickDomainTests: XCTestCase {
         XCTAssertEqual(distinct.added.map(\.id), ["1:12"])
 
         var reused = old
-        reused.valuePreview = "BasicMSELoss"
+        reused.valuePreview = "WeekdayList"
         let reusedDelta = CLIPickDelta.compute(before: snap([fix, old]), after: snap([fix, reused]), actedElement: fix)
         XCTAssertEqual(reusedDelta.changed.count, 1)
         XCTAssertFalse(reusedDelta.changed[0].directTarget)
@@ -110,14 +110,14 @@ final class PickDomainTests: XCTestCase {
         let host = PickLabHost()
         host.nextOutcome = .acted(tier: .direct, element: fix, action: "press", fallback: false, focused: false, delta: reusedDelta)
         let reply = host.run("pick 1:5")
-        XCTAssertTrue(reply.text.contains("now shows BasicMSELoss (was 模型训练)"), reply.text)
-        XCTAssertFalse(reply.text.contains("模型训练 → BasicMSELoss"), reply.text)
+        XCTAssertTrue(reply.text.contains("now shows WeekdayList (was 周末采购)"), reply.text)
+        XCTAssertFalse(reply.text.contains("周末采购 → WeekdayList"), reply.text)
     }
 
     func testPageChangeCarriesTheNewSnapshot() {
         let a = CLIPickElement(id: "1:0", kind: "link", label: "Next", position: "bottom", rect: [0, 0, 1, 1], actions: ["press"])
         var after = snap([a], generation: 2)
-        after.pageURL = "http://localhost:8000/next"
+        after.pageURL = "http://localhost:3000/next"
         let delta = CLIPickDelta.compute(before: snap([a]), after: after, actedElement: a)
         XCTAssertTrue(delta.pageChanged)
         XCTAssertEqual(delta.snapshot, after)

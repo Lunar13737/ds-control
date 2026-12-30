@@ -916,7 +916,7 @@ final class AgentPickTests: XCTestCase {
         }
         XCTAssertTrue(read.pinnedTarget)
         XCTAssertEqual(read.panelLines, 2)
-        XCTAssertEqual(read.lines.first?.text, "检查清单 (2)")
+        XCTAssertEqual(read.lines.first?.text, "购物清单 (2)")
         XCTAssertEqual(read.lines.first?.inPanel, true)
         XCTAssertTrue(activatedPids.isEmpty, "pickRead on pinned app must stay in background")
 
@@ -1277,17 +1277,17 @@ final class AgentPickTests: XCTestCase {
 
         // 4. Custom ARIA web `select` (`editable` omitted) only advertises `press`, and `AMBIGUOUS_TARGET` preserves full copy-back labels without `…`
         h.web.onListRefresh = nil
-        let longA = "Create Pipeline Node Alpha With Very Long Title"
-        let longB = "Create Pipeline Node Beta With Very Long Title"
+        let longA = "Create Shopping List Alpha With Very Long Title"
+        let longB = "Create Shopping List Beta With Very Long Title"
         h.web.items = [
             ["id": "1:0", "nodeId": 801, "kind": "select", "label": "Status", "valuePreview": "Todo", "rect": ["left": 40.0, "top": 60.0, "width": 120.0, "height": 28.0]],
             ["id": "1:1", "nodeId": 802, "kind": "button", "label": longA, "rect": ["left": 40.0, "top": 140.0, "width": 200.0, "height": 28.0]],
             ["id": "1:2", "nodeId": 803, "kind": "button", "label": longB, "rect": ["left": 40.0, "top": 200.0, "width": 200.0, "height": 28.0]],
         ]
-        var foundrySnap: CLIPickSnapshot?
-        h.service.pickList(refresh: true) { foundrySnap = try? $0.get() }
-        let selectId = try XCTUnwrap(foundrySnap?.elements.first?.id)
-        XCTAssertEqual(foundrySnap?.elements.first?.actions, ["press"], "non-editable ARIA combobox must not advertise fill")
+        var selectSnap: CLIPickSnapshot?
+        h.service.pickList(refresh: true) { selectSnap = try? $0.get() }
+        let selectId = try XCTUnwrap(selectSnap?.elements.first?.id)
+        XCTAssertEqual(selectSnap?.elements.first?.actions, ["press"], "non-editable ARIA combobox must not advertise fill")
 
         var selectFillOut: CLIPickOutcome?
         h.service.pickAct(.init(ids: [selectId], action: "fill", text: "In Progress")) { selectFillOut = $0 }
@@ -1298,7 +1298,7 @@ final class AgentPickTests: XCTestCase {
             XCTFail("expected UNSUPPORTED_ACTION on custom select fill")
         }
 
-        let steps = [CLIPickRunStep(index: 1, raw: #"find button "Create Pipeline Node" press"#, kind: .find(kind: "button", label: "Create Pipeline Node", action: "press", text: nil))]
+        let steps = [CLIPickRunStep(index: 1, raw: #"find button "Create Shopping List" press"#, kind: .find(kind: "button", label: "Create Shopping List", action: "press", text: nil))]
         var runOut: CLIPickOutcome?
         h.service.pickRun(.init(steps: steps, why: "test ambiguity")) { runOut = $0 }
         drainAll()

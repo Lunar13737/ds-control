@@ -553,7 +553,7 @@ describe('hints', () => {
   })
 
   it('page.read extracts open dialog/popover checklist items first, masks passwords, and non-input fullValue preserves long text', () => {
-    const heading = make('h1', { left: 20, top: 20, width: 300, height: 32 }, { text: 'Test01 · Studio' })
+    const heading = make('h1', { left: 20, top: 20, width: 300, height: 32 }, { text: 'Weekly shop · Tasks' })
     const summaryCard = make('div', { left: 20, top: 70, width: 400, height: 80 })
     const longDesc = 'Detailed task description '.repeat(6).trim()
     summaryCard.textContent = longDesc
@@ -561,10 +561,10 @@ describe('hints', () => {
     // Open checklist popover / dialog with non-interactive list items
     const panel = make('div', { left: 500, top: 60, width: 360, height: 420 }, { role: 'dialog' })
     const panelHeader = document.createElement('h2')
-    panelHeader.textContent = '检查清单 (3)'
+    panelHeader.textContent = '购物清单 (3)'
     panel.appendChild(panelHeader)
     const ul = document.createElement('ul')
-    for (const label of ['1. 配置模型参数 未完成', '2. 绑定数据源 已完成', '3. 启用超时保护 未完成']) {
+    for (const label of ['1. 买牛奶和面包 未完成', '2. 预约配送时间 已完成', '3. 核对收货地址 未完成']) {
       const li = document.createElement('li')
       li.textContent = label
       ul.appendChild(li)
@@ -590,18 +590,18 @@ describe('hints', () => {
     expect(readRes.result.panelLines).toBeGreaterThanOrEqual(4)
     const panelTexts = readRes.result.lines.filter((l) => l.inPanel).map((l) => l.text)
     expect(panelTexts).toEqual([
-      '检查清单 (3)',
-      '1. 配置模型参数 未完成',
-      '2. 绑定数据源 已完成',
-      '3. 启用超时保护 未完成',
+      '购物清单 (3)',
+      '1. 买牛奶和面包 未完成',
+      '2. 预约配送时间 已完成',
+      '3. 核对收货地址 未完成',
     ])
     const allTexts = readRes.result.lines.map((l) => l.text).join('\n')
-    expect(allTexts).toContain('Test01 · Studio')
+    expect(allTexts).toContain('Weekly shop · Tasks')
     expect(allTexts).toContain('API Key = ••••')
     expect(allTexts).not.toContain('sk-super-secret')
     expect(allTexts).not.toContain('Hidden noise')
     // Panel lines must not be duplicated in the non-panel tail
-    expect(readRes.result.lines.filter((l) => l.text === '1. 配置模型参数 未完成')).toHaveLength(1)
+    expect(readRes.result.lines.filter((l) => l.text === '1. 买牛奶和面包 未完成')).toHaveLength(1)
     expect(heading).toBeTruthy()
   })
 

@@ -4,10 +4,10 @@ import XCTest
 // Design VOICE R8 / §7: a repository from a pasted link, the gh / glab calls, reading the link back, and the link landing in the note.
 final class IssueTrackerTests: XCTestCase {
     func testLinksAndCommandsForGitLabAndGitHub() throws {
-        let lab = try XCTUnwrap(MemoRepository.parse(link: " https://gitlab.example.com/foundry/sub/ds-control/-/issues/3 ", id: "a"))
-        XCTAssertEqual(lab, MemoRepository(id: "a", kind: .gitlab, host: "gitlab.example.com", path: "foundry/sub/ds-control"))
+        let lab = try XCTUnwrap(MemoRepository.parse(link: " https://gitlab.example.com/group/sub/ds-control/-/issues/3 ", id: "a"))
+        XCTAssertEqual(lab, MemoRepository(id: "a", kind: .gitlab, host: "gitlab.example.com", path: "group/sub/ds-control"))
         XCTAssertEqual(IssueTracker.arguments(lab, title: "标题", body: "正文", labels: ["想法", "bug"]),
-                       ["api", "--hostname", "gitlab.example.com", "-X", "POST", "projects/foundry%2Fsub%2Fds-control/issues",
+                       ["api", "--hostname", "gitlab.example.com", "-X", "POST", "projects/group%2Fsub%2Fds-control/issues",
                         "-f", "title=标题", "-f", "description=正文", "-f", "labels=想法,bug"])
         let hub = try XCTUnwrap(MemoRepository.parse(link: "https://github.com/me/board.git", id: "b"))
         XCTAssertEqual(hub, MemoRepository(id: "b", kind: .github, host: "github.com", path: "me/board"))

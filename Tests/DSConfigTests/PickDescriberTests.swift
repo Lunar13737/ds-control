@@ -135,14 +135,14 @@ final class PickDescriberTests: XCTestCase {
         XCTAssertTrue(byValue.text.contains("1:94") && !byValue.text.contains("1:95"), byValue.text)
 
         // Sibling overlong items sharing a boilerplate prefix fold the middle so both trailing slot names stay visible.
-        let item1 = "A required public slot still needs configuration before running: dataset_input (missing binding)"
-        let item2 = "A required public slot still needs configuration before running: optimizer_type (invalid value)"
+        let item1 = "A required checkout field still needs an answer before ordering: street_address (missing value)"
+        let item2 = "A required checkout field still needs an answer before ordering: delivery_method (invalid value)"
         host.snapshot = .success(PickLabHost.snap([
             CLIPickElement(id: "1:20", kind: "button", label: String(item1.prefix(79)) + "…", position: "top-right", rect: [600, 120, 320, 32], actions: ["press"], fullValue: item1),
             CLIPickElement(id: "1:21", kind: "button", label: String(item2.prefix(79)) + "…", position: "top-right", rect: [600, 160, 320, 32], actions: ["press"], fullValue: item2),
-        ], source: "web", bundle: "com.google.Chrome", app: "Google Chrome", domain: "localhost", title: "Foundry"))
+        ], source: "web", bundle: "com.google.Chrome", app: "Google Chrome", domain: "localhost", title: "Tasks"))
         let checklist = host.run("pick")
-        XCTAssertTrue(checklist.text.contains("dataset_input") && checklist.text.contains("optimizer_type"), checklist.text)
+        XCTAssertTrue(checklist.text.contains("street_address") && checklist.text.contains("delivery_method"), checklist.text)
     }
 
     func testScrollPositionAndReadLines() {
@@ -154,11 +154,11 @@ final class PickDescriberTests: XCTestCase {
 
         let readAll = host.run("pick read")
         XCTAssertTrue(readAll.text.contains("[pinned]"), readAll.text)
-        XCTAssertTrue(readAll.text.contains("[panel] # 检查清单 (19)"), readAll.text)
-        XCTAssertTrue(readAll.text.contains("[panel] - 1. 模型配置 未完成"), readAll.text)
+        XCTAssertTrue(readAll.text.contains("[panel] # 购物清单 (19)"), readAll.text)
+        XCTAssertTrue(readAll.text.contains("[panel] - 1. 买牛奶和面包 未完成"), readAll.text)
         XCTAssertEqual(readAll.data["panelLines"] as? Int, 3)
         let filtered = host.run("pick read 未完成")
-        XCTAssertTrue(filtered.text.contains("1. 模型配置 未完成") && !filtered.text.contains("2. 工具绑定 已完成"), filtered.text)
+        XCTAssertTrue(filtered.text.contains("1. 买牛奶和面包 未完成") && !filtered.text.contains("2. 订生日蛋糕 已完成"), filtered.text)
 
         host.readResult = .success(CLIPickReadResult(
             source: "web", appBundle: "com.google.Chrome", appName: "Google Chrome", domain: "example.com", pageTitle: "Profile",
@@ -359,7 +359,7 @@ final class PickDescriberTests: XCTestCase {
         }
         let delta = CLIPickDelta(generation: 3, pageChanged: false, changed: [
             change(.state, "unchecked", "checked"), change(.state, "selected", nil), change(.label, "Follow", "Following"),
-            change(.value, nil, "abc"), change(.value, "模型训练", "BasicMSELoss", direct: false),
+            change(.value, nil, "abc"), change(.value, "周末采购", "WeekdayList", direct: false),
         ], notices: ["You are now following @alice"])
         host.nextOutcome = .acted(tier: .direct, element: save, action: "press", fallback: false, focused: false, delta: delta)
         let text = host.run("pick 2:0").text
@@ -368,7 +368,7 @@ final class PickDescriberTests: XCTestCase {
         XCTAssertTrue(text.contains("selected → not marked"), text)
         XCTAssertTrue(text.contains("renamed: \"Follow\" → \"Following\""), text)
         XCTAssertTrue(text.contains("empty → abc"), text)
-        XCTAssertTrue(text.contains("now shows BasicMSELoss (was 模型训练)"), text)
+        XCTAssertTrue(text.contains("now shows WeekdayList (was 周末采购)"), text)
         for word in ["state:", "value:", "label:", "none", "(empty)"] { XCTAssertFalse(text.contains(word), "\(word) in:\n\(text)") }
     }
 

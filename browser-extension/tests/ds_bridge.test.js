@@ -396,7 +396,7 @@ describe('ds_bridge', () => {
       error: 'restricted-url',
     })
 
-    tabs[1].url = 'http://localhost:8000/workflow'
+    tabs[1].url = 'http://localhost:3000/orders'
     expect(await request(52, 'page.read')).toEqual({
       type: 'reply',
       id: 52,

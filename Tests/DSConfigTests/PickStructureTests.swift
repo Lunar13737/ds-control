@@ -88,7 +88,7 @@ final class PickStructureTests: XCTestCase {
         Rule(name: "library-specific-selector",
              fix: "No code for one site or component library: use W3C / WAI-ARIA / CSSOM only (work.md hard rule).",
              covers: { isPickJS($0) || isPickSwift($0) },
-             breaks: count(#"data-state|data-radix|radix|shadcn|foundry|feishu|lark"#, options: [.caseInsensitive])),
+             breaks: count(#"data-state|data-radix|radix|shadcn|feishu|lark"#, options: [.caseInsensitive])),
         Rule(name: "silent-catch",
              fix: "No silent fallback: an empty catch must report what failed (reply `Fallback used:` / error), or be removed.",
              covers: { isPickJS($0) },
