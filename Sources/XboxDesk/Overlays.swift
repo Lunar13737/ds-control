@@ -75,13 +75,13 @@ final class Overlays {
 
     private func redraw() {
         guard let surface = panel?.contentView as? OverlaySurface else { return }
-        let t = localize
+        let overlayText = localize
         if reach.active {
-            surface.paint = { [weak self] frame in self?.reach.draw(frame, t) }
+            surface.paint = { [weak self] frame in self?.reach.draw(frame, overlayText) }
         } else if layout.active {
-            surface.paint = { [layout] frame in layout.draw(frame, t) }
+            surface.paint = { [layout] frame in layout.draw(frame, overlayText) }
         } else {
-            surface.paint = { [wheel] frame in wheel.draw(frame, t) }
+            surface.paint = { [wheel] frame in wheel.draw(frame, overlayText) }
         }
         surface.needsDisplay = true
     }
@@ -233,13 +233,13 @@ private struct KeyboardLayout {
         }
     }
 
-    func draw(_ frame: CGRect, _ t: (String) -> String) {
+    func draw(_ frame: CGRect, _ overlayText: (String) -> String) {
         let palette = emoji ? Self.symbols : shift ? Self.shifted : Self.normal
         OverlayInk.scaled(frame, width: 640) {
             OverlayInk.card(CGRect(x: 0, y: 0, width: 640, height: 320), OverlayInk.ink, slant: 0)
             OverlayInk.card(CGRect(x: 0, y: 0, width: 212, height: 40), OverlayInk.blue)
-            OverlayInk.label(t(emoji ? "emoji" : "keyboard"), CGRect(x: 8, y: 0, width: 196, height: 40), 17, .white)
-            OverlayInk.label(t("keys"), CGRect(x: 212, y: 0, width: 420, height: 40), 15, .white)
+            OverlayInk.label(overlayText(emoji ? "emoji" : "keyboard"), CGRect(x: 8, y: 0, width: 196, height: 40), 17, .white)
+            OverlayInk.label(overlayText("keys"), CGRect(x: 212, y: 0, width: 420, height: 40), 15, .white)
             for (index, key) in palette.enumerated() {
                 let box = CGRect(x: 12 + CGFloat(index % 10) * 62, y: 44 + CGFloat(index / 10) * 48, width: 58, height: 44)
                 let selected = index == selection
@@ -247,7 +247,7 @@ private struct KeyboardLayout {
                 OverlayInk.card(box, selected ? OverlayInk.focus : .white, slant: selected ? 8 : 0)
                 OverlayInk.label(glyph, box, 21, OverlayInk.ink)
             }
-            OverlayInk.label(t("keyMove"), CGRect(x: 0, y: 282, width: 640, height: 36), 15, .white)
+            OverlayInk.label(overlayText("keyMove"), CGRect(x: 0, y: 282, width: 640, height: 36), 15, .white)
         }
     }
 }
@@ -292,22 +292,22 @@ private struct Loadout {
         return nil
     }
 
-    func draw(_ frame: CGRect, _ t: (String) -> String) {
+    func draw(_ frame: CGRect, _ overlayText: (String) -> String) {
         OverlayInk.scaled(frame, width: 488) {
             OverlayInk.ink.setFill()
             NSBezierPath(ovalIn: CGRect(x: 24, y: 24, width: 440, height: 440)).fill()
             OverlayInk.blue.setFill()
             NSBezierPath(ovalIn: CGRect(x: 116, y: 116, width: 256, height: 256)).fill()
             let title = folder.map { Self.main[$0].title } ?? "wheel"
-            OverlayInk.label(t(title), CGRect(x: 146, y: 182, width: 196, height: 56), 24, .white)
-            OverlayInk.label(t(folder == nil ? "wheelHint" : "wheelReturn"),
+            OverlayInk.label(overlayText(title), CGRect(x: 146, y: 182, width: 196, height: 56), 24, .white)
+            OverlayInk.label(overlayText(folder == nil ? "wheelHint" : "wheelReturn"),
                              CGRect(x: 132, y: 234, width: 224, height: 32), 15, .white)
-            OverlayInk.label(t("wheelCancel"), CGRect(x: 146, y: 266, width: 196, height: 32), 15, .white)
+            OverlayInk.label(overlayText("wheelCancel"), CGRect(x: 146, y: 266, width: 196, height: 32), 15, .white)
             for (i, item) in items.enumerated() {
                 let angle = CGFloat(i) * .pi / 4
                 let box = CGRect(x: 184 + sin(angle) * 181, y: 220 - cos(angle) * 181, width: 120, height: 48)
                 let active = selected == i
-                let name = t(item.title) + (folders.contains(i) ? " ›" : "")
+                let name = overlayText(item.title) + (folders.contains(i) ? " ›" : "")
                 OverlayInk.card(box, active ? OverlayInk.focus : .white)
                 OverlayInk.label(name, box.insetBy(dx: 6, dy: 0), 15, OverlayInk.ink)
             }

@@ -174,9 +174,9 @@ final class ReachSelection {
         return false
     }
 
-    func draw(_ frame: CGRect, _ t: (String) -> String) {
+    func draw(_ frame: CGRect, _ overlayText: (String) -> String) {
         var top: CGFloat = 12
-        var summary = t(scanning ? "scanning" : "empty")
+        var summary = overlayText(scanning ? "scanning" : "empty")
         if targets.indices.contains(selected) {
             for (i, candidate) in targets.enumerated() where i != selected {
                 let point = CGPoint(x: candidate.frame.midX - screen.minX, y: candidate.frame.midY - screen.minY)
@@ -195,16 +195,16 @@ final class ReachSelection {
             focus.lineWidth = 4
             focus.stroke()
             if box.minY < 100 { top = frame.height - 92 }
-            let title = target.title.isEmpty ? t("target") : target.title
+            let title = target.title.isEmpty ? overlayText("target") : target.title
             summary = "\(selected + 1) / \(targets.count)     " + title
         }
         let width = min(530, frame.width - 20)
         let banner = CGRect(x: frame.midX - width / 2, y: top, width: width, height: 76)
         OverlayInk.card(banner, OverlayInk.ink)
         OverlayInk.card(CGRect(x: banner.minX, y: top, width: 104, height: 76), OverlayInk.blue)
-        OverlayInk.label(t("reach"), CGRect(x: banner.minX, y: top, width: 104, height: 76), 17, .white)
+        OverlayInk.label(overlayText("reach"), CGRect(x: banner.minX, y: top, width: 104, height: 76), 17, .white)
         let label = CGRect(x: banner.minX + 108, y: top + 4, width: width - 126, height: 36)
         OverlayInk.label(summary, label, 17, .white)
-        OverlayInk.label(t("reachHint"), label.offsetBy(dx: 0, dy: 32), 15, .white)
+        OverlayInk.label(overlayText("reachHint"), label.offsetBy(dx: 0, dy: 32), 15, .white)
     }
 }

@@ -1,4 +1,25 @@
 {
+  "Xbox": {
+    "xbox.setup.xbox.hint": "条件",
+    "xbox.setup.connect.hint": "条件",
+    "xbox.setup.conflict.hint": "条件",
+    "xbox.setup.sony.hint": "条件",
+    "xbox.setup.isolated.hint": "条件",
+    "xbox.setup.press.hint": "条件",
+    "xbox.setup.stop.hint": "条件",
+    "xbox.setup.return.hint": "条件",
+    "xbox.setup.voice.hint": "常驻",
+    "xbox.setup.ime.hint": "条件",
+    "xbox.setup.local.hint": "条件",
+    "xbox.setup.memo.hint": "常驻",
+    "xbox.setup.lock.hint": "常驻",
+    "xbox.setup.ai.hint": "常驻",
+    "xbox.setup.hardware.hint": "常驻",
+    "xbox.setup.imu.hint": "常驻",
+    "xbox.setup.access.hint": "条件",
+    "xbox.home.hint": "按键",
+    "xbox.probe.hint": "帮助"
+  },
   "全局": {
     "confirm.gesture.hint": "条件",
     "confirm.idle.hint": "条件",

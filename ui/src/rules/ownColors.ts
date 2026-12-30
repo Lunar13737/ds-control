@@ -20,6 +20,13 @@ export interface OwnColor {
 
 export const ownColors: OwnColor[] = [
   {
+    id: 'xboxHousing',
+    what: 'Xbox Series housing, grips and key legends',
+    why: 'These are physical moulding and ABXY ink colours matched to the real pad. Pressed indicators still use the theme accent.',
+    files: ['ui/src/blocks/xbox-scene.css'],
+    selectors: ['.b-xbox-scene', '.b-xbox-scene *'],
+  },
+  {
     id: 'pickMarks',
     what: 'Agent 替人点屏幕的标记',
     why: '点、圈的白边和暗边、顶上说明的黑底白字、「想要介入」的琥珀点都画在别人的程序上面，底下是什么颜色不知道，要在哪种底上都看得清；和 Mac 上的浮层同一套，换主题也不变',

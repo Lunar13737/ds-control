@@ -11,7 +11,7 @@ extension BridgeContract {
         .mac: [.primary: "⌘", .control: "⌃", .alt: "⌥", .shift: "⇧", .fn: "fn", .capsLock: "caps"],
         .win: [.primary: "Ctrl", .control: "Ctrl", .alt: "Alt", .shift: "⇧", .system: "Win", .capsLock: "caps"],
     ]
-    /// Every request the page may send (121): its domain, required and optional payload fields.
+    /// Every request the page may send (122): its domain, required and optional payload fields.
     package static let requests: [String: Request] = [
         "agentSkill": Request(domain: "Agent", required: ["action"], optional: []),
         "agentPermissions": Request(domain: "AgentPick", required: ["action"], optional: []),

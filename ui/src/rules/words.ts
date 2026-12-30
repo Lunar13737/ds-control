@@ -15,7 +15,7 @@ export const isInterface = (key: string) => !Object.keys(notInterface).some(pref
 
 /** Words that stay as they are, case as written. Each group says why. */
 export const keep: Record<string, string[]> = {
-  产品名: ['DS', 'Control', 'Wireless', 'Controller', 'DualSense', 'PS5', 'ChatGPT', 'usbip-win2', 'DSV', 'dsctl', 'ds-pad', 'gh', 'glab', 'PlayStation', 'Sony', 'Chrome', 'Edge', 'Safari', 'Finder', 'Steam', 'GitHub', 'GitLab',
+  产品名: ['Xbox', 'DS', 'Control', 'Wireless', 'Controller', 'DualSense', 'PS5', 'ChatGPT', 'usbip-win2', 'DSV', 'dsctl', 'ds-pad', 'gh', 'glab', 'PlayStation', 'Sony', 'Chrome', 'Edge', 'Safari', 'Finder', 'Steam', 'GitHub', 'GitLab',
     'Google', 'Claude', 'Code', 'Codex', 'ZCode', 'DeepSeek', 'Harness', 'Coding', 'Plan', 'Copilot', 'Cursor', 'Gemini', 'OpenCode', 'Electron', 'Store', 'Fable', 'Opus', 'Sonnet', 'Haiku', 'Markdown', 'WebGL'],
   系统名: ['App', 'Mac', 'macOS', 'Windows', 'USB', 'HID', 'Bundle', 'ID', 'IP', 'IPv4', 'AI', 'CLI', 'JIS', 'Unicode', 'UTF-8', 'ASCII'],
   // REFIT (maintainer, 2026-12-04): Create and Options are the names printed for those keys; 「创建键」「选项键」 read worse
@@ -24,7 +24,7 @@ export const keep: Record<string, string[]> = {
   // when it sits between Chinese characters, as App and Mac do.
   // Free Diving (maintainer, 2026-12-23): AIDA's status while its Agent works the computer through dsctl.
   专名: ['Agent', 'AIDA', 'Free', 'Diving'],
-  按键名: ['L1', 'L2', 'L3', 'R1', 'R2', 'R3', 'PS', 'Create', 'Options', 'Esc', 'Shift', 'Command', 'Option', 'Ctrl', 'Cmd', 'Tab', 'Enter', 'Return', 'Clear', 'Fn', 'Space', 'Delete', 'Alt', 'Num', 'Lock'],
+  按键名: ['View', 'Menu', 'LB', 'RB', 'LT', 'RT', 'LS', 'RS', 'L1', 'L2', 'L3', 'R1', 'R2', 'R3', 'PS', 'Create', 'Options', 'Esc', 'Shift', 'Command', 'Option', 'Ctrl', 'Cmd', 'Tab', 'Enter', 'Return', 'Clear', 'Fn', 'Space', 'Delete', 'Alt', 'Num', 'Lock'],
   // TASTE-703: a language's own name, as the language picker shows it (设置 › 通用 › 语言).
   语言名: ['English'],
   单位和格式: ['ms', 'Hz', 'dB', 'dBFS', 'KB', 'KiB', 'MB', 'MiB', 'px', 'mm', 'JSON', 'ZIP', 'zip', 'PNG', 'SVG', 'AHAP', 'PCM', 'wav', 'm4a'],

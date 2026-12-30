@@ -1,0 +1,32 @@
+/* Physical materials of the white Series housing. The printed face legends
+   stay legible on black caps regardless of the accent chosen for the slab. */
+.b-xbox-scene {
+  --x-top: #ffffff;
+  --x-shell: #f1f4f9;
+  --x-side: #e2e8f2;
+  --x-edge: #c3ccdd;
+  --x-rim: #8794aa;
+  --x-dark: #090f1c;
+  --x-core: #192131;
+  --x-gunmetal: #384358;
+  --x-knit: #65738a;
+  --x-a: #71f394;
+  --x-b: #ff6466;
+  --x-x: #65baff;
+  --x-y: #ffda4d;
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  pointer-events: none;
+  text-anchor: middle;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.b-xbox-scene .xbox-key { transform: translateY(-2px); }
+.b-xbox-scene [data-down="true"] .xbox-key { transform: translateY(1px) scale(.89); }
+@media (prefers-reduced-motion: no-preference) {
+  .b-xbox-scene .xbox-motion { transition: transform 40ms linear; }
+  .b-xbox-scene .xbox-key { transition: transform 64ms ease-out; }
+}

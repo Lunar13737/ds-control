@@ -16,3 +16,9 @@ XboxDesk selects Xbox before any hardware registration. Its dependencies are Xbo
 ## M2 — Fusion C
 
 FusionEngine receives physical edges and monotonic ticks. The host owns cancellation, release and visible confirmations. Overlay panels provide local Reach, Loadout and keyboard interaction. A stop never grants permission. The observer launched on this Mac and reported disconnected with no events.
+
+## M3 — dashboard and settings
+
+The Xbox-only entry uses the existing Vite and React toolchain, shared controls, localization dictionaries, an original layered vector model, and a typed optional payload. Shared input messages retain the existing Sony contract. The separate Xbox settings store never reads another family. The native UI offers read-only preview of Sony families. Sensor cues, adaptive resistance and audio hardware are never inferred from these previews.
+
+Check the page with both languages, an absent controller, neutral and full travel, and the stop chord. Verify first focus, visible labels, the dominant controller image, unobstructed narrow controls, and quiet idle state. Nonessential visual transitions are listed in the motion inventory. This local variant lacks Sony PCM hardware.

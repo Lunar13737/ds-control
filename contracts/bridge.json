@@ -16,6 +16,14 @@
     "win": { "primary": "Ctrl", "control": "Ctrl", "alt": "Alt", "shift": "⇧", "system": "Win", "capsLock": "caps" }
   },
   "events": ["status", "liveInput", "padMode", "pad", "padScroll", "padButton"],
+  "controllerFrame": {
+    "about": "Optional session descriptor on status and liveInput. The standalone controller host delivers both atomically with a normalized sample. Positive Y points up, triggers run from 0 to 1. Absent descriptor preserves the original payload.",
+    "families": ["xbox", "dualsense", "edge"],
+    "descriptor": ["session", "state", "link"],
+    "sticks": ["lx", "ly", "rx", "ry"],
+    "triggers": ["lt", "rt"],
+    "buttons": ["a", "b", "x", "y", "up", "down", "left", "right", "lb", "rb", "l3", "r3", "view", "menu", "guide", "share"]
+  },
   "requests": {
     "agentSkill": { "domain": "Agent", "required": ["action"], "optional": [] },
     "agentPermissions": { "domain": "AgentPick", "required": ["action"], "optional": [] },

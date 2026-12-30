@@ -1,3 +1,4 @@
+import type { ControllerDescriptor } from './bridge.generated'
 import { t } from '../i18n'
 // CFG-CORE · 输入: the controller's inputs, their names, and the live input stream.
 export const controllerInputIds = [
@@ -63,6 +64,7 @@ export const inputDisplayNames: Record<ControllerInputId, string> = {
 }
 
 export interface LiveInput {
+  controller?: ControllerDescriptor
   sequence: number; sampledAt: number; buttons: string[]
   sticks: { left: { x: number; y: number }; right: { x: number; y: number } }
   triggers: { l2: number; r2: number }

@@ -1,0 +1,212 @@
+import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, Check, ChevronLeft, CircleStop, Gamepad2, Mic, Vibrate } from 'lucide-react'
+import { Button, Hint, Inline, Notice, Row, Rows, Segmented, Select, Switch } from '../blocks'
+import { BindingLegend, XboxStage } from '../blocks/XboxStage'
+import { XboxScene } from '../blocks/XboxScene'
+import { DualSenseFirstFrame } from '../components/DualSenseFirstFrame'
+import { controllerFamilies } from '../contracts/bridge.generated'
+import { xboxPost } from '../bridge'
+import { xboxPad, trackXboxFocus } from '../pad/xbox'
+import { pickLanguage, setLanguage, t } from '../i18n'
+import { Bindings } from './Bindings'
+import { initial, snapshot, type XboxState } from './session'
+
+declare global {
+  interface Window {
+    xboxUpdate?: (data:Partial<XboxState>) => void
+    xboxPad?: (key:string) => void
+  }
+}
+
+const items = ['bindings','settings','probes']
+const step = (index:number) => xboxPost('step',String(index))
+const checked = (state:XboxState) => state.tested && state.controller.state === 'connected'
+
+function AudioSettings({state:s}: {state:XboxState}) {
+  return <Rows>
+    <Row wide title={t('xbox.voice.label')} hint={t(s.ime ? 'xbox.setup.ime.hint' : 'xbox.setup.local.hint')}>
+      <Segmented label={t('xbox.voice.label')} options={[
+        {value:'false', label:t('xbox.voice.device')}, {value:'true', label:t('xbox.voice.ime')},
+      ]} value={String(s.ime)} disabled={s.voice} onChange={v => xboxPost('ime',v)}/>
+    </Row>
+    <Row wide title={t('xbox.memo.source')} hint={t('xbox.setup.memo.hint')}>
+      <Select label={t('xbox.memo.source')} value={s.source} disabled={s.memo}
+        placeholder={t('xbox.memo.none')} onValueChange={v => xboxPost('source',v)}>
+        <option value="">{t('xbox.memo.none')}</option>
+        {s.sources.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+      </Select>
+    </Row>
+    <Row title={t('xbox.sound.label')}>
+      <Switch label={t('xbox.sound.label')} checked={s.sound} onChange={flag => xboxPost('sound',String(flag))}/>
+    </Row>
+  </Rows>
+}
+
+function Access({state:s}:{state:XboxState}) {
+  return s.accessibility ? <Inline><Check size={16}/>{t('xbox.access.status')}</Inline> : <>
+    <Hint>{t('xbox.setup.access.hint')}</Hint>
+    <Button onClick={() => xboxPost('accessibility')}>{t('xbox.access.action')}</Button>
+  </>
+}
+
+function Safety() {
+  return <div className="xb-notes">
+    <p>{t('xbox.setup.lock.hint')}</p><p>{t('xbox.setup.ai.hint')}</p>
+    <Hint>{t('xbox.setup.imu.hint')}</Hint><Hint>{t('xbox.setup.hardware.hint')}</Hint>
+  </div>
+}
+
+function Review() {
+  const [confirm, ask] = useState(false)
+  return <>
+    <h2>{t('xbox.memo.review.title')}</h2>
+    <Inline>
+      {confirm ? <>
+        <Button onClick={() => ask(false)}>{t('action.cancel.action')}</Button>
+        <Button kind="danger" onClick={() => xboxPost('discardMemo')}>{t('xbox.memo.discard.action')}</Button>
+      </> : <>
+        <Button onClick={() => xboxPost('playMemo')}>{t('xbox.memo.play.action')}</Button>
+        <Button kind="primary" onClick={() => xboxPost('saveMemo')}>{t('xbox.memo.save.action')}</Button>
+        <Button onClick={() => ask(true)}>{t('xbox.memo.discard.action')}</Button>
+      </>}
+    </Inline>
+  </>
+}
+
+function StopCheck({state:s}:{state:XboxState}) {
+  return <div className="xb-check" data-tested={checked(s)}>
+    {checked(s) ? <Check size={24}/> : <CircleStop size={24}/>}
+    <div><strong>{t(checked(s) ? 'xbox.setup.verified.status' : 'xbox.setup.unverified.status')}</strong>
+      <p>{t(checked(s) ? 'xbox.setup.return.hint' : 'xbox.setup.stop.hint')}</p></div>
+  </div>
+}
+
+// The foreground panel never runs the injection engine. Preview the same one-shot
+// layer from live telemetry without posting a desktop command.
+function useLayer(state:XboxState) {
+  const {buttons,lt} = state.liveInput
+  const previous = useRef({lb:false, lt:0})
+  const [stage, show] = useState<'idle'|'armed'|'media'>('idle')
+  useEffect(() => {
+    const lb = buttons.includes('lb')
+    const other = buttons.some(button => button !== 'lb')
+    if (other || state.controller.state !== 'connected') show('idle')
+    else if (stage === 'armed' && !lb && lt < .2) show('media')
+    else if (previous.current.lb && lb && previous.current.lt <= .5 && lt > .5) show('armed')
+    previous.current = {lb, lt}
+  },[buttons,lt,stage,state.controller.state])
+  useEffect(() => {
+    if (stage === 'idle') return
+    const timer = window.setTimeout(() => show('idle'),2000)
+    return () => window.clearTimeout(timer)
+  },[stage])
+  if (state.layer !== 'base') return state.layer
+  if (stage === 'media') return stage
+  return buttons.includes('lb') ? 'lb' : buttons.includes('rb') ? 'rb' : 'base'
+}
+
+function Panel({state:s}: {state:XboxState}) {
+  const [tab, setTab] = useState(items[0])
+  const [preview, setPreview] = useState(s.controller.family)
+  const first = s.step === 0
+  const setup = s.step < 4
+  const family = first ? preview : s.controller.family
+  const sony = family !== 'xbox'
+  const connected = !sony && s.controller.family === 'xbox' && s.controller.state === 'connected'
+  const status = s.controller.state === 'conflict' ? 'conflict' : !connected ? 'disconnected'
+    : s.enabled ? 'active' : setup ? 'connected' : 'paused'
+  const input = s.liveInput
+  const caption = sony ? t('xbox.setup.sony.hint') : status === 'conflict' ? t('xbox.setup.conflict.hint')
+    : !connected ? t('xbox.setup.connect.hint') : s.enabled ? t('xbox.home.hint') : t('xbox.setup.isolated.hint')
+  const values = [input.lx,input.ly,input.rx,input.ry,input.lt,input.rt].map(x => x.toFixed(2))
+  const layers = useLayer(s)
+  const layer = t.has('xbox.layer',layers) ? layers : 'base'
+  const number = setup ? s.step+1 : 0
+  const head = setup ? t.of('xbox.step', String(s.step)) : t('xbox.dashboard.title')
+  const hasStop = checked(s)
+  const active = s.voice ? t('xbox.voice.active') : s.memo ? t('xbox.memo.active') : ''
+  return <XboxStage header={<>
+    <strong><Gamepad2 size={25}/>{t('xbox.brand.title')}</strong>
+    <span className="xb-status" data-live={connected}>{t.of('xbox.state',status)}</span>
+    {active && <span className="xb-active"><Mic size={16}/>{active}</span>}
+    <Button kind="quiet" onClick={() => xboxPost('quit')}>{t('xbox.quit.action')}</Button>
+  </>} title={<>
+    <h1>{t.of('xbox.name',family)}</h1>
+    {!sony && <span>{layer === 'base' && t.has('xbox.mode',s.mode) ? t.of('xbox.mode',s.mode) : t.of('xbox.layer',layer)}</span>}
+  </>} figure={sony ? <DualSenseFirstFrame/> : <XboxScene liveInput={input} layer={layer}/>}
+  telemetry={sony ? <span>{t('xbox.bind.sony')}</span> : <>
+    <div className="xb-readings"><span>LS {values[0]} / {values[1]}</span><span>RS {values[2]} / {values[3]}</span>
+      <span>LT {values[4]}</span><span>RT {values[5]}</span></div>
+    <div className="xb-keys">{input.buttons.length ? input.buttons.join(' + ').toUpperCase() : t('xbox.idle.status')}</div>
+  </>}
+  controls={<>
+    <Notice tone="error">{s.problem}</Notice>
+    {setup ? <Inline spread>
+      {first ? <Hint>{t('xbox.setup.title')}</Hint>
+        : <Button data-xbox-back="" kind="quiet" icon={<ChevronLeft size={16}/>} onClick={() => step(s.step-1)}>{t('xbox.setup.back.action')}</Button>}
+      <Button data-xbox-next="" size="lg" kind="primary" disabled={sony || (s.step > 0 && !hasStop)} onClick={() => step(s.step+1)}>
+        {s.step === 3 ? t('xbox.setup.done.action') : t('xbox.setup.next.action')}<ArrowRight size={16}/>
+      </Button>
+    </Inline> : !sony && <Inline spread>
+      <Button data-xbox-back="" onClick={() => step(0)}>{t('xbox.setup.again.action')}</Button>
+      {s.enabled ? <><Button onClick={() => xboxPost('pause')}>{t('xbox.pause.action')}</Button>
+        <Button kind="primary" data-xbox-next="" onClick={() => xboxPost('hide')}>{t('xbox.hide.action')}</Button></>
+        : <Button kind="primary" size="default" data-xbox-next="" disabled={!hasStop || !s.accessibility}
+          onClick={() => xboxPost('enable')}>{t('xbox.enable.action')}</Button>}
+    </Inline>}
+  </>} footer={<>
+    <span>{caption}</span>
+    {!sony && <span><kbd>View + Menu</kbd>{t('xbox.stop.label')}</span>}
+  </>}>
+    {setup && <div className="xb-progress"><b>{number} / 4</b>{[1,2,3,4].map(n=><i key={n} data-reached={n<=number}/>)}</div>}
+    <h2>{head}</h2>
+    {first && <Segmented label={t('xbox.family.label')} options={controllerFamilies.map(value=>({value,label:value==='edge'? t('xbox.edge.label') : t.of('xbox.name',value)}))} value={family} onChange={setPreview}/>}
+    {sony ? <>
+      <Hint>{t('xbox.setup.sony.hint')}</Hint>
+      <BindingLegend items={[['✕',t('xbox.bind.click')],['○',t('xbox.bind.right')],['□',t('xbox.bind.break')],['△',t('xbox.bind.delete')]]}/>
+    </> : <>
+      {first && <>
+        <p>{t('xbox.setup.xbox.hint')}</p>
+        <BindingLegend items={[['LS',t('xbox.bind.point')],['A',t('xbox.bind.click')],['RS',t('xbox.bind.scroll')],['View',t('xbox.bind.voice')]]}/>
+      </>}
+      {s.step === 1 && <><p>{t('xbox.setup.press.hint')}</p><StopCheck state={s}/></>}
+      {setup && s.step > 1 && !hasStop && <StopCheck state={s}/>}
+      {s.step === 2 && <><Hint>{t('xbox.setup.voice.hint')}</Hint><AudioSettings state={s}/></>}
+      {s.step === 3 && <><Safety/><Access state={s}/></>}
+      {!setup && <>
+        {s.review && <Review/>}
+        {!hasStop && <StopCheck state={s}/>}
+        {!s.accessibility && <Access state={s}/>}
+        <Segmented label={t('xbox.dashboard.title')} options={items.map(value => ({value,label:t.of('xbox.tab',value)}))} value={tab} onChange={setTab}/>
+        {tab === 'bindings' && <Bindings state={{...s,layer}}/>}
+        {tab === 'settings' && <><AudioSettings state={s}/><Safety/></>}
+        {tab === 'probes' && <>
+          <Hint>{t('xbox.probe.hint')}</Hint>
+          <BindingLegend items={Array.from({length:8},(_,i)=>['H'+(i+1),t.of('xbox.probe',String(i+1))])}/>
+          <Button disabled={!connected} onClick={() => xboxPost('pulse')} icon={<Vibrate size={18}/>}>{t('xbox.pulse.action')}</Button>
+        </>}
+      </>}
+    </>}
+  </XboxStage>
+}
+
+export function SetupPanel() {
+  const [data,update] = useState(initial)
+  useEffect(() => {
+    let lastLanguage = ''
+    window.xboxUpdate = state => {
+      if (state.language && state.language !== lastLanguage) {
+        lastLanguage = state.language
+        const language = pickLanguage([lastLanguage])
+        setLanguage(language)
+        document.documentElement.lang = language
+      }
+      update(snapshot(state))
+    }
+    window.xboxPad = xboxPad
+    const untrack = trackXboxFocus()
+    xboxPost('ready')
+    return () => { untrack(); delete window.xboxUpdate; delete window.xboxPad }
+  }, [])
+  return <Panel key={data.controller.family + ':' + data.controller.session + ':' + data.step} state={data}/>
+}

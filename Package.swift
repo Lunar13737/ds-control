@@ -79,7 +79,7 @@ var targets: [Target] = [
     .testTarget(name: "DSConfigTests", dependencies: ["DSTesting", "DSConfig", "DSBase", "PAL"], path: "Tests/DSConfigTests", exclude: ["Fixtures"]),
     // AC-CLI: `dsctl`, the Agents' command line (embedded in DS Control.app by scripts/package-app.sh). It asks the
     // running App over a local socket (PlatformHost's LocalSocketClient), or answers read-only commands from the file itself.
-    .executableTarget(name: "dsctl", dependencies: ["DSConfig", "WebWire", "DSBase", "PAL", "PlatformHost"], path: "Sources/dsctl"),
+    .executableTarget(name: "dsctl", dependencies: ["XboxCore", "DSConfig", "WebWire", "DSBase", "PAL", "PlatformHost"], path: "Sources/dsctl"),
     // XP-114: dsctl's and the browser host's tests: the built programs with no App, or with a stand-in App on the
     // local channel.
     .testTarget(name: "dsctlTests", dependencies: ["DSConfig", "dsctl", "ds-control-web-host", "DSBase", "PAL", "PlatformHost", "WebWire"], path: "Tests/dsctlTests"),
@@ -94,7 +94,7 @@ let ahapTestsOnTheApp = ["AHAPCommandTests.swift", "AHAPConverterTests.swift", "
 // Not portable yet (P1 moves these up one by one), and what stays on macOS.
 targets += [
     .target(name: "PlatformXboxMac", dependencies: ["PAL"]),
-    .executableTarget(name: "XboxDesk", dependencies: ["XboxCore", "PlatformXboxMac", "PAL"]),
+    .executableTarget(name: "XboxDesk", dependencies: ["XboxCore", "PlatformXboxMac", "PAL"], exclude: ["HUD.json", "Assistant.json", "Overlays.json"]),
     .testTarget(name: "XboxTests", dependencies: ["XboxCore", "PlatformXboxMac", "PAL", "XboxDesk"]),
     .testTarget(name: "AHAPConversionTests", dependencies: ["AHAPConversion", "ds-pad"], path: "Tests/AHAPConversionTests"),
     // dsctl's packaging tests lay the program out the way scripts/package-app.sh does (an .app's folders, a shell

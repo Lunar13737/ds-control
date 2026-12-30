@@ -11,6 +11,27 @@ export const bridgeCapabilities: readonly BridgeCapability[] = ["keys.system", "
 export type BridgeEvent = "status" | "liveInput" | "padMode" | "pad" | "padScroll" | "padButton"
 export const bridgeEvents: readonly BridgeEvent[] = ["status", "liveInput", "padMode", "pad", "padScroll", "padButton"]
 
+export const controllerFamilies = ["xbox","dualsense","edge"] as const
+export const controllerButtons = ["a","b","x","y","up","down","left","right","lb","rb","l3","r3","view","menu","guide","share"] as const
+export const controllerSticks = ["lx","ly","rx","ry"] as const
+export const controllerTriggers = ["lt","rt"] as const
+export interface ControllerDescriptor {
+  family: (typeof controllerFamilies)[number]
+  session: string
+  state: string
+  link: string
+}
+export interface ControllerLiveInput {
+  buttons: string[]
+  lx: number
+  ly: number
+  rx: number
+  ry: number
+  lt: number
+  rt: number
+}
+export interface ControllerFrame { controller: ControllerDescriptor; liveInput: ControllerLiveInput }
+
 export const hostLayouts: Readonly<Record<HostVariant, string>> = {"mac":"apple-ansi","win":"pc-ansi"}
 /** What a modifier cap reads, by role, on each system. */
 export const hostKeyLabels: Readonly<Record<HostVariant, Readonly<Record<string, string>>>> = {

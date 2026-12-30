@@ -1,3 +1,4 @@
+import type { ControllerDescriptor } from './bridge.generated'
 // CFG-CORE: the native status the page shows (connection, permissions, haptics, microphone, reminders, handoff).
 import type { Revision, FieldError, RefreshResult } from './config'
 import type { Memo } from './memo'
@@ -9,6 +10,7 @@ export type Permission = 'authorized' | 'denied' | 'restricted' | 'notRequested'
 /** BT-REPAIR: what the Bluetooth audio component's self-check found (`AudioHelper.Check`). */
 export type AudioHelperCheck = 'ok' | 'missing' | 'helperDiffers' | 'pluginMissing' | 'pluginDiffers' | 'notAnswering'
 export interface Snapshot {
+  controller?: ControllerDescriptor
   connection: { state: 'connected' | 'notDetected' | 'ambiguous' | 'refreshing' | 'faulted' | 'handedBack'; transport: 'usb' | 'bluetooth' | 'remote' | null; deviceName: string | null; hidCount: number }
   desktopEnabled: boolean; sticksEnabled: boolean
   /** `bluetoothAudio`: the packaged App's Bluetooth audio helper, installed once with a password; absent outside the App.
