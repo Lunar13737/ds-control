@@ -22,3 +22,7 @@ FusionEngine receives physical edges and monotonic ticks. The host owns cancella
 The Xbox-only entry uses the existing Vite and React toolchain, shared controls, localization dictionaries, an original layered vector model, and a typed optional payload. Shared input messages retain the existing Sony contract. The separate Xbox settings store never reads another family. The native UI offers read-only preview of Sony families. Sensor cues, adaptive resistance and audio hardware are never inferred from these previews.
 
 Check the page with both languages, an absent controller, neutral and full travel, and the stop chord. Verify first focus, visible labels, the dominant controller image, unobstructed narrow controls, and quiet idle state. Nonessential visual transitions are listed in the motion inventory. This local variant lacks Sony PCM hardware.
+
+## M4 — local integration
+
+Voice capture binds one queue, cancels on source loss and never changes a system default. Dictation requests on-device recognition or holds a user-selected IME key. The assistant uses an available on-device model. Manual decisions are deliberately restricted to one disclosed scroll in the current window. No direct, remote, unattended or persistent approvals exist. The first local emergency overlap qualifies only after neutral. Switching out of a game can restore desktop mode only on the same uninterrupted endpoint after neutral. An ordinary switch into the dashboard can retain a stopped memo for review. Loss and stop cancel pending work.

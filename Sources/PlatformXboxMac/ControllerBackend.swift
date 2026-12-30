@@ -20,10 +20,12 @@ package final class XboxControllerBackend: ControllerBackend {
     private var previousDepth = 1
     private var previousQueue: DispatchQueue?
     private var registryID: UInt64?
+    package var physicalSession: UInt64? { registryID }
     private var epoch = ControllerEpoch()
     private var status: (String, String, String)?
     private var pulseEngine: CHHapticEngine?
     private var pulsePlayer: CHHapticPatternPlayer?
+    private var check = DeliveryCheck()
     private var hadState = false
     private var running = false
     private var monitoring = false
@@ -49,7 +51,7 @@ package final class XboxControllerBackend: ControllerBackend {
                 self.reconcile()
             }
         })
-        let timer = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in self?.reconcile() }
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in self?.reconcile() }
         monitor = timer
         RunLoop.main.add(timer, forMode: .common)
         reconcile()
@@ -104,6 +106,10 @@ package final class XboxControllerBackend: ControllerBackend {
         if controller === device, registryID == inventory.target,
            GCController.shouldMonitorBackgroundEvents,
            device.input.unmapped != nil || !device.physicalInputProfile.hasRemappedElements {
+            if let input, !check.consistent(with: Self.sample(input.capture())) {
+                detach()
+                publish("xbox", "conflict", "unknown")
+            }
             return
         }
         if controller != nil {
@@ -147,7 +153,11 @@ package final class XboxControllerBackend: ControllerBackend {
             }
         }
         publish("xbox", "connected", "ble")
-        if epoch.accepts(token) { onSample(Self.sample(stream.capture()) ?? initial) }
+        if epoch.accepts(token) {
+            let current = Self.sample(stream.capture()) ?? initial
+            check.received(current)
+            onSample(current)
+        }
     }
 
     private func drain(_ token: UInt64) {
@@ -163,6 +173,7 @@ package final class XboxControllerBackend: ControllerBackend {
                 return
             }
             hadState = true
+            check.received(snapshot)
             onSample(snapshot)
         }
     }

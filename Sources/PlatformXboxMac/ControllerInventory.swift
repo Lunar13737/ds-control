@@ -1,5 +1,6 @@
 import Foundation
 import IOKit
+import PAL
 
 /// IOKit supplies inventory only. No IOHIDManager, device handles or reports.
 /// A real controller and a compatibility mirror may have the same vendor ID.
@@ -110,4 +111,28 @@ package struct ControllerEpoch {
         return current
     }
     package func accepts(_ value: UInt64) -> Bool { current != 0 && value == current }
+}
+
+/// A cached state alone provides no evidence of link health. It can still
+/// contradict the delivered edges. Give an in-flight callback one turn to
+/// catch up, then cancel the entire session instead of inferring missing taps.
+package struct DeliveryCheck {
+    private var sequence: UInt64 = 0
+    private var mismatch: UInt64?
+    private var delivered: ControllerSample?
+    package init() {}
+
+    package mutating func received(_ sample: ControllerSample) {
+        sequence &+= 1
+        delivered = sample
+        mismatch = nil
+    }
+
+    package mutating func consistent(with captured: ControllerSample?) -> Bool {
+        guard let captured, let delivered else { return false }
+        guard captured != delivered else { mismatch = nil; return true }
+        if mismatch == sequence { return false }
+        mismatch = sequence
+        return true
+    }
 }

@@ -1,5 +1,7 @@
+import XboxCore
 import XCTest
 import PAL
+import PlatformXboxMac
 
 final class BoundaryTests: XCTestCase {
     func testUnavailableBackendCannotArm() {
@@ -10,5 +12,46 @@ final class BoundaryTests: XCTestCase {
         backend.start()
         backend.stop()
         XCTAssertEqual(states, ["unavailable"])
+    }
+}
+
+extension BoundaryTests {
+    func testPreheldEmergencyStopsButDoesNotQualifyForSelfTest() {
+        var stop = StopCheck()
+        let chord = ControllerSample(buttons: ["view","menu"])
+        XCTAssertTrue(stop.observe(chord))
+        XCTAssertFalse(stop.observe(chord))
+        XCTAssertEqual(stop.evidence, .unknown)
+        XCTAssertFalse(stop.observe(.init(lt: 0.4)))
+        XCTAssertFalse(stop.observe(.init()))
+        XCTAssertFalse(stop.observe(.init(buttons: ["menu"])))
+        XCTAssertTrue(stop.observe(chord))
+        XCTAssertEqual(stop.evidence, .localStopVerified)
+    }
+
+    func testOnlySameSessionMayResumeDesktopOnce() {
+        var state = DesktopResume()
+        state.leave(73, enabled: true)
+        XCTAssertFalse(state.consume(74))
+        XCTAssertFalse(state.consume(73))
+        state.leave(nil, enabled: true)
+        XCTAssertFalse(state.consume(nil))
+        state.leave(73, enabled: true)
+        XCTAssertTrue(state.consume(73))
+        XCTAssertFalse(state.consume(73))
+    }
+}
+
+extension BoundaryTests {
+    func testT4ContradictoryCaptureInvalidatesButDoesNotInventAnEdge() {
+        var check = DeliveryCheck()
+        let held = ControllerSample(buttons: ["a"])
+        check.received(held)
+        XCTAssertTrue(check.consistent(with: held))
+        XCTAssertTrue(check.consistent(with: .init()))
+        XCTAssertFalse(check.consistent(with: .init()))
+        check.received(.init())
+        XCTAssertTrue(check.consistent(with: .init()))
+        XCTAssertFalse(check.consistent(with: nil))
     }
 }

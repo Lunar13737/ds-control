@@ -130,3 +130,39 @@ package struct GameHandoff {
         return .drain
     }
 }
+
+/// A capture taken as the controller connects might already contain a
+/// held chord. It must stop output but cannot establish physical readiness.
+package struct StopCheck {
+    private var neutral = NeutralGate()
+    private var held = false
+    package private(set) var evidence: PresenceEvidence = .unknown
+
+    package init() {}
+    package mutating func observe(_ sample: ControllerSample) -> Bool {
+        let ready = neutral.admit(sample)
+        if sample.buttons.isSuperset(of: ["view","menu"]) {
+            guard !held else { return false }
+            held = true
+            if ready { evidence = .localStopVerified }
+            neutral.reset()
+            return true
+        }
+        if ready { held = false }
+        return false
+    }
+}
+
+/// Resume only an uninterrupted physical connection. Never transfer an
+/// in-flight gesture, a pending decision or an authorization to the next app.
+package struct DesktopResume {
+    private var endpoint: UInt64?
+    package init() {}
+    package mutating func leave(_ id: UInt64?, enabled: Bool) {
+        endpoint = enabled ? id : nil
+    }
+    package mutating func consume(_ id: UInt64?) -> Bool {
+        defer { endpoint = nil }
+        return id != nil && id == endpoint
+    }
+}

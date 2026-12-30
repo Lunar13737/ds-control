@@ -1,0 +1,399 @@
+import AppKit
+import ApplicationServices
+import PAL
+import PlatformXboxMac
+import XboxCore
+
+/// This is the only composition root in this bundle. All input, timers and
+/// native UI replies are serialized on the main run loop.
+final class ControllerWiring {
+    let backend = XboxControllerBackend()
+    private let engine = FusionEngine()
+    private let ledger = OwnershipLedger()
+    private var gate = NeutralGate()
+    private var handoff = GameHandoff()
+    private let output = InputOutput()
+    private let hud = HUD()
+    private let assistant = AssistantPanel()
+    private let voice = VoiceService()
+    private let overlays = Overlays()
+    private let dashboard: Dashboard
+    private var config = XboxSettings()
+    private var descriptor = ControllerDescriptor(family: "xbox", state: "disconnected", link: "unknown")
+    private var stopCheck = StopCheck()
+    private var resume = DesktopResume()
+    private var resumed = false
+    private var enabled = false
+    private var generation = 0
+    private var session = UUID().uuidString
+    private var sample = ControllerSample()
+    private var haveSnapshot = false
+    private var openHome = false
+    private var padKeys = Set<String>()
+    private var target = InputOutput.foreground()
+    private var lastTick: Double?
+    private var nextInventory = 0.0
+    private var nextFocus = 0.0
+    private var sources = [[String:String]]()
+    private var access = false
+    private var error = ""
+    private var suspended = false
+    private var inGame = false
+    private var retiring = false
+    private var returnTarget: AXUIElement?
+    private var dictationTarget: AXUIElement?
+    private var speechInChat = false
+    private var timer: Timer?
+    private var now: Double { ProcessInfo.processInfo.systemUptime }
+    private var connected: Bool { descriptor.family == "xbox" && descriptor.state == "connected" }
+    private var verified: Bool { connected && (stopCheck.evidence == .localStopVerified || resumed) }
+    private var ownWindow: Bool { target.pid == ProcessInfo.processInfo.processIdentifier }
+    private var active: Bool {
+        verified && enabled && !retiring && !suspended && !inGame && !ledger.draining &&
+        access && !ownWindow && target.pid > 0 && gate.armed
+    }
+
+    init(_ dashboard: Dashboard) {
+        self.dashboard = dashboard
+        do { config = try XboxStore.local.load() } catch { self.error = Copy["config"] }
+        dashboard.received = { [weak self] action, value in self?.receive(action, value) }
+        backend.onStatus = { [weak self] family, state, link in
+            self?.status(ControllerDescriptor(family: family, state: state, link: link))
+        }
+        backend.onSample = { [weak self] sample in self?.input(sample) }
+        overlays.onHome = { [weak self] in self?.dashboard.show() }
+        overlays.onTap = { [weak self] key in self?.post(.tap(key)) }
+        overlays.onMove = { [weak self] point in
+            guard let self, self.sameTarget else { return false }
+            return self.output.move(to: point)
+        }
+        overlays.onText = { [weak self] text in
+            guard let self, self.sameTarget else { return }
+            _ = self.output.text(text)
+        }
+        assistant.perform = { [weak self] intent in self?.post(intent) }
+        voice.onEvent = { [weak self] code in self?.notice(code) }
+        voice.onText = { [weak self] text in
+            guard let self, self.sameTarget, self.speechInChat == self.assistant.visible else { return }
+            if self.speechInChat { self.assistant.insert(text) }
+            else if self.stillFocused(self.dictationTarget) { _ = self.output.text(text) }
+        }
+    }
+
+    func start() {
+        backend.start()
+        let clock = Timer(timeInterval: 1/120.0, repeats: true) { [weak self] _ in self?.tick() }
+        timer = clock
+        RunLoop.main.add(clock, forMode: .common)
+    }
+
+    private func status(_ new: ControllerDescriptor) {
+        let lost = connected
+        descriptor = new
+        session = UUID().uuidString
+        sample = ControllerSample()
+        haveSnapshot = false
+        stopCheck = StopCheck()
+        openHome = false
+        resumed = false
+        if !inGame {
+            let match = resume.consume(backend.physicalSession)
+            resumed = match && connected && !suspended && AXIsProcessTrusted()
+        }
+        enabled = resumed
+        drain()
+        if !suspended && !inGame && (lost || new.state == "conflict") {
+            notice(new.state == "conflict" ? "conflict" : "disconnect")
+        }
+    }
+
+    private func drain(keepReview: Bool = false) {
+        guard !retiring else { return }
+        retiring = true
+        generation &+= 1
+        gate.reset()
+        padKeys.removeAll()
+        openHome = false
+        let cleanup = engine.reset()
+        if cleanup.contains(.tap("escape")), ledger.held.contains("cmd"),
+           NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid {
+            ledger.submit(.tap("escape"), now: now, send: output.send)
+        }
+        ledger.drain(now: now, send: output.send)
+        output.resetMotion()
+        if keepReview && voice.reviewing { voice.stopPlayback() }
+        else { voice.cancel() }
+        assistant.stop()
+        overlays.close()
+        hud.clear()
+        returnTarget = nil
+        dictationTarget = nil
+        retiring = false
+    }
+
+    func pause() { resume = DesktopResume(); enabled = false; drain() }
+
+    func sleep() {
+        suspended = true
+        pause()
+        backend.stop()
+    }
+
+    func wake() {
+        if suspended {
+            suspended = false
+            if !inGame { backend.start() }
+        }
+    }
+
+    func finish() {
+        sleep()
+        timer?.invalidate()
+        // A terminating run loop cannot service the ordinary release timer.
+        for interval in [0.05, 0.10, 0.35] where ledger.draining {
+            Thread.sleep(forTimeInterval: interval)
+            ledger.tick(now: now, send: output.send)
+        }
+    }
+
+    private func notice(_ name: String) {
+        hud.show(name, sound: config.sound)
+    }
+
+    private func refreshTarget() {
+        let current = InputOutput.foreground()
+        if current != target {
+            drain(keepReview: current.pid == ProcessInfo.processInfo.processIdentifier)
+            target = current
+        }
+        let game = current.game && current.pid > 0
+        switch handoff.update(game: game, busy: ledger.draining || voice.recording || voice.dictating, now: now) {
+        case .drain, .force: drain()
+        case .handedBack:
+            if !inGame {
+                resume.leave(backend.physicalSession, enabled: enabled && verified)
+                inGame = true
+                backend.stop()
+            }
+        case .rearm:
+            inGame = false
+            if !suspended { backend.start() }
+        case .desktop, .waiting: break
+        }
+    }
+
+    func focusChanged() {
+        refreshTarget()
+        nextFocus = now + 0.1
+    }
+
+    private func tick() {
+        let t = now
+        ledger.tick(now: t, send: output.send)
+        if ledger.faulted && hud.key != "fault" { pause(); notice("fault") }
+        if enabled && Liveness.stale(lastPeriodic: lastTick, now: t) {
+            pause()
+            notice("stale")
+        }
+        lastTick = t
+        if t >= nextFocus { focusChanged() }
+        if t >= nextInventory {
+            access = AXIsProcessTrusted()
+            if enabled && !access { pause(); notice("access") }
+            if dashboard.window.isVisible { sources = VoiceService.sources() }
+            nextInventory = t + 1
+        }
+        hud.tick(t)
+        if voice.reviewing && !ownWindow && hud.key.isEmpty { notice("memoReview") }
+        if haveSnapshot { advance() }
+        dashboard.update(payload(), now: t)
+    }
+
+    private func input(_ next: ControllerSample) {
+        guard connected, !suspended, !inGame else { return }
+        sample = next
+        haveSnapshot = true
+        if stopCheck.observe(next) {
+            let wasEnabled = enabled
+            pause()
+            if wasEnabled { dashboard.show() }
+            if wasEnabled || verified { notice(wasEnabled ? "stop" : "tested") }
+            return
+        }
+        if next.buttons.isSuperset(of: ["view","menu"]) { return }
+        if !enabled && !ownWindow && !target.game {
+            if openHome && next.buttons == ["menu","y"] {
+                openHome = false
+                dashboard.show()
+                return
+            }
+            openHome = gate.armed && next.buttons == ["menu"]
+        }
+        if enabled && Liveness.stale(lastPeriodic: lastTick, now: now) { pause(); notice("stale") }
+        advance()
+    }
+
+    private func advance() {
+        guard connected, !suspended, !inGame, !ledger.draining, !retiring, !target.game,
+              gate.admit(sample) else { return }
+        if ownWindow && dashboard.window.isKeyWindow {
+            var keys = sample.buttons
+            if sample.lt > 0.6 { keys.insert("lt") }
+            if sample.rt > 0.6 { keys.insert("rt") }
+            if abs(sample.lx) > 0.6 { keys.insert(sample.lx > 0 ? "right" : "left") }
+            else if abs(sample.ly) > 0.6 { keys.insert(sample.ly > 0 ? "up" : "down") }
+            let fresh = keys.subtracting(padKeys)
+            padKeys = keys
+            if keys.count == 1, let key = fresh.first { dashboard.pad(key) }
+            return
+        }
+        guard active else { return }
+        let time = now
+        assistant.tick(sample: sample, session: session, generation: generation, trusted: verified, now: time)
+        let context = FusionContext(browser: target.browser, visible: hud.confirms,
+                                    generation: generation, voice: voice.dictating,
+                                    memo: voice.recording, busy: assistant.busy, prompt: assistant.prompt,
+                                    review: voice.reviewing, wheelFolders: overlays.folders)
+        let token = generation
+        for intent in engine.step(sample, now: time, context: context) {
+            guard token == generation, active else { break }
+            route(intent)
+        }
+    }
+
+    private var sameTarget: Bool {
+        active && NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid
+    }
+
+    private func focused() -> AXUIElement? {
+        let app = AXUIElementCreateApplication(target.pid)
+        AXUIElementSetMessagingTimeout(app, 0.08)
+        var element: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &element) == .success,
+              let element, CFGetTypeID(element) == AXUIElementGetTypeID() else { return nil }
+        return (element as! AXUIElement)
+    }
+
+    private func stillFocused(_ expected: AXUIElement?) -> Bool {
+        guard let expected, let current = focused() else { return false }
+        return CFEqual(expected, current)
+    }
+
+    @discardableResult private func post(_ intent: Intent) -> Bool {
+        guard sameTarget else { drain(); return false }
+        if case .tap("return") = intent, hud.key.hasPrefix("return"),
+           !(hud.key == "returnConfirm" && hud.confirms && stillFocused(returnTarget)) {
+            drain()
+            return false
+        }
+        let delivered = ledger.submit(intent, now: now, send: output.send)
+        if !delivered { drain() }
+        return delivered
+    }
+
+    private func route(_ intent: Intent) {
+        switch intent {
+        case .stop: pause()
+        case .move(let x, let y) where engine.mode == "keyboard": overlays.move(x,y)
+        case .scroll(let x, let y) where engine.mode == "keyboard": overlays.resize(x,y)
+        case .move(let x, let y) where engine.mode == "aida": assistant.move(x,y)
+        case .scroll(let x, let y) where engine.mode == "aida": assistant.scroll(x,y)
+        case .hud(let key):
+            if key == "returnReady" || key == "returnConfirm" {
+                if key == "returnReady" { returnTarget = focused() }
+                guard sameTarget, stillFocused(returnTarget),
+                      let name = NSWorkspace.shared.frontmostApplication?.localizedName else { drain(); return }
+                hud.show(key, target: name, sound: config.sound)
+            } else { notice(key) }
+        case .action(let code):
+            switch code {
+            case "home": dashboard.show()
+            case "dictationStart":
+                speechInChat = assistant.visible
+                dictationTarget = speechInChat ? nil : focused()
+                guard sameTarget, speechInChat || dictationTarget != nil else { notice("voiceUnavailable"); return }
+                voice.imeHold = nil
+                if config.ime && !speechInChat {
+                    voice.imeHold = { [weak self] down in
+                        guard let self else { return false }
+                        if down { return self.post(.down("rightoption")) }
+                        return self.ledger.submit(.up("rightoption"), now: self.now, send: self.output.send)
+                    }
+                }
+                voice.startDictation()
+                if voice.dictating { notice("voice") }
+            case "dictationStop":
+                if hud.key == "voice" { hud.clear() }
+                voice.stopDictation()
+            case "memoToggle":
+                voice.toggleMemo(source: config.source)
+                if voice.recording { notice("capture") }
+            case "memoPlay": voice.playMemo()
+            case "memoSave": voice.saveMemo()
+            case "memoDiscard": voice.discardMemo()
+            case "mediaPrev","mediaNext","mediaMute","mediaPlay","volumeUp","volumeDown": post(intent)
+            case "approve","deny","guidePrev","guideNext": assistant.handle(code)
+            default:
+                if code.hasPrefix("aida") { assistant.handle(code) }
+                else { overlays.action(code) }
+            }
+        default: post(intent)
+        }
+    }
+
+    private func payload() -> [String:Any] {
+        var frame = ControllerBridge.payload(family: descriptor.family, session: session, state: descriptor.state,
+                                             link: descriptor.link, sample: sample)
+        frame.merge([
+            "layer": engine.layer, "mode": engine.mode, "enabled": enabled, "accessibility": access,
+            "sources": sources, "source": config.source, "sound": config.sound, "ime": config.ime,
+            "tested": verified, "review": voice.reviewing, "voice": voice.dictating,
+            "memo": voice.recording, "language": Copy.language, "step": config.step, "problem": error
+        ] as [String:Any]) { _, new in new }
+        return frame
+    }
+
+    private func receive(_ action: String, _ value: String) {
+        if action == "ready" { nextInventory = 0; return }
+        guard dashboard.window.isKeyWindow || action == "pause" else { return }
+        switch action {
+        case "enable":
+            guard verified, config.step == 4, !ledger.draining, AXIsProcessTrusted() else { return }
+            drain()
+            enabled = true
+        case "pause": pause()
+        case "hide":
+            dashboard.window.orderOut(nil)
+            NSApp.deactivate()
+        case "accessibility":
+            let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+            _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                NSWorkspace.shared.open(url)
+            }
+        case "pulse":
+            if connected && !backend.pulse(locality: "default") { notice("noPulse") }
+        case "quit": NSApp.terminate(nil)
+        case "playMemo": voice.playMemo()
+        case "saveMemo": voice.saveMemo()
+        case "discardMemo": voice.discardMemo()
+        case "source","ime","sound","step":
+            var next = config
+            switch action {
+            case "source":
+                guard !voice.recording, value.isEmpty || sources.contains(where: { $0["id"] == value }) else { return }
+                next.source = value
+            case "ime": next.ime = value == "true"
+            case "sound": next.sound = value == "true"
+            default:
+                guard let step = Int(value), (0...4).contains(step), step <= config.step + 1,
+                      step <= 1 || step <= config.step || verified else { return }
+                next.step = step
+                if step != 4 { pause() }
+            }
+            do { try XboxStore.local.save(next); config = next; error = "" }
+            catch { self.error = Copy["config"] }
+        default: break
+        }
+    }
+}

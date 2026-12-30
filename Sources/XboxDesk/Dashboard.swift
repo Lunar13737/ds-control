@@ -73,11 +73,28 @@ final class Dashboard: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
 
     /// Isolated smoke mode never starts GameController, audio or desktop output.
     func smoke() {
+        // A UI-only fixture. This object has no reference to the live controller,
+        // ledger, stop self-test or approval gate.
+        if CommandLine.arguments.contains("--fixture") {
+            var data = ControllerBridge.payload(family: "xbox", session: "fixture", state: "connected",
+                                                link: "ble", sample: .init(buttons: ["lb","a"], lx: 0.74, ly: 0.53,
+                                                                           rx: -0.32, ry: -0.61, lt: 0.5, rt: 0.92))
+            data["step"] = 4
+            data["language"] = "zh-Hans"
+            data["layer"] = "lb"
+            update(data, now: ProcessInfo.processInfo.systemUptime)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.inspect(true) }
+        } else { inspect(false) }
+    }
+
+    private func inspect(_ fixture: Bool) {
         let script = """
         (() => {
           const box = document.querySelector('h1')
           return JSON.stringify({ ready: !!window.xboxUpdate && !!window.xboxPad,
-            text: box?.innerText, controls: document.querySelectorAll('button').length,
+            text: box?.innerText, lang: document.documentElement.lang,
+            pressed: !!document.querySelector('.b-xbox-scene[data-layer="lb"] [data-channel="a"][data-down="true"]'),
+            controls: document.querySelectorAll('button').length,
             svg: document.querySelectorAll('svg').length,
             width: innerWidth, scroll: document.documentElement.scrollWidth })
         })()
@@ -85,7 +102,8 @@ final class Dashboard: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         web.evaluateJavaScript(script) { [weak self] result, _ in
             guard let self, self.ready, let json = result as? String,
                   let frame = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String:Any],
-                  frame["ready"] as? Bool == true, (frame["controls"] as? Int ?? 0) > 2,
+                  frame["ready"] as? Bool == true, frame["pressed"] as? Bool == fixture,
+                  (!fixture || frame["lang"] as? String == "zh-Hans"), (frame["controls"] as? Int ?? 0) > 2,
                   (frame["svg"] as? Int ?? 0) > 0 else {
                 print("WebKit check failed", result ?? "nil")
                 exit(2)
@@ -94,7 +112,7 @@ final class Dashboard: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             self.web.takeSnapshot(with: nil) { image, _ in
                 if let tiff = image?.tiffRepresentation,
                    let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
-                    try? png.write(to: URL(fileURLWithPath: "xbox-start.png"))
+                    try? png.write(to: URL(fileURLWithPath: fixture ? "xbox-fixture.png" : "xbox-start.png"))
                 }
                 exit(image == nil ? 1 : 0)
             }
