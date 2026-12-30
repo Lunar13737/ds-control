@@ -89,7 +89,8 @@ package final class MicrophoneNotice {
             guard let self, turn == self.turn else { return }
             port.uses { [weak self] uses in
                 guard let self, turn == self.turn, let uses else { return }
-                known.formUnion(during.subtracting(uses.map(\.program)))
+                // One that goes on recording is a meeting, whatever it was taken for before.
+                known.formUnion(during); known.subtract(uses.map(\.program))
             }
         }]
     }

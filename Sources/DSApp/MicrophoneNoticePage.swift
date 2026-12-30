@@ -1,5 +1,6 @@
 // MicrophoneNoticePage.swift — the small window of `MicrophoneNotice`: which microphone the dictation uses, and a button to
-// hear no more of it. At the top of the screen the user works on, over the program they speak into, which keeps the keyboard.
+// hear no more of it. A little above the pointer, where the loadout opens too, over the program they speak into, which keeps
+// the keyboard.
 // Its page is there only while it is seen.
 import DSAudio
 import DSConfig
@@ -10,9 +11,9 @@ import PAL
 
 /// On the engine.
 package final class MicrophoneNoticePage {
-    package static let size = CGSize(width: 520, height: 64)
-    /// From the top of the screen, in points.
-    package static let edge = 12.0
+    package static let size = CGSize(width: 440, height: 52)
+    /// Between the pointer and the window, in points.
+    package static let gap = 20.0
     private let windows: any PageWindows
     private var page: FloatingPage?, ready = false, said: [String: Any] = [:], frame = CGRect.zero
     package var quiet: () -> Void = {}
@@ -60,11 +61,12 @@ package final class MicrophoneNoticePage {
         }
     }
 
-    /// At the top, in the middle, below the menu bar.
+    /// Above the pointer; under it where there is no room above.
     static func place(_ windows: any PageWindows) -> (CGRect, Double)? {
-        guard let screen = windows.working ?? windows.screens.primary else { return nil }
-        let unit = screen.unitsPerPoint, width = size.width * unit, room = screen.visibleFrame
-        return (CGRect(x: room.midX - width / 2, y: room.minY + edge * unit, width: width, height: size.height * unit), unit)
+        FloatingPage.place(size, pointer: windows.pointer, screens: windows.screens) { pointer, size, screen in
+            let away = gap * screen.unitsPerPoint + size.height / 2
+            return CGPoint(x: pointer.x, y: pointer.y + (pointer.y - away - size.height / 2 < screen.visibleFrame.minY ? away : -away))
+        }
     }
 }
 

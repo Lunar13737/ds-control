@@ -74,6 +74,16 @@ package final class FloatingPage {
         return gone < way.seconds ? way.path(gone) : nil
     }
     package static let patience = 0.3
+    /// Where a window of `size` points stands, by the pointer (the loadout, the microphone notice): around the centre asked for,
+    /// or the middle of the pointer's screen, kept whole on that screen. `centre`: from the pointer, the window's size and the
+    /// screen, in the screen's units.
+    static func place(_ size: CGSize, pointer: CGPoint?, screens: any Screens, centre: (_ pointer: CGPoint, _ size: CGSize, _ screen: Screen) -> CGPoint?) -> (CGRect, Double)? {
+        guard let screen = pointer.flatMap({ screens.screen(at: $0) }) ?? screens.primary else { return nil }
+        let frame = screen.frame, size = CGSize(width: ScreenGeometry.units(points: size.width, on: screen), height: ScreenGeometry.units(points: size.height, on: screen))
+        let at = pointer.flatMap { centre($0, size, screen) } ?? CGPoint(x: frame.midX, y: frame.midY)
+        return (CGRect(x: max(frame.minX, min(at.x - size.width / 2, frame.maxX - size.width)), y: max(frame.minY, min(at.y - size.height / 2, frame.maxY - size.height)),
+                       width: size.width, height: size.height), screen.unitsPerPoint)
+    }
     package func call(_ function: String, _ argument: Any?) { if let script = PageCall.script(function, argument) { window.run(script, nil) } }
     private func wear(_ theme: DerivedTheme?) { if let script = theme.flatMap(PageCall.wear) { window.run(script, nil) } }
 }
@@ -97,10 +107,6 @@ package final class WheelPage {
 
     /// Centred on the pointer (or on the pointer's screen), kept whole on that screen.
     static func place(_ position: Configuration.Wheels.Position, pointer: CGPoint?, screens: any Screens) -> (CGRect, Double)? {
-        guard let screen = pointer.flatMap({ screens.screen(at: $0) }) ?? screens.primary else { return nil }
-        let side = ScreenGeometry.units(points: WheelOverlay.size, on: screen), frame = screen.frame
-        let middle = CGPoint(x: frame.midX, y: frame.midY), centre = position == .center ? middle : pointer ?? middle
-        return (CGRect(x: max(frame.minX, min(centre.x - side / 2, frame.maxX - side)), y: max(frame.minY, min(centre.y - side / 2, frame.maxY - side)),
-                       width: side, height: side), screen.unitsPerPoint)
+        FloatingPage.place(CGSize(width: WheelOverlay.size, height: WheelOverlay.size), pointer: pointer, screens: screens) { pointer, _, _ in position == .center ? nil : pointer }
     }
 }

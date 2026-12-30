@@ -65,6 +65,18 @@ final class MicrophoneNoticeTests: XCTestCase {
         }
     }
 
+    /// A meeting that ended just after the key was let go was taken for a dictation; the next one puts that right.
+    func testAMeetingTakenForADictationIsForgotten() {
+        uses = [use(meeting, mac)]
+        notice.starting(); notice.started(); clock.advance(by: 1); notice.ended()
+        uses = []; clock.advance(by: MicrophoneNotice.stopped)
+        uses = [use(meeting, mac)]
+        hold([use(meeting, mac)]); clock.advance(by: 10)
+        XCTAssertEqual(said, ["MacBook Pro Microphone / DualSense Microphone", "gone"]); said = []
+        hold([use(meeting, mac)]); clock.advance(by: 10)
+        XCTAssertEqual(said, [])
+    }
+
     func testTheSwitchAndNoMoreOfThisMicrophone() {
         hold([use(dictation, mac)]); notice.quiet()
         XCTAssertEqual(quiet, ["mac"]); XCTAssertEqual(said.last, "gone"); XCTAssertEqual(cues.last, "other-microphone-quiet")
