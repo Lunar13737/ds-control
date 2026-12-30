@@ -1,0 +1,10 @@
+# Xbox local build
+
+This downstream experiment has a separate process and bundle identity. The original ds-pad binary and installed app remain separate. No publishing or system installation is part of this build.
+
+## M0 — baseline
+
+- design/xbox-macos at 4e1c7335a9a64b541eb8312dd33d3d09a4cccf05 started clean. macOS arm64, Swift 6.4.4. All eleven selected upstream XCTest suites passed on the unmodified revision.
+- The UI uses Vite, React, a Three.js GLB scene and a flat fallback. The native app starts in Sources/ds-pad/main.swift. Shared bridge bindings are generated from contracts/bridge.json by scripts/gen-bridge.mjs.
+- Initial Node 24.22.1 run passed typechecking and 1442 of 1443 tests. The pre-existing languageLoop test observed jsdom localStorage. Use the version pinned in ui/.nvmrc for acceptance.
+- Hardware validation remains separate. No new runtime package is required.
