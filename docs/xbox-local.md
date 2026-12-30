@@ -26,3 +26,12 @@ Check the page with both languages, an absent controller, neutral and full trave
 ## M4 — local integration
 
 Voice capture binds one queue, cancels on source loss and never changes a system default. Dictation requests on-device recognition or holds a user-selected IME key. The assistant uses an available on-device model. Manual decisions are deliberately restricted to one disclosed scroll in the current window. No direct, remote, unattended or persistent approvals exist. The first local emergency overlap qualifies only after neutral. Switching out of a game can restore desktop mode only on the same uninterrupted endpoint after neutral. An ordinary switch into the dashboard can retain a stopped memo for review. Loss and stop cancel pending work.
+
+## M5 — candidate and validation
+
+Build with `./scripts/package-xbox.sh` from the repository root using the UI-pinned Node. Run the bundle under the sibling artifacts directory. The executable supports `--probe` and a longer `--probe --live` for local observation. The WebKit modes `--smoke` and `--smoke --fixture` inspect the page without output. Add `--host` to the first smoke test for a non-key, paused host lifecycle check. Run these checks in a scratch working directory because smoke snapshots are written there.
+
+- The last integration pass tightened stale enable replies, remapping, stop eligibility, focus, memo review, trigger release, occlusion checks and denied event delivery. A fresh physical stop check is required for supervised actions after game return.
+- All 44 Xbox XCTest cases covering T1–T18 and 117 named regression cases passed. The replay test now finds the three original recordings under ds-padTests after its move to DSRuntimeTests. No recording, expected result or production Sony code was changed.
+- Full debug XCTest run had 2,528 passes and 20 skips. The offscreen WebKit window case passed separately. The optimized runner reports 2,548 completed with zero failures and includes skips in its completion count. Frontend typecheck and all 1,456 tests passed with the pinned Node and three workers. Generated bindings match, and no Xbox copy was flagged by the length scanner.
+- The ad hoc application passed signature verification and both host and pressed-state WebKit checks. No controller samples were available. H1–H8, live permission changes, audio routing, real effects and emergency latency remain unverified. Keep this candidate local.

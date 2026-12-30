@@ -154,11 +154,27 @@ final class ReachSelection {
               NSWorkspace.shared.frontmostApplication?.processIdentifier == owner else { return }
         if !alternate {
             AXUIElementPerformAction(current.element, kAXPressAction as CFString)
-        } else if current.role == "AXLink", move(point) {
+        } else if current.role == "AXLink", move(point),
+                  Self.pointerMatches(point, element: current.element, owner: owner) {
             tap("cmd+mouseLeft")
-        } else if current.actions.contains(kAXShowMenuAction) {
+        } else if current.actions.contains(kAXShowMenuAction),
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == owner {
             AXUIElementPerformAction(current.element, kAXShowMenuAction as CFString)
         }
+    }
+
+    /// Posting a movement to Quartz doesn't guarantee it has reached the cursor.
+    /// Recheck the actual hit after hover changes, then require the pointer at
+    /// the verified destination before allowing a command-click. Never replay later.
+    private static func pointerMatches(_ point: CGPoint, element: AXUIElement, owner: pid_t) -> Bool {
+        let app = AXUIElementCreateApplication(owner)
+        AXUIElementSetMessagingTimeout(app, 0.025)
+        var hit: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit) == .success,
+              let hit, contains(hit, in: element),
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == owner,
+              let pointer = CGEvent(source: nil)?.location else { return false }
+        return hypot(pointer.x - point.x, pointer.y - point.y) <= 1
     }
 
     private static func contains(_ hit: AXUIElement, in element: AXUIElement) -> Bool {

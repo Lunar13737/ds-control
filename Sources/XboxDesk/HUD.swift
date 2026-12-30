@@ -18,8 +18,54 @@ final class HUD {
     private let label = NSTextField(labelWithString: "")
     private var until = 0.0
     private(set) var key = ""
+    private var recheckAt = 0.0
+    private var clearAtLastCheck = false
+
+    // An AppKit window counts as visible if even one pixel is exposed.
+    // Probe partial obstruction only during the two Return stages, at 20 Hz.
     var confirms: Bool {
-        key.hasPrefix("return") && panel.isVisible && panel.occlusionState.contains(.visible)
+        guard presented else { return false }
+        let now = ProcessInfo.processInfo.systemUptime
+        if now >= recheckAt {
+            clearAtLastCheck = unobscured
+            recheckAt = now + 0.05
+        }
+        return clearAtLastCheck
+    }
+
+    // The final decision never uses the cached window list.
+    var canCommitReturn: Bool {
+        key == "returnConfirm" && presented && unobscured
+    }
+
+    private var presented: Bool {
+        guard key == "returnReady" || key == "returnConfirm",
+              Copy.values[key] != nil, panel.isVisible, !NSApp.isHidden,
+              panel.occlusionState.contains(.visible), !label.isHidden,
+              panel.windowNumber > 0, let screen = panel.screen else { return false }
+        return screen.visibleFrame.contains(panel.frame)
+    }
+
+    private var unobscured: Bool {
+        guard let main = NSScreen.screens.first,
+              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                                       kCGNullWindowID) as? [[String: Any]]
+        else { return false }
+        let text = panel.convertToScreen(label.convert(label.bounds, to: nil))
+        let message = CGRect(x: text.minX, y: main.frame.maxY - text.maxY,
+                             width: text.width, height: text.height)
+        // Quartz returns front-to-back. Require positive evidence that our
+        // own panel is on screen and no preceding window covers the label.
+        for window in windows {
+            guard let number = window[kCGWindowNumber as String] as? Int,
+                  let alpha = window[kCGWindowAlpha as String] as? Double else { return false }
+            if number == panel.windowNumber { return alpha > 0 }
+            if alpha <= 0 { continue }
+            guard let bounds = window[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: bounds) else { return false }
+            if rect.intersects(message) { return false }
+        }
+        return false
     }
 
     init() {
@@ -42,6 +88,8 @@ final class HUD {
     func show(_ code: String, target: String = "", sound: Bool = false) {
         if code.hasSuffix("Clear") { clear(); return }
         key = code
+        recheckAt = 0
+        clearAtLastCheck = false
         let persistent = code.hasPrefix("return") || ["voice","capture","memoReview","fault"].contains(code)
         until = persistent ? .infinity : ProcessInfo.processInfo.systemUptime + 2.4
         label.stringValue = (target.isEmpty ? "" : String(target.prefix(14)) + "  ·  ") + Copy[code]
@@ -50,7 +98,12 @@ final class HUD {
             : .init(srgbRed: 0.07, green: 0.19, blue: 0.53, alpha: 0.98)
         panel.contentView?.layer?.backgroundColor = color.cgColor
         if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main {
-            panel.setFrameOrigin(NSPoint(x: screen.visibleFrame.midX - 222, y: screen.visibleFrame.maxY - 72))
+            // Do not truncate either the destination or the confirmation text.
+            let width = max(444, ceil(label.intrinsicContentSize.width) + 24)
+            label.frame.size.width = width - 20
+            panel.setFrame(NSRect(x: screen.visibleFrame.midX - width / 2,
+                                  y: screen.visibleFrame.maxY - 72,
+                                  width: width, height: 48), display: true)
         }
         panel.orderFrontRegardless()
         panel.displayIfNeeded()

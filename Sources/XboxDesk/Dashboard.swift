@@ -23,6 +23,7 @@ final class Dashboard: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         super.init()
         config.userContentController.add(self, name: "xbox")
         web.navigationDelegate = self
+        window.delegate = self
         window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: 980, height: 680)
         window.title = Copy["title"]
@@ -33,6 +34,7 @@ final class Dashboard: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
 
     func show() {
         NSApp.activate(ignoringOtherApps: true)
+        if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         last = nil
     }
@@ -66,9 +68,11 @@ final class Dashboard: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         }
     }
 
-    func pad(_ key: String) {
+    func pad(_ key: String, nonce: String) {
         guard ready, ["a","b","x","y","left","right","up","down","lt","rt","lb","rb"].contains(key) else { return }
-        web.evaluateJavaScript("window.xboxPad('\(key)')")
+        // Never allow an edge queued before a stop to activate a newer Enable button.
+        web.callAsyncJavaScript("window.xboxPad(key, nonce)", arguments: ["key": key, "nonce": nonce],
+                                in: nil, in: .page, completionHandler: nil)
     }
 
     /// Isolated smoke mode never starts GameController, audio or desktop output.
@@ -117,5 +121,17 @@ final class Dashboard: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
                 exit(image == nil ? 1 : 0)
             }
         }
+    }
+}
+
+extension Dashboard: NSWindowDelegate {
+    // A windowless foreground host has no desktop target. Hand focus back
+    // just as the dashboard's explicit Hide command does.
+    func windowWillClose(_ notification: Notification) {
+        if NSApp.isActive { NSApp.deactivate() }
+    }
+
+    func windowDidMiniaturize(_ notification: Notification) {
+        if NSApp.isActive { NSApp.deactivate() }
     }
 }

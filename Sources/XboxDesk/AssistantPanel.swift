@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import PAL
 import XboxCore
 #if canImport(FoundationModels)
@@ -27,6 +28,56 @@ final class AssistantPanel {
     private var remaining = 60
     private var guide = false
     private var awaitingNeutral = false
+    private var nextWindowCheck = 0.0
+    private var watch: PromptWatch?
+
+    /// Observe focus transitions rather than comparing just the two endpoints.
+    /// A switch away and back must consume the pending request, too. Keep the
+    /// observer and its callback context scoped to one prompt on the main loop.
+    private final class PromptWatch {
+        let cancel: () -> Void
+        private let app: AXUIElement
+        private var observer: AXObserver?
+        private var notifications: [(NotificationCenter, NSObjectProtocol)] = []
+        private let focusEvents = [kAXFocusedWindowChangedNotification, kAXFocusedUIElementChangedNotification]
+
+        init(pid: pid_t, window: NSWindow, cancel: @escaping () -> Void) {
+            self.cancel = cancel
+            app = AXUIElementCreateApplication(pid)
+            let workspace = NSWorkspace.shared.notificationCenter
+            for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
+                let token = workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    self?.cancel()
+                }
+                notifications.append((workspace, token))
+            }
+            let token = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
+                                                               object: window, queue: .main) { [weak self, weak window] _ in
+                if window?.occlusionState.contains(.visible) != true { self?.cancel() }
+            }
+            notifications.append((.default, token))
+            let callback: AXObserverCallback = { _, _, _, context in
+                guard let context else { return }
+                let owner = Unmanaged<PromptWatch>.fromOpaque(context).takeUnretainedValue()
+                owner.cancel()
+            }
+            var made: AXObserver?
+            guard AXObserverCreate(pid, callback, &made) == .success, let made else { return }
+            observer = made
+            AXUIElementSetMessagingTimeout(app, 0.04)
+            for name in focusEvents {
+                _ = AXObserverAddNotification(made, app, name as CFString, Unmanaged.passUnretained(self).toOpaque())
+            }
+            CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(made), .commonModes)
+        }
+
+        deinit {
+            for (center, token) in notifications { center.removeObserver(token) }
+            guard let observer else { return }
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
+            for name in focusEvents { _ = AXObserverRemoveNotification(observer, app, name as CFString) }
+        }
+    }
 
     var perform: ((Intent) -> Void)?
     var busy: Bool { run.busy }
@@ -344,6 +395,8 @@ final class AssistantPanel {
         self.target = target
         self.guide = guide
         requestTime = time
+        nextWindowCheck = time
+        watch = PromptWatch(pid: target.pid, window: window) { [weak self] in self?.deny() }
         remaining = 60
         awaitingNeutral = true
         paint()
@@ -365,6 +418,13 @@ final class AssistantPanel {
               now >= requestTime, now < requestTime + 60,
               sample.buttons.isDisjoint(with: ["b", "view", "menu"]),
               CGEvent(source: nil)?.location == target.point else { deny(); return }
+        // Occlusion notifications only detect complete coverage. Check partial
+        // coverage and target-window identity at 10 Hz and before arming, even
+        // for apps that don't publish AX events. Commit always rechecks both.
+        if now >= nextWindowCheck || (awaitingNeutral && sample.buttons.isEmpty && sticksNeutral) {
+            guard unobscured, ScrollTarget.capture() == target else { deny(); return }
+            nextWindowCheck = now + 0.1
+        }
         let seconds = Int(ceil(requestTime + 60 - now))
         if seconds != remaining {
             remaining = seconds
@@ -394,6 +454,7 @@ final class AssistantPanel {
                                       generation: generation, now: time, visible: promptVisible, trusted: trusted)
         else { deny(); return }
         self.target = nil
+        watch = nil
         perform(.scroll(0, Double(delta)))
         append(Copy["requested"])
         paint()
@@ -402,6 +463,7 @@ final class AssistantPanel {
     private func deny() {
         guard prompt || target != nil else { return }
         gate.cancel()
+        watch = nil
         target = nil
         append(Copy["cancelled"])
         paint()

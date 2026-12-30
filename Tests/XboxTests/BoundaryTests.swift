@@ -55,3 +55,19 @@ extension BoundaryTests {
         XCTAssertFalse(check.consistent(with: nil))
     }
 }
+
+extension BoundaryTests {
+    func testStopInvalidatesQueuedEnableEvenIfThePanelIsReopened() {
+        var ticket = EnableTicket()
+        XCTAssertFalse(ticket.consume(""))
+        ticket.update(eligible: true) { "before" }
+        ticket.revoke()
+        ticket.update(eligible: true) { "after" }
+        XCTAssertFalse(ticket.consume("before"))
+        XCTAssertTrue(ticket.consume("after"))
+        XCTAssertFalse(ticket.consume("after"))
+        ticket.update(eligible: true) { "oldFocus" }
+        ticket.update(eligible: false) { "unreachable" }
+        XCTAssertFalse(ticket.consume("oldFocus"))
+    }
+}

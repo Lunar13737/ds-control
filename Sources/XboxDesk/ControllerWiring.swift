@@ -11,6 +11,11 @@ final class ControllerWiring {
     private let engine = FusionEngine()
     private let ledger = OwnershipLedger()
     private var gate = NeutralGate()
+    private var ticket = EnableTicket()
+    private var eligible: Bool {
+        ownWindow && dashboard.window.isKeyWindow && !enabled && verified && config.step == 4
+            && !suspended && !inGame && !retiring && !ledger.draining && access && gate.armed
+    }
     private var handoff = GameHandoff()
     private let output = InputOutput()
     private let hud = HUD()
@@ -40,6 +45,9 @@ final class ControllerWiring {
     private var suspended = false
     private var inGame = false
     private var retiring = false
+    private var repeatingDelete = false
+    private var deleteTarget: AXUIElement?
+    private var wheelTarget: AXUIElement?
     private var returnTarget: AXUIElement?
     private var dictationTarget: AXUIElement?
     private var speechInChat = false
@@ -74,9 +82,10 @@ final class ControllerWiring {
         assistant.perform = { [weak self] intent in self?.post(intent) }
         voice.onEvent = { [weak self] code in self?.notice(code) }
         voice.onText = { [weak self] text in
-            guard let self, self.sameTarget, self.speechInChat == self.assistant.visible else { return }
+            guard let self, self.sameTarget, self.engine.mode != "locked",
+                  self.speechInChat == self.assistant.visible else { return }
             if self.speechInChat { self.assistant.insert(text) }
-            else if self.stillFocused(self.dictationTarget) { _ = self.output.text(text) }
+            else if self.dictationFocused && self.sameTarget { _ = self.output.text(text) }
         }
     }
 
@@ -109,6 +118,7 @@ final class ControllerWiring {
 
     private func drain(keepReview: Bool = false) {
         guard !retiring else { return }
+        ticket.revoke()
         retiring = true
         generation &+= 1
         gate.reset()
@@ -126,6 +136,9 @@ final class ControllerWiring {
         assistant.stop()
         overlays.close()
         hud.clear()
+        repeatingDelete = false
+        deleteTarget = nil
+        wheelTarget = nil
         returnTarget = nil
         dictationTarget = nil
         retiring = false
@@ -165,6 +178,10 @@ final class ControllerWiring {
         if current != target {
             drain(keepReview: current.pid == ProcessInfo.processInfo.processIdentifier)
             target = current
+        }
+        if let returnTarget, !stillFocused(returnTarget) { drain() }
+        if voice.dictating || voice.finalizing {
+            if speechInChat != assistant.visible || (!speechInChat && !dictationFocused) { drain() }
         }
         let game = current.game && current.pid > 0
         switch handoff.update(game: game, busy: ledger.draining || voice.recording || voice.dictating, now: now) {
@@ -206,11 +223,13 @@ final class ControllerWiring {
         hud.tick(t)
         if voice.reviewing && !ownWindow && hud.key.isEmpty { notice("memoReview") }
         if haveSnapshot { advance() }
+        ticket.update(eligible: eligible) { UUID().uuidString }
         dashboard.update(payload(), now: t)
     }
 
     private func input(_ next: ControllerSample) {
         guard connected, !suspended, !inGame else { return }
+        if !next.buttons.contains("y") { repeatingDelete = false; deleteTarget = nil }
         sample = next
         haveSnapshot = true
         if stopCheck.observe(next) {
@@ -221,7 +240,7 @@ final class ControllerWiring {
             return
         }
         if next.buttons.isSuperset(of: ["view","menu"]) { return }
-        if !enabled && !ownWindow && !target.game {
+        if ((!enabled && !ownWindow) || (ownWindow && !dashboard.window.isKeyWindow)) && !target.game {
             if openHome && next.buttons == ["menu","y"] {
                 openHome = false
                 dashboard.show()
@@ -236,7 +255,15 @@ final class ControllerWiring {
     private func advance() {
         guard connected, !suspended, !inGame, !ledger.draining, !retiring, !target.game,
               gate.admit(sample) else { return }
+        if engine.mode == "locked" {
+            // Never forward navigation to a key window while the pad is locked.
+            for intent in engine.step(sample, now: now, context: .init(generation: generation)) {
+                if intent == .hud("unlocked") { drain(); notice("unlocked") }
+            }
+            return
+        }
         if ownWindow && dashboard.window.isKeyWindow {
+            guard config.step != 1 || verified else { return }
             var keys = sample.buttons
             if sample.lt > 0.6 { keys.insert("lt") }
             if sample.rt > 0.6 { keys.insert("rt") }
@@ -244,12 +271,12 @@ final class ControllerWiring {
             else if abs(sample.ly) > 0.6 { keys.insert(sample.ly > 0 ? "up" : "down") }
             let fresh = keys.subtracting(padKeys)
             padKeys = keys
-            if keys.count == 1, let key = fresh.first { dashboard.pad(key) }
+            if keys.count == 1, let key = fresh.first { dashboard.pad(key, nonce: ticket.value) }
             return
         }
         guard active else { return }
         let time = now
-        assistant.tick(sample: sample, session: session, generation: generation, trusted: verified, now: time)
+        assistant.tick(sample: sample, session: session, generation: generation, trusted: stopCheck.evidence == .localStopVerified, now: time)
         let context = FusionContext(browser: target.browser, visible: hud.confirms,
                                     generation: generation, voice: voice.dictating,
                                     memo: voice.recording, busy: assistant.busy, prompt: assistant.prompt,
@@ -274,6 +301,29 @@ final class ControllerWiring {
         return (element as! AXUIElement)
     }
 
+    private func editableFocus() -> AXUIElement? {
+        guard let field = focused() else { return nil }
+        func attribute(_ name: String) -> String? {
+            var result: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(field, name as CFString, &result) == .success else { return nil }
+            return result as? String
+        }
+        guard let role = attribute(kAXRoleAttribute),
+              attribute(kAXSubroleAttribute) != "AXSecureTextField",
+              [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role) else { return nil }
+        for attribute in [kAXSelectedTextAttribute, kAXValueAttribute] {
+            var writable: DarwinBoolean = false
+            if AXUIElementIsAttributeSettable(field, attribute as CFString, &writable) == .success,
+               writable.boolValue { return field }
+        }
+        return nil
+    }
+
+    private var dictationFocused: Bool {
+        guard let expected = dictationTarget, let current = editableFocus() else { return false }
+        return CFEqual(expected, current)
+    }
+
     private func stillFocused(_ expected: AXUIElement?) -> Bool {
         guard let expected, let current = focused() else { return false }
         return CFEqual(expected, current)
@@ -281,8 +331,8 @@ final class ControllerWiring {
 
     @discardableResult private func post(_ intent: Intent) -> Bool {
         guard sameTarget else { drain(); return false }
-        if case .tap("return") = intent, hud.key.hasPrefix("return"),
-           !(hud.key == "returnConfirm" && hud.confirms && stillFocused(returnTarget)) {
+        if case .tap("return") = intent, engine.mode != "keyboard",
+           !(stillFocused(returnTarget) && hud.canCommitReturn && sameTarget) {
             drain()
             return false
         }
@@ -294,11 +344,26 @@ final class ControllerWiring {
     private func route(_ intent: Intent) {
         switch intent {
         case .stop: pause()
+        case .tap("backspace") where sample.buttons.contains("y") && engine.mode == "desktop":
+            if repeatingDelete {
+                guard stillFocused(deleteTarget) else { drain(); return }
+            } else {
+                repeatingDelete = true
+                deleteTarget = focused()
+            }
+            post(intent)
+        case .tap("shift+2"), .tap("/"):
+            guard sameTarget else { drain(); return }
+            _ = output.text(intent == .tap("/") ? "/" : "@")
         case .move(let x, let y) where engine.mode == "keyboard": overlays.move(x,y)
         case .scroll(let x, let y) where engine.mode == "keyboard": overlays.resize(x,y)
         case .move(let x, let y) where engine.mode == "aida": assistant.move(x,y)
         case .scroll(let x, let y) where engine.mode == "aida": assistant.scroll(x,y)
+        case .hud("locked"):
+            drain()
+            notice("locked")
         case .hud(let key):
+            if key == "returnClear" { returnTarget = nil }
             if key == "returnReady" || key == "returnConfirm" {
                 if key == "returnReady" { returnTarget = focused() }
                 guard sameTarget, stillFocused(returnTarget),
@@ -308,9 +373,20 @@ final class ControllerWiring {
         case .action(let code):
             switch code {
             case "home": dashboard.show()
+            case "wheelOpen":
+                wheelTarget = focused()
+                overlays.action(code)
+            case "wheelClose":
+                wheelTarget = nil
+                overlays.action(code)
+            case "wheelExecute":
+                guard stillFocused(wheelTarget), sameTarget else { drain(); return }
+                wheelTarget = nil
+                overlays.action(code)
             case "dictationStart":
+                guard !voice.finalizing, !voice.dictating else { return }
                 speechInChat = assistant.visible
-                dictationTarget = speechInChat ? nil : focused()
+                dictationTarget = speechInChat ? nil : editableFocus()
                 guard sameTarget, speechInChat || dictationTarget != nil else { notice("voiceUnavailable"); return }
                 voice.imeHold = nil
                 if config.ime && !speechInChat {
@@ -332,6 +408,10 @@ final class ControllerWiring {
             case "memoSave": voice.saveMemo()
             case "memoDiscard": voice.discardMemo()
             case "mediaPrev","mediaNext","mediaMute","mediaPlay","volumeUp","volumeDown": post(intent)
+            case "aidaSend" where voice.finalizing: break
+            case "aidaHide" where speechInChat:
+                if voice.finalizing || voice.dictating { voice.cancel() }
+                assistant.handle(code)
             case "approve","deny","guidePrev","guideNext": assistant.handle(code)
             default:
                 if code.hasPrefix("aida") { assistant.handle(code) }
@@ -345,7 +425,7 @@ final class ControllerWiring {
         var frame = ControllerBridge.payload(family: descriptor.family, session: session, state: descriptor.state,
                                              link: descriptor.link, sample: sample)
         frame.merge([
-            "layer": engine.layer, "mode": engine.mode, "enabled": enabled, "accessibility": access,
+            "enableNonce": ticket.value, "layer": engine.layer, "mode": engine.mode, "enabled": enabled, "accessibility": access,
             "sources": sources, "source": config.source, "sound": config.sound, "ime": config.ime,
             "tested": verified, "review": voice.reviewing, "voice": voice.dictating,
             "memo": voice.recording, "language": Copy.language, "step": config.step, "problem": error
@@ -356,13 +436,15 @@ final class ControllerWiring {
     private func receive(_ action: String, _ value: String) {
         if action == "ready" { nextInventory = 0; return }
         guard dashboard.window.isKeyWindow || action == "pause" else { return }
+        if voice.reviewing && ["hide", "step", "enable"].contains(action) { return }
         switch action {
         case "enable":
-            guard verified, config.step == 4, !ledger.draining, AXIsProcessTrusted() else { return }
+            guard eligible, AXIsProcessTrusted(), ticket.consume(value) else { return }
             drain()
             enabled = true
         case "pause": pause()
         case "hide":
+            ticket.revoke()
             dashboard.window.orderOut(nil)
             NSApp.deactivate()
         case "accessibility":

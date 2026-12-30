@@ -92,6 +92,7 @@ final class InputOutput {
                                       wheel1: -Int32(delta.y), wheel2: -Int32(delta.x), wheel3: 0)
             else { return false }
             event.flags = flags(for: held)
+            guard CGPreflightPostEventAccess() else { return false }
             event.post(tap: .cghidEventTap)
             return true
         case .action(let name):
@@ -102,7 +103,7 @@ final class InputOutput {
                                    timestamp: 0, windowNumber: 0, context: nil, subtype: 8,
                                    data1: code << 16 | state << 8, data2: -1)?.cgEvent
             }
-            guard events.count == 2 else { return false }
+            guard events.count == 2, CGPreflightPostEventAccess() else { return false }
             events.forEach { $0.post(tap: .cghidEventTap) }
             return true
         default:
@@ -116,7 +117,9 @@ final class InputOutput {
     private static func whole(_ dx: Double, _ dy: Double, remainder: inout CGPoint) -> CGPoint? {
         guard abs(dx) < 1_000_000, abs(dy) < 1_000_000 else { return nil }
         let x = remainder.x + dx, y = remainder.y + dy
-        let delta = CGPoint(x: x.rounded(), y: y.rounded())
+        // An exact half-pixel residual must stay still on an idle axis.
+        // Away-from-zero rounding would alternate -1/+1 on subsequent ticks.
+        let delta = CGPoint(x: x.rounded(.toNearestOrEven), y: y.rounded(.toNearestOrEven))
         remainder = CGPoint(x: x - delta.x, y: y - delta.y)
         return delta
     }
@@ -137,6 +140,7 @@ final class InputOutput {
         event.flags = flags(for: held)
         event.setIntegerValueField(.mouseEventDeltaX, value: Int64(delta.x.rounded()))
         event.setIntegerValueField(.mouseEventDeltaY, value: Int64(delta.y.rounded()))
+        guard CGPreflightPostEventAccess() else { return false }
         event.post(tap: .cghidEventTap)
         return true
     }
@@ -175,6 +179,9 @@ final class InputOutput {
             event = mouse
         }
         event.flags = flags(for: after)
+        // A denied up must remain in both ledgers so drain can retry it.
+        // This checks permission without prompting. Quartz has no delivery receipt.
+        guard CGPreflightPostEventAccess() else { return false }
         event.post(tap: .cghidEventTap)
         held = after
         return true
@@ -201,6 +208,7 @@ final class InputOutput {
             lift.flags = []
             press.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
             Self.clearText(lift)
+            guard CGPreflightPostEventAccess() else { return false }
             press.post(tap: .cghidEventTap)
             lift.post(tap: .cghidEventTap)
             return true

@@ -133,7 +133,7 @@ targets += [
         name: "ds-padTests",
         dependencies: ["ds-pad", "DSConfig", "VoiceCoil", "PadCodec", "COpus", "WebWire", "ds-control-web-host", "PALTesting", "DSTesting",
                        "PAL", "PlatformMac"],   // XP-113: AXFake and MacAXVocabularyTests name the vocabulary and its Mac table
-        path: "Tests/ds-padTests"
+        path: "Tests/ds-padTests", exclude: ["Fixtures"]
     ),
 ]
 #else

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, ChevronLeft, CircleStop, Gamepad2, Mic, Vibrate } from 'lucide-react'
 import { Button, Hint, Inline, Notice, Row, Rows, Segmented, Select, Switch } from '../blocks'
 import { BindingLegend, XboxStage } from '../blocks/XboxStage'
@@ -14,7 +14,7 @@ import { initial, snapshot, type XboxState } from './session'
 declare global {
   interface Window {
     xboxUpdate?: (data:Partial<XboxState>) => void
-    xboxPad?: (key:string) => void
+    xboxPad?: (key:string,nonce:string) => void
   }
 }
 
@@ -66,7 +66,7 @@ function Review() {
         <Button kind="danger" onClick={() => xboxPost('discardMemo')}>{t('xbox.memo.discard.action')}</Button>
       </> : <>
         <Button onClick={() => xboxPost('playMemo')}>{t('xbox.memo.play.action')}</Button>
-        <Button kind="primary" onClick={() => xboxPost('saveMemo')}>{t('xbox.memo.save.action')}</Button>
+        <Button kind="primary" data-xbox-next="" onClick={() => xboxPost('saveMemo')}>{t('xbox.memo.save.action')}</Button>
         <Button onClick={() => ask(true)}>{t('xbox.memo.discard.action')}</Button>
       </>}
     </Inline>
@@ -84,17 +84,26 @@ function StopCheck({state:s}:{state:XboxState}) {
 // The foreground panel never runs the injection engine. Preview the same one-shot
 // layer from live telemetry without posting a desktop command.
 function useLayer(state:XboxState) {
-  const {buttons,lt} = state.liveInput
-  const previous = useRef({lb:false, lt:0})
+  const {buttons,lt,rt,lx,ly,rx,ry} = state.liveInput
+  const previous = useRef({lb:false, lt:0, consumed:false})
   const [stage, show] = useState<'idle'|'armed'|'media'>('idle')
   useEffect(() => {
     const lb = buttons.includes('lb')
-    const other = buttons.some(button => button !== 'lb')
-    if (other || state.controller.state !== 'connected') show('idle')
-    else if (stage === 'armed' && !lb && lt < .2) show('media')
-    else if (previous.current.lb && lb && previous.current.lt <= .5 && lt > .5) show('armed')
-    previous.current = {lb, lt}
-  },[buttons,lt,stage,state.controller.state])
+    const old = previous.current
+    const still = Math.hypot(lx,ly) <= .10 && Math.hypot(rx,ry) <= .12
+    const clean = state.controller.state === 'connected' && still && rt < .2 && buttons.every(key => key === 'lb')
+    const consumed = lb && (old.consumed || !clean)
+    if (!clean || (stage === 'media' && (lb || lt >= .2))) show('idle')
+    else if (stage === 'armed') {
+      if (lb && !old.lb) show('idle')
+      else if (!lb && lt < .2) show('media')
+    } else if (old.lb && lb && !consumed && old.lt <= .5 && lt > .5) {
+      show('armed')
+      previous.current = {lb, lt, consumed:true}
+      return
+    }
+    previous.current = {lb, lt, consumed}
+  },[buttons,lt,rt,lx,ly,rx,ry,stage,state.controller.state])
   useEffect(() => {
     if (stage === 'idle') return
     const timer = window.setTimeout(() => show('idle'),2000)
@@ -147,12 +156,12 @@ function Panel({state:s}: {state:XboxState}) {
       <Button data-xbox-next="" size="lg" kind="primary" disabled={sony || (s.step > 0 && !hasStop)} onClick={() => step(s.step+1)}>
         {s.step === 3 ? t('xbox.setup.done.action') : t('xbox.setup.next.action')}<ArrowRight size={16}/>
       </Button>
-    </Inline> : !sony && <Inline spread>
+    </Inline> : !sony && !s.review && <Inline spread>
       <Button data-xbox-back="" onClick={() => step(0)}>{t('xbox.setup.again.action')}</Button>
       {s.enabled ? <><Button onClick={() => xboxPost('pause')}>{t('xbox.pause.action')}</Button>
         <Button kind="primary" data-xbox-next="" onClick={() => xboxPost('hide')}>{t('xbox.hide.action')}</Button></>
-        : <Button kind="primary" size="default" data-xbox-next="" disabled={!hasStop || !s.accessibility}
-          onClick={() => xboxPost('enable')}>{t('xbox.enable.action')}</Button>}
+        : <Button key={s.enableNonce} kind="primary" size="default" data-xbox-next="" disabled={!hasStop || !s.accessibility || !s.enableNonce}
+          onClick={() => xboxPost('enable',s.enableNonce)}>{t('xbox.enable.action')}</Button>}
     </Inline>}
   </>} footer={<>
     <span>{caption}</span>
@@ -192,6 +201,15 @@ function Panel({state:s}: {state:XboxState}) {
 
 export function SetupPanel() {
   const [data,update] = useState(initial)
+  // Compare against the frame React has actually displayed. The native host
+  // independently verifies and consumes the nonce when receiving "enable".
+  useLayoutEffect(() => {
+    window.xboxPad = (key,nonce) => {
+      if (nonce !== data.enableNonce || (data.step === 1 && !data.tested)) return
+      xboxPad(key)
+    }
+    return () => { delete window.xboxPad }
+  }, [data.enableNonce,data.step,data.tested])
   useEffect(() => {
     let lastLanguage = ''
     window.xboxUpdate = state => {
@@ -203,10 +221,9 @@ export function SetupPanel() {
       }
       update(snapshot(state))
     }
-    window.xboxPad = xboxPad
     const untrack = trackXboxFocus()
     xboxPost('ready')
-    return () => { untrack(); delete window.xboxUpdate; delete window.xboxPad }
+    return () => { untrack(); delete window.xboxUpdate }
   }, [])
   return <Panel key={data.controller.family + ':' + data.controller.session + ':' + data.step} state={data}/>
 }

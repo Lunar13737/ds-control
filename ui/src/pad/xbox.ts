@@ -24,18 +24,18 @@ export function xboxPad(key: string) {
   const controls = [...scope.querySelectorAll<HTMLElement>('button:enabled, [data-xbox-legend]')]
     .filter(node => node.getClientRects().length > 0)
   // With no focus, lead with the current step rather than the header's Quit button.
-  const first = controls.find(node => node.matches('[data-xbox-next]')) ?? controls.find(node => node.closest('.xb-copy')) ?? controls[0]
+  const first = controls.find(node => node.matches('[data-xbox-next]')) ?? controls.find(node => node.closest('.xb-copy')) ?? controls.find(node => !node.closest('header'))
   const at = controls.findIndex(node => node === document.activeElement)
   function focus(node?: HTMLElement) {
     if (!node) return
     node.focus({ preventScroll: true })
     node.scrollIntoView({ block: 'nearest' })
   }
-  if (at === -1 && ['a','up','down','left','right'].includes(key)) return focus(first)
+  if (at === -1 && ['a','up','down','left','right','lt','rt','lb','rb'].includes(key)) return focus(first)
   switch (key) {
     case 'up': case 'left': case 'lb': case 'lt': return focus(controls[at <= 0 ? controls.length - 1 : at - 1])
     case 'down': case 'right': case 'rb': case 'rt': return focus(controls[at + 1] ?? controls[0])
-    case 'a': return at === -1 ? focus(controls[0]) : controls[at].click()
+    case 'a': return controls[at]?.click()
     case 'b':
       if (menu) menu.querySelector<HTMLElement>('[role=option]')?.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape',bubbles:true}))
       else document.querySelector<HTMLButtonElement>('[data-xbox-back]:enabled')?.click()

@@ -744,13 +744,16 @@ private struct WheelState {
     var slot: Int?
     var selectedAt = 0.0
     var folder = false
-    var waitForCenter = false
+    // A deflection used for cursor motion must not select a slot when the
+    // wheel opens. The opening sample itself may establish neutral.
+    var waitForCenter = true
     var centeredAt: Double?
 
     mutating func advance(_ f: Frame, _ c: FusionContext) -> [Intent] {
         if f.down.contains("b") || !c.wheelEnabled || (c.wheelClick && f.now >= now + 10) {
             return [.action("wheelClose")]
         }
+        let previousSlot = slot
         var result = [Intent]()
         if f.left <= 0.30 {
             if slot != nil { result.append(.action("wheelClear")) }
@@ -783,6 +786,9 @@ private struct WheelState {
             }
         }
         let activate = c.wheelClick ? f.down.contains("a") : min(f.s.lt, f.s.rt) < 0.5
+        // A trigger release can arrive in the very same packet as a direction
+        // change. Never execute a slot that was not the previous selection.
+        if activate && slot != previousSlot { return [.action("wheelClose")] }
         if let slot, c.wheelFolders.contains(slot) {
             if f.now + 1e-9 >= selectedAt + 0.3 || (activate && c.wheelClick) {
                 folder = true

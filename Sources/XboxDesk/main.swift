@@ -45,11 +45,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             print("Launch the bundled Xbox Desk.app or use --probe")
             exit(2)
         }
+        if !smoke, let id = Bundle.main.bundleIdentifier,
+           let prior = NSRunningApplication.runningApplications(withBundleIdentifier: id)
+               .first(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier &&
+                   !$0.isTerminated && $0.activationPolicy == .regular }) {
+            prior.activate(options: [])
+            NSApp.terminate(nil)
+            return
+        }
         let dashboard = Dashboard(page: page)
         self.dashboard = dashboard
         if smoke {
+            if CommandLine.arguments.contains("--host") {
+                // Exercise real lifecycle and telemetry in a non-key window.
+                // No UI actions can grant output or prompt for permissions.
+                let host = ControllerWiring(dashboard)
+                self.wiring = host
+                host.start()
+            }
             dashboard.window.orderBack(nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { dashboard.smoke() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                self.wiring?.finish()
+                dashboard.smoke()
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 12) { exit(3) }
             return
         }

@@ -19,7 +19,7 @@
   "memoDiscard":["再按 B 放弃录音","B again to discard"],
   "capture":["随手记录音中 · 双击 RB 停止","Recording · Double RB to stop"],
   "voice":["正在听写 · 松开或再按 View 停止","Dictating · Release or press View to stop"],
-  "memoReview":["A 回放   Y 保存   B 放弃","A Play   Y Save   B Discard"],
+  "memoReview":["A 回放   Y 保存   B 两次放弃","A Play   Y Save   B twice to discard"],
   "micPermission":["请允许麦克风后重试","Allow microphone access and try again"],
   "speechPermission":["请允许语音识别后重试","Allow speech recognition and try again"],
   "voiceUnavailable":["听写不可用 · 检查本机语音或输入法","Check on-device speech or IME"],

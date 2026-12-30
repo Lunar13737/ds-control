@@ -166,3 +166,19 @@ package struct DesktopResume {
         return id != nil && id == endpoint
     }
 }
+
+/// A queued WebKit reply can only activate the page that requested it.
+package struct EnableTicket {
+    package private(set) var value = ""
+    package init() {}
+    package mutating func revoke() { value = "" }
+    package mutating func update(eligible: Bool, issue: () -> String) {
+        if !eligible { revoke() }
+        else if value.isEmpty { value = issue() }
+    }
+    package mutating func consume(_ candidate: String) -> Bool {
+        guard !value.isEmpty, candidate == value else { return false }
+        revoke()
+        return true
+    }
+}

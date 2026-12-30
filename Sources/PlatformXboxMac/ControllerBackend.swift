@@ -17,6 +17,7 @@ package final class XboxControllerBackend: ControllerBackend {
     private var monitor: Timer?
     private var controller: GCController?
     private var input: GCControllerLiveInput?
+    private var subscribedToUnmapped = false
     private var previousDepth = 1
     private var previousQueue: DispatchQueue?
     private var registryID: UInt64?
@@ -84,6 +85,14 @@ package final class XboxControllerBackend: ControllerBackend {
         device.extendedGamepad is GCXboxGamepad || device.productCategory == GCProductCategoryXboxOne
     }
 
+    // A background remap can change the available physical input view.
+    // Never carry a successful View+Menu check over to another mapping.
+    private func mappingIsCurrent(_ device: GCController) -> Bool {
+        let hasUnmapped = device.input.unmapped != nil
+        return subscribedToUnmapped == hasUnmapped &&
+            (hasUnmapped || !device.physicalInputProfile.hasRemappedElements)
+    }
+
     private func reconcile() {
         guard running else { return }
         let devices = GCController.controllers()
@@ -104,8 +113,7 @@ package final class XboxControllerBackend: ControllerBackend {
         }
 
         if controller === device, registryID == inventory.target,
-           GCController.shouldMonitorBackgroundEvents,
-           device.input.unmapped != nil || !device.physicalInputProfile.hasRemappedElements {
+           GCController.shouldMonitorBackgroundEvents, mappingIsCurrent(device) {
             if let input, !check.consistent(with: Self.sample(input.capture())) {
                 detach()
                 publish("xbox", "conflict", "unknown")
@@ -115,7 +123,9 @@ package final class XboxControllerBackend: ControllerBackend {
         if controller != nil {
             detach()
             publish("xbox", "disconnected", "unknown")
-            guard running else { return }
+            // Let the next inventory pass attach from fresh state. The status
+            // callback may itself stop or restart observation.
+            return
         }
         let unmapped = device.input.unmapped
         let stream = unmapped ?? device.input
@@ -135,6 +145,7 @@ package final class XboxControllerBackend: ControllerBackend {
         }
         controller = device
         input = stream
+        subscribedToUnmapped = unmapped != nil
         registryID = inventory.target
         previousQueue = device.handlerQueue
         device.handlerQueue = .main
@@ -161,8 +172,14 @@ package final class XboxControllerBackend: ControllerBackend {
     }
 
     private func drain(_ token: UInt64) {
-        guard let input else { return }
+        guard let controller, let input else { return }
         while epoch.accepts(token), let state = input.nextInputState() {
+            // The first remapped event can arrive before the inventory timer.
+            guard mappingIsCurrent(controller) else {
+                detach()
+                publish("xbox", "disconnected", "unknown")
+                return
+            }
             // A gap can hide a release or takeover chord. Fail closed rather
             // than advance a hold with a stale edge. Idle silence isn't loss.
             guard state.lastEventLatency <= 0.250,
@@ -185,6 +202,7 @@ package final class XboxControllerBackend: ControllerBackend {
         if let previousQueue { controller?.handlerQueue = previousQueue }
         previousQueue = nil
         input = nil
+        subscribedToUnmapped = false
         controller = nil
         registryID = nil
         if monitoring {
