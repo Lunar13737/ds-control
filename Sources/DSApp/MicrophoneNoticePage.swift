@@ -54,7 +54,7 @@ package final class MicrophoneNoticePage {
     }
     /// The page knows what stands there.
     private func pressed(_ at: CGPoint) {
-        guard let page, let place = PageCall.json([at.x, at.y]) else { return }
+        guard let page, let place = PageCall.json([Double(at.x), Double(at.y)]) else { return }
         page.window.run("window.__dsMicrophone?.press(...\(place)) ?? false") { [weak self] answer in
             if answer.map({ String(decoding: $0, as: UTF8.self) }) == "true" { self?.quiet() }
         }
