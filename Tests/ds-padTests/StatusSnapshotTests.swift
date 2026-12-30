@@ -5,7 +5,7 @@ import ServiceManagement
 
 final class StatusSnapshotTests:XCTestCase {
     private func status(_ f:RefreshFixture,access:AppSystemAccess = .init(),uiAvailable:Bool=true)->[String:Any] {
-        AppPage.status(.thisMac(access:access,logs:f.directory,version:"test"),login:LoginSwitch(.thisMac(access)),runtime:f.rig.runtime,store:f.store,refresher:f.service,
+        AppPage.status(.thisMac(access:access,logs:f.directory,version:"test"),login:LoginSwitch(.thisMac(access)),update:.none(),runtime:f.rig.runtime,store:f.store,refresher:f.service,
                        coordinator:Desktop.coordinator,transport:DualSenseHID.connection.transport,uiAvailable:uiAvailable)
     }
     /// BT-CAPTURE D2: the status (30 times a second once) never asks the system for the helper's install state; it is
