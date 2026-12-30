@@ -8,3 +8,7 @@ This downstream experiment has a separate process and bundle identity. The origi
 - The UI uses Vite, React, a Three.js GLB scene and a flat fallback. The native app starts in Sources/ds-pad/main.swift. Shared bridge bindings are generated from contracts/bridge.json by scripts/gen-bridge.mjs.
 - Initial Node 24.22.1 run passed typechecking and 1442 of 1443 tests. The pre-existing languageLoop test observed jsdom localStorage. Use the version pinned in ui/.nvmrc for acceptance.
 - Hardware validation remains separate. No new runtime package is required.
+
+## M1 — isolated host
+
+XboxDesk selects Xbox before any hardware registration. Its dependencies are XboxCore, PlatformXboxMac and PAL. The only host provider is GameController. IOKit enumerates metadata only. The CLI supports --probe and --probe --live. The unsupported provider never delivers input. Windows has no claimed Xbox implementation.

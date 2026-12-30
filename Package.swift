@@ -10,6 +10,7 @@ import PackageDescription
 // Built on every system. A target moves up here once it builds, and its tests pass, on Windows too; the same names are
 // in scripts/xplat/portable-targets.json (Tests/XPlatRulesTests/PortableTargetsTests.swift keeps the two in step).
 var targets: [Target] = [
+    .target(name: "XboxCore", dependencies: ["PAL"]),
     .target(name: "AHAPConversion", path: "Sources/AHAPConversion"),
     // Opus v1.6.1, portable float build (scripts/vendor-opus.sh): the controller's Bluetooth mic and speaker codec.
     .target(
@@ -92,6 +93,9 @@ let ahapTestsOnTheApp = ["AHAPCommandTests.swift", "AHAPConverterTests.swift", "
 #if os(macOS)
 // Not portable yet (P1 moves these up one by one), and what stays on macOS.
 targets += [
+    .target(name: "PlatformXboxMac", dependencies: ["PAL"]),
+    .executableTarget(name: "XboxDesk", dependencies: ["XboxCore", "PlatformXboxMac", "PAL"]),
+    .testTarget(name: "XboxTests", dependencies: ["XboxCore", "PlatformXboxMac", "PAL", "XboxDesk"]),
     .testTarget(name: "AHAPConversionTests", dependencies: ["AHAPConversion", "ds-pad"], path: "Tests/AHAPConversionTests"),
     // dsctl's packaging tests lay the program out the way scripts/package-app.sh does (an .app's folders, a shell
     // script standing in for it): macOS only. The rest of dsctl's tests are portable (XP-114).

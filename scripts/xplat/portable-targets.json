@@ -31,6 +31,7 @@
     "VoiceCoilTests",
     "WebWire",
     "XPlatRulesTests",
+    "XboxCore",
     "ds-control-web-host",
     "ds-haptic-convert",
     "dsctl",
