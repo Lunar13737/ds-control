@@ -56,5 +56,5 @@ try {
     cpSync(join(work, 'windows', file), join(packages, file.split('/').pop()))
   here(process.execPath, 'scripts/publish-by-hand.mjs', 'release', packages, ...dry ? ['--dry-run'] : [])
   kept = dry
-  console.log(dry ? `The packages are in ${packages}` : `Read the draft, then press Publish: https://github.com/${repository}/releases`)
+  console.log(dry ? `The packages are in ${packages}` : `Sign it (gh workflow run sign.yml -f tag=${tag} -R ${repository}), read the draft, then press Publish: https://github.com/${repository}/releases`)
 } finally { if (!kept) rmSync(work, { recursive: true, force: true }) }

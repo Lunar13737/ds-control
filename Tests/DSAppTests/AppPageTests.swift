@@ -33,6 +33,15 @@ final class AppPageTests: XCTestCase {
         XCTAssertNil((status["handoff"] as? [String: Any])?["firewall"], "a system without that question says nothing about it")
     }
 
+    func testLookingForANewerVersionIsSwitchedFromThePage() throws {
+        let rig = try PageRig(); defer { rig.close() }
+        rig.page.window.show(); rig.window.visibility(true)
+        for on in [false, true] {
+            try rig.ask("setUpdateCheck", ["enabled": on])
+            XCTAssertEqual((rig.answer("setUpdateCheck")?["result"] as? [String: Any])?["updateCheck"] as? Bool, on); XCTAssertEqual(rig.update.on, on)
+        }
+    }
+
     /// LOGIN-START: 设置 › 通用 › 开机自启 is the menu's switch. Refused, it says why; off in the system's own list, that list opens.
     func testStartingWithTheSessionIsSwitchedFromThePage() throws {
         let rig = try PageRig(); defer { rig.close() }

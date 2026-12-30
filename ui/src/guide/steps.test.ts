@@ -19,7 +19,7 @@ const plays = (id: string, ...states: Partial<GuideState>[]) => {
 
 describe('the steps of the first-run guide', () => {
   it('goes through everything on a new Mac, and only what is missing elsewhere', () => {
-    expect(path(now())).toEqual(steps.map(one => one.id).filter(id => id !== 'language' && id !== 'driver' && id !== 'parts' && id !== 'chrome'))
+    expect(path(now())).toEqual(steps.map(one => one.id).filter(id => id !== 'language' && id !== 'driver' && id !== 'parts' && id !== 'chrome' && id !== 'update'))
     expect(path(now({ pad: true })).slice(0, 7)).toEqual(['hi', 'pair', 'on', 'perm', 'parts', 'move', 'right'])
     expect(path(now({ driver: 'missing' }))).toContain('driver')
     expect(path(now({ driver: 'ready', doubao: true, pad: true, github: 'ready', permissions: { microphone: 'authorized' } }), true)).toEqual(['hi', 'what', 'key', 'mic', 'speak', 'send', 'edit', 'apps', 'reach', 'zoom', 'memo', 'keyboard', 'more', 'agent', 'call', 'ask'])
@@ -64,7 +64,7 @@ describe('the steps of the first-run guide', () => {
   })
   it('has the words of every step, and shows keys the model has', () => {
     for (const { id, done, demo, drills, chapter } of steps) {
-      if (id !== 'driver' && id !== 'parts' && !drills) expect(t.has('guide', `${id}.title`), id).toBe(true)
+      if (id === 'update') { for (const phase of ['offer', 'loading', 'installing', 'failed']) expect(t.has('guide', `update.${phase}.title`), phase).toBe(true) } else if (id !== 'driver' && id !== 'parts' && !drills) expect(t.has('guide', `${id}.title`), id).toBe(true)
       if (done && id !== 'ask') expect(t.has('guide', `${id}.ok.title`), id).toBe(true)
       if (demo) expect(t.has('guide', `${id}.keys.text`), id).toBe(true)
       for (const drill of drills ?? []) for (const what of ['title', 'text', 'label', 'keys.text']) expect(t.has('guide', `${id}.${drill.id}.${what}`), `${id}.${drill.id}`).toBe(true)

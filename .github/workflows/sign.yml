@@ -1,0 +1,37 @@
+name: Sign a release
+
+# Adds SHA256SUMS.txt.sig to a DRAFT release: DS Control installs only an update whose list is signed with this key
+# (Sources/DSAudio/UpdateFlow.swift). package.yml ends with this; started by hand it signs a draft that was made on the maintainer's
+# computer. The key is in the environment `update-signing`, which only tags v* and `main` may use.
+on:
+  workflow_call:
+    inputs:
+      tag: { type: string, required: true }
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'The draft to sign, such as v0.6.8', type: string, required: true }
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: update-signing
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Sign the list and add the signature to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Not a release: $TAG"; exit 1; }
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true || { echo "::error::$TAG is not a draft"; exit 1; }
+          mkdir "$RUNNER_TEMP/release"
+          gh release download "$TAG" --dir "$RUNNER_TEMP/release"
+          node scripts/update-key.mjs sign "$RUNNER_TEMP/release" "$TAG"
+          gh release upload "$TAG" "$RUNNER_TEMP/release/SHA256SUMS.txt.sig"

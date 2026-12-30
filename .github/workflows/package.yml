@@ -131,3 +131,13 @@ jobs:
           notes="docs/releases/wireless-${GITHUB_REF_NAME#v}.md"
           if [ -f "$notes" ]; then say=(--notes-file "$notes"); else say=(--generate-notes); fi
           gh release create "$GITHUB_REF_NAME" packages/* --draft --verify-tag --title "DS Control ${GITHUB_REF_NAME#v}" "${say[@]}"
+
+  # So that DS Control finds the release by itself (docs/RELEASING.md, "The update key").
+  sign:
+    needs: release
+    uses: ./.github/workflows/sign.yml
+    with:
+      tag: ${{ github.ref_name }}
+    permissions:
+      contents: write
+    secrets: inherit

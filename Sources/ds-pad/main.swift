@@ -250,7 +250,7 @@ let appRun:AppRun? = {
     guard let settings=appSettings,let mode=appMode else {return nil}
     return AppRun(ProgramParts(
         page:.thisMac(logs:mode.logDirectory),work:.thisMac,pick:.thisMac,
-        tools:ToolParts(browsers:.thisMac,microphoneLock:MicrophoneLock.shared,screens:{PlatformHost.screens.all.map(\.frame)}),menu:.thisMac(mode),guide:.thisMac(),
+        tools:ToolParts(browsers:.thisMac,microphoneLock:MicrophoneLock.shared,screens:{PlatformHost.screens.all.map(\.frame)}),menu:.thisMac(mode),guide:.thisMac(),update:.thisMac,
         surface:{AppWindowPage(NativeAppWindow(resources:appResources,webKit:AppWindowWebKit()),name:AppPolicy.appName,callbacks:$0)},panels:{
             MacAida.bringPlace(from:.standard,to:.shared,height:MacPageWindows.primaryHeight)
             return PanelParts(launchAida:{MacAida.launch(.live(),$0,$1,$2,$3,$4)},windows:MacPageWindows(resources:appResources),keyboard:.thisMac)

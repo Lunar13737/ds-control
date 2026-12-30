@@ -243,7 +243,7 @@ export const previewSnapshot: Snapshot = {
   // FILTER: native sends the chain being drawn with every status (empty: no filter).
   filter: [],
   permissions: { accessibility: 'authorized', inputMonitoring: 'authorized', microphone: 'authorized' },
-  startAtLogin: { state: 'off' },
+  startAtLogin: { state: 'off' }, updateCheck: true,
   version: '前端预览', config: { revision: previewEnvelope.revision, source: 'builtIn', phase: 'idle', diagnostics: [] },
   lastRefresh: null, uiAvailable: true,
   handoff: { enabled: true, edge: 'right', peer: '书房的 Mac', peers: ['书房的 Mac', 'LUNARSTATION'], target: 'local', addresses: ['192.168.1.5'], host: '192.168.1.20,192.168.1.31,192.168.1.40',

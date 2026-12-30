@@ -50,6 +50,9 @@ function GeneralPage({ model }: { model: DSControlModel }) {
   const startAtLogin = model.snapshot?.startAtLogin
   items['startup.login'] = { about: about('startup.login'), default: t(startAtLogin?.default ? 'value.on.label' : 'value.off.label'), meta: startAtLogin?.state === 'blocked' ? t('startup.login.blocked.status') : undefined }
 
+  const updateCheck = model.snapshot?.updateCheck ?? null
+  items['startup.update'] = { about: about('startup.update'), default: t('value.on.label') }
+
   // 麦克风: the lock and the device without a controller are the App's state (not configuration rows).
   const microphone = model.snapshot?.microphone
   const micRows = () => {
@@ -74,9 +77,11 @@ function GeneralPage({ model }: { model: DSControlModel }) {
   Object.assign(items, setupItems(), maintenanceItems())
 
   const page = <>
-    {startAtLogin && <OptionGroup title={t('settings.group.startup.title')}>
-      <SwitchRow setting="startup.login" title={t('startup.login.label')} checked={startAtLogin.state === 'on'}
-        onChange={enabled => { void model.setStartAtLogin(enabled); return false }} />
+    {(startAtLogin || updateCheck !== null) && <OptionGroup title={t('settings.group.startup.title')}>
+      {startAtLogin && <SwitchRow setting="startup.login" title={t('startup.login.label')} checked={startAtLogin.state === 'on'}
+        onChange={enabled => { void model.setStartAtLogin(enabled); return false }} />}
+      {updateCheck !== null && <SwitchRow setting="startup.update" title={t('startup.update.label')} checked={updateCheck}
+        onChange={enabled => { void model.setUpdateCheck(enabled); return false }} />}
     </OptionGroup>}
     <OptionGroup title={t('theme.appearance.title')}>
       <Row setting="theme" title={t('settings.theme.label')} wide>

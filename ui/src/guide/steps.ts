@@ -15,6 +15,8 @@ export type GuideState = {
   browser: string; folder: string; linked: boolean
   /** The browser that still runs an older extension than the folder holds (empty: none). */
   outdated: string
+  /** A newer version of DS Control (`UpdateFlow`): asked about, loading, being put in, or one that did not go in. */
+  update: { phase: 'none' | 'offer' | 'loading' | 'installing' | 'failed'; version: string; percent: number }
   /** Only this one step, out of turn. */
   alone: boolean
   /** The language is still to be chosen: a computer new to DS Control, and nothing chosen in an installer. */
@@ -30,7 +32,7 @@ export type GuideState = {
 }
 export const nothing: GuideState = {
   open: false, step: '', system: 'mac', shell: '', document: '', pad: false, app: false, recording: false, keyboard: false, aida: false, picking: false, front: false, microphone: '', listening: false,
-  browser: '', folder: '', linked: false, outdated: '', alone: false, asks: false,
+  browser: '', folder: '', linked: false, outdated: '', update: { phase: 'none', version: '', percent: 0 }, alone: false, asks: false,
   permissions: {}, holdKey: '', toggleKey: '', driver: 'notNeeded', driverResult: '', doubao: false, agents: [], github: '',
 }
 
@@ -112,6 +114,8 @@ export const steps: readonly Step[] = [
   { id: 'memo', chapter: 'tools', done: (now, { had }) => !!had.recording && !now.recording, demo: [press(160, 'rightShoulder'), rest(140), press(160, 'rightShoulder'), rest(1500)] },
   { id: 'keyboard', chapter: 'tools', leaves: true, done: (now, { was }) => now.keyboard && !was.keyboard, demo: [press(1000, 'leftStickClick', 'rightStickClick'), rest(1100)] },
   { id: 'more', chapter: 'tools' },
+  // Never in turn: it comes by itself when there is a newer version (`GuideFlow.offerUpdate`).
+  { id: 'update', chapter: 'tools', here: () => false },
   { id: 'agent', chapter: 'agent' },
   // After the Agent, which does all of it; for whoever wants it.
   { id: 'github', chapter: 'agent', already: now => now.github === 'ready', done: now => now.github === 'ready' },

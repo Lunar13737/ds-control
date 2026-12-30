@@ -100,6 +100,7 @@ export type BridgeRequest =
   | "setHaptics"
   | "setKeyLog"
   | "setMemoFeedback"
+  | "setUpdateCheck"
   | "setStartAtLogin"
   | "setMicLock"
   | "setupBackups"
@@ -223,6 +224,7 @@ export const bridgeRequests: Readonly<Record<BridgeRequest, BridgeRequestFields>
   setHaptics: { domain: "Settings", required: ["feel", "strength"], optional: [] },
   setKeyLog: { domain: "Settings", required: ["enabled"], optional: [] },
   setMemoFeedback: { domain: "Settings", required: ["enabled"], optional: [] },
+  setUpdateCheck: { domain: "System", required: ["enabled"], optional: [] },
   setStartAtLogin: { domain: "System", required: ["enabled"], optional: [] },
   setMicLock: { domain: "Settings", required: ["enabled", "fallback"], optional: [] },
   setupBackups: { domain: "Setup", required: [], optional: [] },

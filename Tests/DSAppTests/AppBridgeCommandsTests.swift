@@ -81,7 +81,7 @@ final class AppBridgeCommandsTests: XCTestCase {
         // MEMO-PATH: 随手记设置 > 打开
         "revealMemoFolder": [],
         // LOGIN-START: 设置 › 通用 › 开机自启
-        "setStartAtLogin": ["enabled"],
+        "setStartAtLogin": ["enabled"], "setUpdateCheck": ["enabled"],
         // AC-COVER B2: the one describer of an app's keys
         "describeKeys": ["config"],
         // AC-COVER B10: 录完自动整理

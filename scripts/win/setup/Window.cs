@@ -1,7 +1,8 @@
 // The Windows installer's window. White paper, a white
 // controller and one blue slab, which is the progress bar: its slanted edge crosses the window while DS Control is installed.
 //
-//   DS-Control-<version>-windows-x64.exe [--quiet]      installs or updates; quiet: no window, no driver, opens nothing
+//   DS-Control-<version>-windows-x64.exe [--quiet]      installs or updates; quiet: no window, no driver, opens nothing;
+//                                                       with --reopen DS Control is open again afterwards (its own update)
 //   Uninstall.exe --uninstall [--quiet]                 the same program without the package inside
 //   ... --draw <folder>                                 every page as a picture, in both languages; does nothing else
 //
@@ -449,8 +450,11 @@ public class SetupWindow : Window
             if (!first) return 2;
             if (quiet)
             {
+                // `--reopen`: DS Control updates itself and quits for it. Whatever comes of this, it is there again afterwards: when it did not
+                // work, the old one, which then says so (UpdateFlow).
                 try { if (remove) setup.Uninstall(); else using (var package = Resource("package.zip")) setup.Install(package, now => { }); return 0; }
                 catch (Exception problem) { Log(problem); return 1; }
+                finally { if (!remove && arguments.Contains("--reopen") && setup.Installed != null) setup.Open(); }
             }
             var light = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1);
             new Application().Run(new SetupWindow(setup, texts, version, remove, light is int && (int)light == 0, chinese ? "zh" : "en"));

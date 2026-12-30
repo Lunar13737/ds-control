@@ -34,6 +34,8 @@ export interface Snapshot {
   microphone?: Microphone
   /** LOGIN-START: whether the App starts with the session. `blocked`: switched off in the system's own list. null: this build cannot; absent from older native builds. */
   startAtLogin?: StartAtLogin | null
+  /** Whether it looks for a newer version. null: this build cannot; absent from older native builds. */
+  updateCheck?: boolean | null
   /** Design VOICE R2–R7: the recording running, and recordings waiting for review. */
   memo?: Memo
   /** REC-LEVEL (F1): the last recording or recognition that stopped on its own; `id` grows, `at` is ms since 1970. */

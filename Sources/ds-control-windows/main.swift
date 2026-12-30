@@ -93,7 +93,7 @@ engine.post {
         tools: ToolParts(browsers: .thisComputer, microphoneLock: WindowsPage.microphoneLock, screens: { screens.all.map(\.frame) }),
         menu: MenuParts(name: name, version: WindowsProgram.version, login: .thisComputer, openLogs: { WindowsPanels.reveal(run.logs) },
                         more: .absent(because: "there are no permissions to ask for from here"), notices: { run.notices }, show: { tray.show($0) }, quit: quit),
-        guide: .thisComputer, surface: { callbacks in
+        guide: .thisComputer, update: .thisComputer, surface: { callbacks in
             let window = WindowsAppWindow(engine: engine, environment: browser, resources: resources, name: name)
             surface = window
             return AppWindowPage(window, name: name, callbacks: callbacks)

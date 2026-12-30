@@ -11,7 +11,7 @@ extension BridgeContract {
         .mac: [.primary: "⌘", .control: "⌃", .alt: "⌥", .shift: "⇧", .fn: "fn", .capsLock: "caps"],
         .win: [.primary: "Ctrl", .control: "Ctrl", .alt: "Alt", .shift: "⇧", .system: "Win", .capsLock: "caps"],
     ]
-    /// Every request the page may send (120): its domain, required and optional payload fields.
+    /// Every request the page may send (121): its domain, required and optional payload fields.
     package static let requests: [String: Request] = [
         "agentSkill": Request(domain: "Agent", required: ["action"], optional: []),
         "agentPermissions": Request(domain: "AgentPick", required: ["action"], optional: []),
@@ -94,6 +94,7 @@ extension BridgeContract {
         "setHaptics": Request(domain: "Settings", required: ["feel", "strength"], optional: []),
         "setKeyLog": Request(domain: "Settings", required: ["enabled"], optional: []),
         "setMemoFeedback": Request(domain: "Settings", required: ["enabled"], optional: []),
+        "setUpdateCheck": Request(domain: "System", required: ["enabled"], optional: []),
         "setStartAtLogin": Request(domain: "System", required: ["enabled"], optional: []),
         "setMicLock": Request(domain: "Settings", required: ["enabled", "fallback"], optional: []),
         "setupBackups": Request(domain: "Setup", required: [], optional: []),

@@ -56,6 +56,23 @@ final class GuideTests: XCTestCase {
         second.close()
     }
 
+    /// A newer version waits until somebody is there and has let go of the keys, comes by itself, and leaves the guide where it was.
+    func testANewerVersionIsAskedAboutOnce() {
+        var held: [String] = [], said: [String] = []
+        let guide = flow { $0.held = { held }; $0.update = { [unowned self] in said.append($0); if $0 != "install" { facts.update = .init() }; return true } }
+        func pass() { RunLoop.main.run(until: Date().addingTimeInterval(0.6)) }
+        facts.update = .init(phase: .offer, version: "9.0.0")
+        guide.offerUpdate(); pass(); XCTAssertFalse(window.shown, "nobody has touched the controller")
+        held = ["cross"]; pass(); XCTAssertFalse(window.shown, "a key is down")
+        held = []; facts.recording = true; pass(); XCTAssertFalse(window.shown)
+        facts.recording = false; wait { window.shown }
+        XCTAssertNil(ask(guide, "ready")); XCTAssertEqual(window.state["step"] as? String, "update"); XCTAssertEqual(window.state["alone"] as? Bool, true)
+        XCTAssertEqual((window.state["update"] as? [String: Any])?["version"] as? String, "9.0.0")
+        XCTAssertEqual(ask(guide, "update", "x"), "bad message"); XCTAssertNil(ask(guide, "update", "install")); XCTAssertTrue(window.shown)
+        guide.close(); XCTAssertFalse(window.shown); XCTAssertEqual(said, ["install", "closed"]); XCTAssertNil(local.value(GuideFlow.section, "state"))
+        XCTAssertEqual(ask(guide, "update", "install"), "bad message", "only in its own step")
+    }
+
     /// The language comes before everything on a computer new to DS Control, once, and never where it was chosen before.
     func testItAsksForTheLanguageOnlyWhereItWasNeverChosen() {
         var chosen = "", saves = false, over = 0

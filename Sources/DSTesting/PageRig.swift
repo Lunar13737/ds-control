@@ -30,12 +30,14 @@ final class PageRig {
         if loginRefused == nil { loginState = on ? .on : .off }
         return loginRefused
     }, settings: { [unowned self] in loginSettings += 1 }, byInstaller: .here(())))
+    /// It never finds anything: there is nothing to load it from.
+    private(set) lazy var update = UpdateFlow.none(current: "1.0.0", keys: [Data(count: 64).base64EncodedString()])
     init() throws {
         folder = Paths.standardized(Paths.currentFolder) + "/.build-page-" + UUID().uuidString
         try Files.makePrivateFolder(folder); try Files.writePrivate(Data("page".utf8), to: folder + "/index.html")
         store = ConfigurationStore(current: .shipped, path: folder + "/config.json")
         let refresher = ConnectionRefresher(runtime: pad.pad.connection, store: store, scheduler: .on(pad.clock, clock: pad.clock))
-        page = AppPage(parts(), login: login, session: pad.pad, store: store, refresher: refresher, resources: AppResources(root: URL(fileURLWithPath: folder)),
+        page = AppPage(parts(), login: login, update: update, session: pad.pad, store: store, refresher: refresher, resources: AppResources(root: URL(fileURLWithPath: folder)),
                        record: { _ in }, surface: { [unowned self] in window = $0; return surface })
     }
     func parts(firewall: Part<() -> String?> = .absent(because: "a test")) -> PageParts {
@@ -49,7 +51,7 @@ final class PageRig {
     }
     /// A page context of its own on the same parts: the commands as the application has them.
     func host() -> PageHost {
-        PageHost(parts(), login: login, haptics: { [unowned self] in pad.output.haptics }, play: { _ in true }, pad: nil, handoff: .init())
+        PageHost(parts(), login: login, update: update, haptics: { [unowned self] in pad.output.haptics }, play: { _ in true }, pad: nil, handoff: .init())
     }
     func ask(_ type: String, _ payload: [String: Any] = [:]) throws {
         window.message(try JSONSerialization.data(withJSONObject: ["version": 1, "id": type, "type": type, "payload": payload]), true,
@@ -70,5 +72,12 @@ extension BrowserParts {
     struct NoChannel: LocalSocketServer {
         struct Failure: Error {}
         func listen(_ address: String, seconds: Int) throws -> LocalListener { throw Failure() }
+    }
+}
+extension UpdateFlow {
+    /// Without a network.
+    static func none(current: String? = nil, keys: [String] = []) -> UpdateFlow {
+        UpdateFlow(port: .init(current: current, ending: ".dmg", folder: FileManager.default.temporaryDirectory.appendingPathComponent("ds-update-" + UUID().uuidString),
+                               fetch: { _, _, _ in false }, signed: { _, _, _ in false }, install: { _ in false }, log: { _ in }), local: LocalStore(), keys: keys)
     }
 }

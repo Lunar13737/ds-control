@@ -66,7 +66,7 @@ function guide() {
   let state: GuideState = { ...nothing, open: true, step: asked.get('step') ?? '', pad: asked.has('pad'), system: win ? 'win' : 'mac', shell: '#ffffff', document: '/Applications/DS Control.app/Contents/Resources/agent-setup.md',
     permissions: win ? { microphone: 'denied' } : { accessibility: 'denied', inputMonitoring: 'denied', microphone: 'denied' },
     holdKey: win ? 'rightoption' : 'fn', toggleKey: win ? 'rightoption+space' : 'rightoption', driver: win ? 'missing' : 'notNeeded',
-    front: true, browser: win ? 'Microsoft Edge' : 'Google Chrome', folder: win ? 'C:\\Program Files\\DS Control\\browser-extension' : '/Applications/DS Control 浏览器扩展', linked: asked.has('old'), outdated: asked.has('old') ? win ? 'Microsoft Edge' : 'Google Chrome' : '', alone: asked.has('alone'), asks: asked.get('step') === 'language', microphone: win ? 'DualSense Microphone (DS Control)' : 'DualSense Microphone' }
+    front: true, browser: win ? 'Microsoft Edge' : 'Google Chrome', folder: win ? 'C:\\Program Files\\DS Control\\browser-extension' : '/Applications/DS Control 浏览器扩展', linked: asked.has('old'), outdated: asked.has('old') ? win ? 'Microsoft Edge' : 'Google Chrome' : '', alone: asked.has('alone'), update: { phase: (asked.get('update') ?? 'none') as GuideState['update']['phase'], version: '0.6.8', percent: 42 }, asks: asked.get('step') === 'language', microphone: win ? 'DualSense Microphone (DS Control)' : 'DualSense Microphone' }
   const set = (more: Partial<GuideState>) => { state = { ...state, ...more }; page.__dsGuide?.update(state) }
   return async (message: unknown) => {
     const { type, text = '' } = message as { type: string; text?: string }

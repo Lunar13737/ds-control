@@ -26,6 +26,8 @@ package struct PageSystem {
     package var microphoneLock: () -> MicrophoneLock? = { nil }
     /// Starting with the session: what went wrong, and what the page is told of it from now on.
     package var setStartAtLogin: (Bool) -> (error: String?, status: [String: Any]?) = { _ in (nil, nil) }
+    /// Looking for a newer version (`UpdateFlow.on`): what it is from now on; nil: this program cannot.
+    package var setUpdateCheck: (Bool) -> Bool? = { _ in nil }
     /// `padCue`, `padFocus`, `padText`…; nil: this app has no interface mode.
     package var pad: PadRequests?
     /// XP-307: the link to another computer; nil: this app has none.
@@ -108,6 +110,12 @@ extension PageBridge {
             let result = system(request).setStartAtLogin(enabled)
             if let error = result.error { request.fail("IO_ERROR", error) }
             else { request.finish(true, ["startAtLogin": result.status as Any? ?? NSNull()]) }
+        },
+        "setUpdateCheck": .init(["enabled"]) { request in
+            guard let enabled = request.payload["enabled"] as? Bool else {
+                request.fail("INVALID_MESSAGE", L10n.t("app.appBridge.updateCheck.error")); return
+            }
+            request.finish(true, ["updateCheck": system(request).setUpdateCheck(enabled) as Any? ?? NSNull()])
         },
         "setMicLock": .init(["enabled", "fallback"]) { request in
             // Design VOICE R1: the switch and the device used when no controller is plugged in.

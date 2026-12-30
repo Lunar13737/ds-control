@@ -21,6 +21,7 @@
 #include "CWinCrash.h"
 #include "CWinSpeech.h"
 #include "CWinMedia.h"
+#include "CWinFetch.h"
 
 /// Puts the calling thread in an MMCSS task ("Games", "Pro Audio"; avrt.h `AvSetMmThreadCharacteristicsW`).
 /// Call on the thread itself. Returns a handle for `ds5_mmcss_leave`, or NULL with `*error` set to `GetLastError()`.

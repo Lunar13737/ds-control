@@ -182,6 +182,8 @@ function Lessons({ post }: { post: Post }) {
     const timer = setTimeout(() => setStuck(true), quiet)
     return () => clearTimeout(timer)
   }, [at, waits, done, stuck, now.open, asking])
+  // It did not go in: felt as what goes wrong in any step is.
+  useEffect(() => { if (at?.id === 'update' && now.update.phase === 'failed') void say('cue', 'tutorial-fail') }, [at, now.update.phase, say])
   const fail = () => { setStuck(true); setSorry(true); void say('cue', 'tutorial-fail') }
   useEffect(() => { if (sorry) { const timer = setTimeout(() => setSorry(false), 1600); return () => clearTimeout(timer) } }, [sorry])
 
@@ -228,7 +230,7 @@ function Lessons({ post }: { post: Post }) {
     first?.focus({ preventScroll: true })
     // The caret behind the words that are there already.
     if (first instanceof HTMLTextAreaElement) first.setSelectionRange(first.value.length, first.value.length)
-  }, [at, done, none, now.open, now.driver, now.agents.length])
+  }, [at, done, none, now.open, now.driver, now.agents.length, now.update.phase])
   useEffect(() => {
     const element = writes ? box.current : null
     if (!element) return
@@ -245,7 +247,8 @@ function Lessons({ post }: { post: Post }) {
   }, [at, done, text, succeed])
 
   const relaunch = Object.values(now.permissions).includes('needsRestart')
-  const stage = renew ? 'chrome.renew' : at?.id === 'driver' ? `driver.${now.driver}` : at?.id === 'parts' ? `parts.${asks[asking].id}` : at?.drills ? `${at.id}.${at.drills[asking].id}` : linked ? `${at!.id}.linked` : at?.id === 'mic' && !now.microphone ? 'mic.none' : at?.id ?? ''
+  const news = at?.id === 'update' ? now.update.phase === 'none' ? 'offer' : now.update.phase : ''
+  const stage = news ? `update.${news}` : renew ? 'chrome.renew' : at?.id === 'driver' ? `driver.${now.driver}` : at?.id === 'parts' ? `parts.${asks[asking].id}` : at?.drills ? `${at.id}.${at.drills[asking].id}` : linked ? `${at!.id}.linked` : at?.id === 'mic' && !now.microphone ? 'mic.none' : at?.id ?? ''
   const title = !at ? '' : done ? ended
     : at.id === 'perm' && relaunch ? line('perm.relaunch.title')
     : at.id === 'agent' && none && !now.agents.length ? line('agent.none.title')
@@ -254,7 +257,7 @@ function Lessons({ post }: { post: Post }) {
     : at.id === 'chrome' && placed ? t('extension.steps.title')
     : at.id === 'github' && none ? line('github.self.title')
     : at.id === 'ask' && !now.agents.length ? line('ask.later.title')
-    : has(`${stage}.title`) ? line(`${stage}.title`, { browser: renew || now.browser }) : ''
+    : has(`${stage}.title`) ? line(`${stage}.title`, { browser: renew || now.browser, version: now.update.version }) : ''
   useEffect(() => { lesson.current.talk = performance.now() + 60 + pieces(title).length * letter }, [title])
 
   if (!at) return <div className="guide ds-stage" />
@@ -288,12 +291,16 @@ function Lessons({ post }: { post: Post }) {
     chrome: renew ? <>{pick(t('extension.reload.action'), () => void say('extension', 'update').then(worked => { if (!worked) fail() }))}{stuck && agent(t('guide.copy.action'))}</> : <>{pick(t(placed ? 'extension.again.action' : 'extension.install.action'), () => void say('extension', 'install').then(worked => { if (worked) setPlaced(true); else fail() }))}{stuck && agent(t('guide.copy.action'))}</>,
     mic: <>{pick(t(now.microphone ? 'guide.mic.next.action' : 'guide.mic.later.action'))}{agent(t('guide.mic.agent.action'))}</>,
     more: pick(t('guide.more.next.action')),
+    update: news === 'offer' ? <>{pick(t('guide.update.install.action'), () => void say('update', 'install').then(worked => { if (!worked) void say('close') }))}
+      {pick(t('guide.update.later.action'), () => void say('update', 'later'), 'secondary')}{pick(t('guide.update.skip.action'), () => void say('update', 'skip'), 'secondary')}</>
+      : news === 'loading' ? pick(t('guide.update.cancel.action'), () => void say('update', 'later'), 'secondary')
+      : news === 'failed' ? <>{pick(t('guide.update.page.action'), () => void say('open', 'release').then(() => say('update', 'later')))}{pick(t('guide.update.later.action'), () => void say('update', 'later'), 'secondary')}</> : null,
     agent: now.agents.length ? now.agents.map((name, i) => <Fragment key={name}>{pick(line('agent.use.action', { agent: agentName(name) }), () => void say('agent', name).then(worked => worked ? succeed() : fail()), i ? 'secondary' : 'primary')}</Fragment>)
       : <>{agent(t('guide.agent.copy.action'), 'primary')}{!none && pick(t('guide.agent.none.action'), () => setNone(true), 'secondary')}</>,
     github: <>{agent(none ? t('guide.copy.action') : t('guide.github.copy.action'), 'primary')}{!none && pick(t('guide.github.self.action'), () => setNone(true), 'secondary')}{pick(none || copied ? t('guide.skip.action') : t('guide.github.later.action'), next, 'secondary')}</>,
     ask: pick(t('guide.ask.end.action'), () => void say('done')),
   }
-  const waiting = count ? t('guide.parts.count.status', { at: asking + 1, count }) : id === 'reach' && now.picking ? t('guide.reach.busy.status') : id === 'pair' && blind(now) && !linked ? t('guide.pair.blind.status') : id === 'memo' && now.recording ? t('guide.memo.busy.status') : id === 'agent' && now.agents.length || id === 'github' && !copied && !none ? '' : has(`${stage}.wait.status`) ? line(`${stage}.wait.status`) : ''
+  const waiting = news === 'loading' ? t('guide.update.loading.wait.status', { percent: now.update.percent }) : count ? t('guide.parts.count.status', { at: asking + 1, count }) : id === 'reach' && now.picking ? t('guide.reach.busy.status') : id === 'pair' && blind(now) && !linked ? t('guide.pair.blind.status') : id === 'memo' && now.recording ? t('guide.memo.busy.status') : id === 'agent' && now.agents.length || id === 'github' && !copied && !none ? '' : has(`${stage}.wait.status`) ? line(`${stage}.wait.status`) : ''
   const wrong = id === 'driver' ? (now.driver !== 'missing' || !now.driverResult ? '' : line(now.driverResult === 'declined' ? 'driver.declined.text' : 'driver.stuck.text'))
     : stuck && has(`${renew ? stage : id}.stuck.text`) ? line(`${renew ? stage : id}.stuck.text`) : ''
   const note = renew ? t('extension.reload.status') : id === 'agent' && now.agents.length ? t('guide.agent.found.text') : (id === 'agent' || id === 'github') && none ? '' : has(`${stage}.text`) && !placed ? line(`${stage}.text`) : ''
@@ -304,7 +311,7 @@ function Lessons({ post }: { post: Post }) {
   return <div className="guide ds-stage">
     <main className="guide-shell" data-pad-page="guide">
       <header className="guide-head">
-        <div className="guide-chapter">{line(`chapter.${at.chapter}.name`)}<span aria-hidden="true">{chapters.map((name, i) => <i key={name} data-on={i <= chapters.indexOf(at.chapter) || undefined} />)}</span></div>
+        <div className="guide-chapter">{news ? t('guide.update.name') : <>{line(`chapter.${at.chapter}.name`)}<span aria-hidden="true">{chapters.map((name, i) => <i key={name} data-on={i <= chapters.indexOf(at.chapter) || undefined} />)}</span></>}</div>
         {!move && <span className="guide-how"><KeyText text={t('guide.choose.keys.text')} /></span>}
         <IconButton label={t('guide.pause.action')} icon={<X size={16} aria-hidden="true" />} onClick={() => void say('close')} />
       </header>
@@ -349,7 +356,7 @@ function Lessons({ post }: { post: Post }) {
         <span data-on={done || undefined}>{done ? t('guide.done.status') : waiting}</span>
         {last() >= 0 && <Button kind="quiet" data-pad-back="" onClick={back}>{t('guide.back.action')}</Button>}
         {!done && waits && !stuck && <Button kind="quiet" onClick={fail}>{t('guide.stuck.action')}</Button>}
-        {!done && !linked && !['language', 'hi', 'what', 'seen', 'mic', 'more', 'github', 'ask'].includes(id) && <Button kind="quiet" onClick={now.alone ? () => void say('extension', 'no') : next}>{t(now.alone ? 'guide.chrome.never.action' : 'guide.skip.action')}</Button>}
+        {!done && !linked && !['language', 'hi', 'what', 'seen', 'mic', 'more', 'github', 'update', 'ask'].includes(id) && <Button kind="quiet" onClick={now.alone ? () => void say('extension', 'no') : next}>{t(now.alone ? 'guide.chrome.never.action' : 'guide.skip.action')}</Button>}
       </footer>
     </main>
     {/* In their steps the model is what the pointer has to reach: a press anywhere on it counts. */}

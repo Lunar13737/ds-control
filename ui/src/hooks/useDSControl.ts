@@ -579,6 +579,13 @@ export function useDSControl(client: BridgeClient = nativeBridge, confirmWith?: 
       setSnapshot(previous => previous ? { ...previous, startAtLogin } : previous); setError(null)
     } catch (value) { setError(asError(value)) }
   }
+  /** Whether DS Control asks GitHub for a newer version. */
+  async function setUpdateCheck(enabled: boolean): Promise<void> {
+    try {
+      const { updateCheck } = await client.request<Pick<Snapshot, 'updateCheck'>>('setUpdateCheck', { enabled })
+      setSnapshot(previous => previous ? { ...previous, updateCheck } : previous); setError(null)
+    } catch (value) { setError(asError(value)) }
+  }
   /** The system audio service stopped answering: DS Control's root helper restarts it. */
   async function restartAudio(): Promise<void> {
     try {
@@ -714,7 +721,7 @@ export function useDSControl(client: BridgeClient = nativeBridge, confirmWith?: 
     overridden: (path: string) => !!draft && overridden(draft, profile, path), inLayer: (path: string) => !!profile && inLayer(path),
     revert: (path: string) => { if (profile) change(previous => removeLayer(previous, profile, path)) },
     copyBindings: (from: string | null) => { if (profile) change(previous => copyBindings(previous, from, profile)) }, dirty, busy, stale, error, notice, fields, refreshResult,
-    active, inputReceivedAt, attitudeRef, haptic, appearance, setAppearance, wearTheme, saveTheme, resyncTheme, setFilter, setHandoff, setComputers, reconnectHandoff, handoffPassphrase, setHaptics, previewReminder, setMicLock, setStartAtLogin, restartAudio, enableDesktop, finishMemo, retryMemo, setMemoFolder, listMemos, readMemo, memoShape, saveMemo, retranscribeMemo, trashMemo, revealMemo, revealMemoFolder, memoMarkdown, addMemoFiles, playMemo, addMemoRepository, deleteMemoRepository, setMemoFeedback, setMemoTidy, setMemoTidyOptions, setMemoTidyInstructions, retryMemoTidy, resolveMemoTidy, memoOriginal, restoreMemoOriginal, issueAccess, raiseIssue, openIssue, confirmDiscard, activeValuesRef, subscribeActiveValues, edit, editBinding, editDraft, deleteCombo, restoreCombo, forgetCombo, placeCombo, startRecording, cancelRecording, saveMacro, testMacro, readKeyLog, setKeyLog, deleteMacro, restoreMacro, forgetMacro, saveWheelCell, deleteWheelCell, applyParameter, focus, reread, apply: async () => { await mutate('applyConfig') }, reset: async (blocks: ResetBlock[]) => { await mutate('resetBlocks', draft, undefined, blocks) }, resetAsking, refresh, openPermission, seeFirstRun, openGuide, relaunch, openLogs, copyDiagnostics,
+    active, inputReceivedAt, attitudeRef, haptic, appearance, setAppearance, wearTheme, saveTheme, resyncTheme, setFilter, setHandoff, setComputers, reconnectHandoff, handoffPassphrase, setHaptics, previewReminder, setMicLock, setStartAtLogin, setUpdateCheck, restartAudio, enableDesktop, finishMemo, retryMemo, setMemoFolder, listMemos, readMemo, memoShape, saveMemo, retranscribeMemo, trashMemo, revealMemo, revealMemoFolder, memoMarkdown, addMemoFiles, playMemo, addMemoRepository, deleteMemoRepository, setMemoFeedback, setMemoTidy, setMemoTidyOptions, setMemoTidyInstructions, retryMemoTidy, resolveMemoTidy, memoOriginal, restoreMemoOriginal, issueAccess, raiseIssue, openIssue, confirmDiscard, activeValuesRef, subscribeActiveValues, edit, editBinding, editDraft, deleteCombo, restoreCombo, forgetCombo, placeCombo, startRecording, cancelRecording, saveMacro, testMacro, readKeyLog, setKeyLog, deleteMacro, restoreMacro, forgetMacro, saveWheelCell, deleteWheelCell, applyParameter, focus, reread, apply: async () => { await mutate('applyConfig') }, reset: async (blocks: ResetBlock[]) => { await mutate('resetBlocks', draft, undefined, blocks) }, resetAsking, refresh, openPermission, seeFirstRun, openGuide, relaunch, openLogs, copyDiagnostics,
     field, describeKeys }
 }
 export interface Appearance { shell: string; follow: boolean }

@@ -45,11 +45,13 @@ package final class GuideFlow {
         package var holdKey = "", toggleKey = ""
         /// The keyboard driver of Windows (`VoiceDriver`): its state, and how the last install ended.
         package var driver = "notNeeded", driverResult = ""
+        /// A newer version of DS Control, and what is being done about it.
+        package var update = UpdateFlow.State()
         package init() {}
         var object: [String: Any] {
             ["pad": pad, "permissions": permissions, "app": app, "recording": recording, "keyboard": keyboard, "aida": aida,
              "picking": picking, "front": front, "microphone": microphone, "listening": listening, "linked": linked, "outdated": outdated,
-             "holdKey": holdKey, "toggleKey": toggleKey, "driver": driver, "driverResult": driverResult]
+             "holdKey": holdKey, "toggleKey": toggleKey, "driver": driver, "driverResult": driverResult, "update": update.object]
         }
     }
     /// What takes files to find out: read off the engine, and again and again only in the steps that wait for it.
@@ -68,6 +70,7 @@ package final class GuideFlow {
     package static let links = [
         "doubao": "https://shurufa.doubao.com/pc", "codex": "https://chatgpt.com/codex",
         "claude": "https://code.claude.com/docs/en/setup", "deepseek": "https://www.deepseek.com/en/download/",
+        "release": UpdateFlow.releases + "/latest",
         "githubAccount": "https://github.com/signup", "githubTool": "https://cli.github.com",
     ]
     package struct Port {
@@ -94,6 +97,8 @@ package final class GuideFlow {
         package var updateExtension: () -> Bool = { false }
         /// Quits and opens the app again; false when it cannot (Input Monitoring given after launch, macOS).
         package var relaunch: () -> Bool = { false }
+        /// What the person said to a newer version (`UpdateFlow.answer`).
+        package var update: (String) -> Bool = { _ in false }
         /// The page's `padCue`; answers why not, or nil (`PadRequests.handle`).
         package var pad: (_ type: String, _ payload: [String: Any]) -> String? = { _, _ in nil }
         package var cue: (String) -> Void = { HapticEvents.shared.emit($0) }
@@ -130,6 +135,7 @@ package final class GuideFlow {
     private var aside: String?, told = false, linking: Cancellation?
     /// The version of the extension the step was last brought up for, and whether it is up for that now.
     private var renewed = "", renewing = false, renewal: Cancellation?
+    private var offering: Cancellation?
     /// Empty until it is known, so that the step is not passed over or begun on a guess.
     private var github = "", asking = false
     /// The language is still to be chosen.
@@ -186,6 +192,24 @@ package final class GuideFlow {
             renewed = now.offered; aside = "chrome"; renewing = true; show()
         }
     }
+    /// There is a newer version, or one that did not go in: the step that says so, by itself. It waits until the controller has been
+    /// used, or the window is in front, since DS Control often starts with the computer and nobody has sat down yet; and until the
+    /// user is through with what is open and has let go of the keys, as the guide takes the keyboard.
+    package func offerUpdate() {
+        guard offering == nil else { return }
+        var used = false
+        offering = AppEngine.loop.schedule(after: 0.25, repeating: 0.25) { [weak self] in
+            guard let self else { return }
+            let now = port.facts(), keys = !port.held().isEmpty
+            let over = now.update.phase == .none || visible && at == Self.newer
+            used = used || keys || now.app
+            if !over, !used || keys || visible || tucked || now.recording || now.picking || now.keyboard || now.aida { return }
+            offering?.cancel(); offering = nil
+            if over { return }
+            aside = Self.newer; renewing = false; show()
+        }
+    }
+    static let newer = "update"
     private func show() {
         visible = true
         surface.show()
@@ -209,6 +233,8 @@ package final class GuideFlow {
         guard visible || tucked else { return }
         tucked = false
         let alone = aside != nil
+        // Put away while it loads: it was not to be, then.
+        if aside == Self.newer { _ = port.update("closed") }
         aside = nil
         if !alone { local.set(Self.section, "state", state) }
         port.cue(state == "done" ? "page-tutorial-clear" : "aida-close")
@@ -311,6 +337,10 @@ package final class GuideFlow {
             if text == "no" { if renewing { local.set(Self.section, "extensionUpdate", renewed) } else { local.set(Self.section, "extension", "no") }; close() }
             else if !["install", "update"].contains(text) { reply(nil, "bad message"); return }
             else if !(text == "update" ? port.updateExtension() : port.installExtension()) { reply(nil, "cannot"); return }
+        case "update":
+            guard aside == Self.newer, ["install", "later", "skip"].contains(text) else { reply(nil, "bad message"); return }
+            guard port.update(text) else { reply(nil, "cannot"); return }
+            if text == "install" { read() } else { close() }
         case "agent":
             guard found.agents.contains(text) else { reply(nil, "bad message"); return }
             AidaSettings(local: local).set(agent: text)

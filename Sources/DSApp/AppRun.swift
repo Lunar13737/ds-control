@@ -9,7 +9,7 @@ import PAL
 import PickCore
 
 package struct ProgramParts {
-    package let page: PageParts, work: WorkParts, pick: PickParts, tools: ToolParts, menu: MenuParts, guide: GuideParts
+    package let page: PageParts, work: WorkParts, pick: PickParts, tools: ToolParts, menu: MenuParts, guide: GuideParts, update: UpdateParts
     /// The main window; nil when it cannot be made.
     package let surface: (AppWindowCallbacks) -> AppWindowSurface?
     /// The windows beside it. Not asked for when the interface's files are missing.
@@ -22,11 +22,11 @@ package struct ProgramParts {
     package let starting: () -> Void
     /// Last, when the program quits: lets go of whatever this system still holds down or keeps open.
     package let letGo: () -> Void
-    package init(page: PageParts, work: WorkParts, pick: PickParts, tools: ToolParts, menu: MenuParts, guide: GuideParts,
+    package init(page: PageParts, work: WorkParts, pick: PickParts, tools: ToolParts, menu: MenuParts, guide: GuideParts, update: UpdateParts,
                  surface: @escaping (AppWindowCallbacks) -> AppWindowSurface?, panels: @escaping () -> PanelParts,
                  watch: @escaping (_ path: String) -> any ConfigFileSource, record: @escaping (AppLogEvent) -> Void, starting: @escaping () -> Void,
                  letGo: @escaping () -> Void) {
-        self.page = page; self.work = work; self.pick = pick; self.tools = tools; self.menu = menu; self.guide = guide
+        self.page = page; self.work = work; self.pick = pick; self.tools = tools; self.menu = menu; self.guide = guide; self.update = update
         self.surface = surface; self.panels = panels; self.watch = watch; self.record = record
         self.starting = starting; self.letGo = letGo
     }
@@ -64,10 +64,28 @@ package struct GuideParts {
     }
 }
 
+/// Putting a newer version in this one's place (`UpdateFlow`).
+package struct UpdateParts {
+    /// This version, as releases count them; nil where there is no package around the program.
+    package let current: String?
+    /// How the name of this system's package ends.
+    package let ending: String
+    package let folder: URL
+    /// These three as `UpdateFlow.Port` has them.
+    package let fetch: (_ address: URL, _ file: URL, _ progress: @escaping (Int64, Int64) -> Bool) -> Bool
+    package let signed: (_ data: Data, _ signature: Data, _ key: Data) -> Bool
+    package let replace: (_ package: URL) -> Bool
+    package init(current: String?, ending: String, folder: URL, fetch: @escaping (_ address: URL, _ file: URL, _ progress: @escaping (Int64, Int64) -> Bool) -> Bool,
+                 signed: @escaping (_ data: Data, _ signature: Data, _ key: Data) -> Bool, replace: @escaping (_ package: URL) -> Bool) {
+        self.current = current; self.ending = ending; self.folder = folder; self.fetch = fetch; self.signed = signed; self.replace = replace
+    }
+}
+
 /// On the engine.
 package final class AppRun {
     package let page: AppPage, work: AppWork, refresher: ConnectionRefresher, picking: AgentPicking, menu: AppMenuModel
     package private(set) var guide: GuideFlow?
+    package let update: UpdateFlow
     private let parts: ProgramParts, session: PadSession, settings: AppSettings, panels: PanelParts?, say: (String) -> Void
     private var tools: ToolService?, stopped = false
 
@@ -82,7 +100,10 @@ package final class AppRun {
         self.refresher = refresher
         if !resources.available { parts.record(.uiUnavailable) }
         let login = LoginSwitch(parts.menu.login)
-        let page = AppPage(parts.page, login: login, session: session, store: store, refresher: refresher, resources: resources, record: parts.record, surface: parts.surface)
+        let new = parts.update
+        let update = UpdateFlow(port: .init(current: new.current, ending: new.ending, folder: new.folder, fetch: new.fetch, signed: new.signed, install: new.replace, log: say), local: stores.local)
+        self.update = update
+        let page = AppPage(parts.page, login: login, update: update, session: session, store: store, refresher: refresher, resources: resources, record: parts.record, surface: parts.surface)
         self.page = page
         let window = page.window
         work = AppWork(parts.work, session: session, store: store, stores: stores, showWindow: { window.show() }, say: say)
@@ -101,7 +122,7 @@ package final class AppRun {
             coordinator.onWheel = { wheel.handle($0, $1, $2) }
             page.note = Self.note(NotePage(in: panels.windows, local: stores.local), parts, page: page, coordinator: coordinator)
             page.aida = Self.aida(panels, parts, page: page, coordinator: coordinator, folder: stores.tidying, local: stores.local)
-            guide = Self.guide(GuidePage(in: panels.windows, local: stores.local), parts, page: page, coordinator: coordinator, runtime: runtime, hid: hid, store: store, menu: menu, local: stores.local)
+            guide = Self.guide(GuidePage(in: panels.windows, local: stores.local), parts, page: page, coordinator: coordinator, runtime: runtime, hid: hid, store: store, menu: menu, update: update, local: stores.local)
         } else {
             coordinator.toggleMemo = { MemoSession.shared.toggle() }   // no page: recorded, then transcribed
         }
@@ -125,6 +146,7 @@ package final class AppRun {
         // On the loop's next turn, when the system can show a window.
         AppEngine.loop.post { [self] in
             if guide?.launch(fresh: fresh) == true { parts.page.firstRun.value?.see() } else if !background || fresh { page.window.show() }
+            if guide != nil { update.start() }
         }
     }
 
@@ -138,7 +160,7 @@ package final class AppRun {
     /// Lets go of everything, the controller first of all. `done` is called once the log is written, on any thread.
     package func stop(_ done: @escaping () -> Void) {
         session.lifecycle.shutdown(release: {
-            tools?.stop(); refresher.stop(); session.connection.stop(); parts.letGo()
+            update.stop(); tools?.stop(); refresher.stop(); session.connection.stop(); parts.letGo()
         }, drain: { UsageRuntime.finish(done) })
     }
 
@@ -179,7 +201,7 @@ package final class AppRun {
     }
     /// ONBOARD: the first-run guide, for someone who does not yet know the controller.
     static func guide(_ panel: GuidePage, _ parts: ProgramParts, page: AppPage, coordinator: InputCoordinator,
-                              runtime: ConnectionRuntime, hid: HIDConnection, store: ConfigurationStore, menu: AppMenuModel, local: LocalStore) -> GuideFlow {
+                              runtime: ConnectionRuntime, hid: HIDConnection, store: ConfigurationStore, menu: AppMenuModel, update: UpdateFlow, local: LocalStore) -> GuideFlow {
         let guide = parts.guide, window = page.window, pad = page.pad, notes = parts.work.notes, browsers = parts.page.browsers
         var port = GuideFlow.Port(facts: { [weak page] in
             var facts = GuideFlow.Facts()
@@ -196,6 +218,7 @@ package final class AppRun {
                 facts.driver = driver["state"] as? String ?? ""; facts.driverResult = driver["result"] as? String ?? ""
                 facts.holdKey = driver["holdKey"] as? String ?? ""; facts.toggleKey = driver["toggleKey"] as? String ?? ""
             } else { facts.holdKey = GuideFlow.keys("dictation"); facts.toggleKey = GuideFlow.keys("dictation_toggle") }
+            facts.update = update.state
             return facts
         }, look: {
             .init(doubao: guide.doubao(), agents: notes.agents().usableIDs, browser: browsers.installed().first?.name ?? "", folder: browsers.folder()?.path ?? "")
@@ -205,6 +228,7 @@ package final class AppRun {
         port.installExtension = { let answer = browsers.answer("install"); return answer?["openedBrowser"] as? Bool == true && answer?["shownFolder"] as? Bool == true }
         port.updateExtension = { browsers.openForUpdate() }
         port.document = guide.document
+        port.update = { [weak update] in update?.answer($0) ?? false }
         // The one setting of 设置 › 通用 › 语言, which the Windows installer writes too: whoever chose there is not asked again.
         port.languageChosen = { store.current.appearance.language != "system" }
         port.choose = { [weak menu] language, done in
@@ -222,6 +246,7 @@ package final class AppRun {
         let flow = GuideFlow(port: port, surface: panel, local: local)
         panel.attach(flow); PageBridge.guide = flow
         WebControl.shared.onMissingExtension = { [weak flow] in flow?.missingExtension() }
+        update.onOffer = { [weak flow] in flow?.offerUpdate() }
         WebControl.shared.onPeers = { [weak flow] in flow?.outdatedExtension() }
         page.cards.cards.append((reach: { flow.reach }, pad: { flow.pad($0) }))
         // L1 + R1 is the guide's own in the step that teaches it.

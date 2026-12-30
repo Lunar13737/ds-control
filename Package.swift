@@ -151,7 +151,8 @@ targets += [
                              .linkedLibrary("shcore"), .linkedLibrary("wtsapi32"), .linkedLibrary("user32"),
                              .linkedLibrary("ole32"), .linkedLibrary("shell32"), .linkedLibrary("dwmapi"), .linkedLibrary("propsys"),
                              .linkedLibrary("windowscodecs"), .linkedLibrary("uuid"), .linkedLibrary("imm32"), .linkedLibrary("sapi"),
-                             .linkedLibrary("ws2_32"), .linkedLibrary("secur32"), .linkedLibrary("dnsapi"), .linkedLibrary("iphlpapi"), .linkedLibrary("oleaut32"), .linkedLibrary("shlwapi")]),
+                             .linkedLibrary("ws2_32"), .linkedLibrary("secur32"), .linkedLibrary("dnsapi"), .linkedLibrary("iphlpapi"), .linkedLibrary("oleaut32"), .linkedLibrary("shlwapi"),
+                             .linkedLibrary("winhttp"), .linkedLibrary("bcrypt")]),
     // WebView2 (XP-207). Its SDK comes from scripts/win/webview2.ps1, not from the repository.
     .target(name: "CWinWeb", path: "Sources/CWinWeb", cSettings: [.unsafeFlags(["-I", webView2 + "/include"])],
             linkerSettings: [.unsafeFlags(["-L", webView2 + webView2Arch]), .linkedLibrary("WebView2LoaderStatic"),

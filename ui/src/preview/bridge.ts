@@ -297,6 +297,9 @@ export const previewClient = new BridgeClient(raw => {
   case 'setHaptics':
     snapshot = { ...snapshot, haptics: { ...snapshot.haptics!, feel: request.payload.feel as string, strength: request.payload.strength as number } }
     result = copy(snapshot.haptics); break
+  case 'setUpdateCheck':
+    snapshot = { ...snapshot, updateCheck: request.payload.enabled === true }
+    result = copy({ updateCheck: snapshot.updateCheck }); break
   case 'setStartAtLogin':
     snapshot = { ...snapshot, startAtLogin: { state: request.payload.enabled === true ? 'on' : 'off' } }
     result = copy({ startAtLogin: snapshot.startAtLogin }); break

@@ -44,9 +44,9 @@ package final class LocalStore: SettingsDefaults {
     ]
     /// What an update has added to the user's configuration once (`AppSettings`), so that it is never added again.
     package static let given = "given"
-    /// The sections this store reads and writes: the old keys' and CFG-TRIGGER's travel calibration
+    /// The sections this store reads and writes: the old keys', `update` (`UpdateFlow`) and CFG-TRIGGER's travel calibration
     /// (`TriggerCalibration`, reached by section and field only).
-    package static let ownedSections: Set<String> = Set(places.values.map(\.section)).union([TriggerCalibration.section, given])
+    package static let ownedSections: Set<String> = Set(places.values.map(\.section)).union([TriggerCalibration.section, given, "update"])
     /// Kept where it always was; this store only passes it through.
     package static let secretKeys: Set<String> = ["handoffPassphrase"]
 

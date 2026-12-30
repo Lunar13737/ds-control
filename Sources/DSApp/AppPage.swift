@@ -90,7 +90,7 @@ package final class PadCards {
 package final class PageHost: PageSystemHost {
     package let system: PageSystem, commandParts: [[String: PageBridge.Command]], commands: [String: PageBridge.Command]
 
-    package init(_ parts: PageParts, login: LoginSwitch, haptics: @escaping () -> HapticPlayback, play: @escaping (String) -> Bool, pad: PadRequests?, handoff: Handoff.Runtime) {
+    package init(_ parts: PageParts, login: LoginSwitch, update: UpdateFlow, haptics: @escaping () -> HapticPlayback, play: @escaping (String) -> Bool, pad: PadRequests?, handoff: Handoff.Runtime) {
         var system = PageSystem()
         system.applications = parts.applications; system.permissionPane = parts.permissionPane
         system.openFile = parts.openFile; system.saveFile = parts.saveFile
@@ -101,6 +101,7 @@ package final class PageHost: PageSystemHost {
         let lock = parts.microphoneLock
         system.microphoneLock = { lock }
         system.setStartAtLogin = { (login.set($0), login.status) }
+        system.setUpdateCheck = { update.set($0); return update.on }
         system.pad = pad; system.handoff = handoff
         self.system = system
         commandParts = PageBridge.sharedParts(memo: parts.notes, haptics: haptics, openFile: parts.openFile, saveFile: parts.saveFile, reported: parts.reported)
@@ -123,7 +124,7 @@ package final class AppPage {
     package var note: MemoPanelFlow?, aida: AidaFlow?
     package let cards = PadCards()
 
-    package init(_ parts: PageParts, login: LoginSwitch, session: PadSession, store: ConfigurationStore, refresher: ConnectionRefresher, resources: AppResources,
+    package init(_ parts: PageParts, login: LoginSwitch, update: UpdateFlow, session: PadSession, store: ConfigurationStore, refresher: ConnectionRefresher, resources: AppResources,
                  record: @escaping (AppLogEvent) -> Void, surface: @escaping (AppWindowCallbacks) -> AppWindowSurface?) {
         let runtime = session.connection, coordinator = session.controller.desk().coordinator, output = session.controller.output, hid = session.controller.hid
         let pad = PadRequests(cue: { HapticEvents.shared.emit($0.event, pan: $1) }, dictation: { coordinator.tapDictation() },
@@ -131,9 +132,9 @@ package final class AppPage {
                               claim: { coordinator.padClaim($0) }, trigger: { coordinator.padTrigger($0) })
         self.pad = pad
         let snapshot: () -> [String: Any] = {
-            Self.status(parts, login: login, runtime: runtime, store: store, refresher: refresher, coordinator: coordinator, transport: hid().transport, uiAvailable: resources.available)
+            Self.status(parts, login: login, update: update, runtime: runtime, store: store, refresher: refresher, coordinator: coordinator, transport: hid().transport, uiAvailable: resources.available)
         }
-        let host = PageHost(parts, login: login, haptics: { output.haptics }, play: { HapticEvents.shared.emit("page-" + $0) }, pad: pad, handoff: Handoff.shared)
+        let host = PageHost(parts, login: login, update: update, haptics: { output.haptics }, play: { HapticEvents.shared.emit("page-" + $0) }, pad: pad, handoff: Handoff.shared)
         let window = AppWindow(resources: resources, makeBridge: {
             host.bridge(store: store, runtime: runtime, refresher: refresher, coordinator: coordinator, snapshot: snapshot, startupArguments: Configuration.launchArguments)
         }, snapshot: snapshot, liveInput: { runtime.frame.flatMap(PageStatus.liveInput) }, record: record, create: surface)
@@ -177,7 +178,7 @@ package final class AppPage {
     }
 
     /// What the page is told, four times a second.
-    package static func status(_ parts: PageParts, login: LoginSwitch, runtime: ConnectionRuntime, store: ConfigurationStore, refresher: ConnectionRefresher,
+    package static func status(_ parts: PageParts, login: LoginSwitch, update: UpdateFlow, runtime: ConnectionRuntime, store: ConfigurationStore, refresher: ConnectionRefresher,
                                coordinator: InputCoordinator, transport: ControllerTransport?, uiAvailable: Bool) -> [String: Any] {
         var value = PageStatus.common(runtime: runtime, store: store, refresher: refresher, coordinator: coordinator, transport: transport,
                                       version: parts.version, uiAvailable: uiAvailable)
@@ -187,7 +188,7 @@ package final class AppPage {
         value.merge(["permissions": parts.permissions(), "firstRunSeen": parts.firstRun.value?.seen() ?? true, "handoff": handoff,
                      "microphone": parts.microphoneLock.status, "audioHelper": parts.audioHelper.value?.status() as Any? ?? NSNull(),
                      "haptics": VoiceCoilHaptics.shared.status, "combo": ComboLog.shared.events, "memo": MemoSession.shared.status,
-                     "recordingStop": RecordingStops.shared.status, "battery": battery as Any? ?? NSNull(), "startAtLogin": login.status as Any? ?? NSNull(), "reminders": Reminders.shared.status]) {
+                     "recordingStop": RecordingStops.shared.status, "battery": battery as Any? ?? NSNull(), "startAtLogin": login.status as Any? ?? NSNull(), "updateCheck": update.on as Any? ?? NSNull(), "reminders": Reminders.shared.status]) {
             _, _ in preconditionFailure("a part of the status is given twice")
         }
         return value

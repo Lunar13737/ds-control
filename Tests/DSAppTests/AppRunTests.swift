@@ -217,6 +217,7 @@ final class AppRunTests: XCTestCase {
             menu: MenuParts(name: "Pad", version: nil, login: .init(state: { .off }, unavailable: { nil }, set: { _ in nil }, settings: {}, byInstaller: .absent(because: "a test")), openLogs: {}, more: .absent(because: "a test"),
                             notices: { [] }, show: { drawn = $0 }, quit: {}),
             guide: GuideParts(permissions: { [:] }, doubao: { false }, open: { _ in }, driver: .absent(because: "a test"), document: "", asked: .absent(because: "a test")),
+            update: UpdateParts(current: nil, ending: ".dmg", folder: folder, fetch: { _, _, _ in false }, signed: { _, _, _ in false }, replace: { _ in false }),
             surface: { _ in Window("window", note) }, panels: {
                 PanelParts(launchAida: { _, _, _, _, _ in nil }, windows: windows,
                            keyboard: .init(switchInput: { _ in false }, inputSource: { ("", false) }, caret: { nil }))
