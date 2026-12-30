@@ -477,6 +477,8 @@ extension ConfigNames {
     "memo-recording-on" : "toggle-on",
     "memo-tidied" : "memo-tidied",
     "memo-tidy-failed" : "memo-tidy-failed",
+    "other-microphone" : "web-edge",
+    "other-microphone-quiet" : "web-ratchet",
     "page-speech-release" : "speech-release",
     "page-tutorial-clear" : "tutorial-clear",
     "page-tutorial-fail" : "tutorial-fail",

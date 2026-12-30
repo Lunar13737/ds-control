@@ -74,6 +74,8 @@ final class FakeInputPin: DefaultInputPin {
         if refuse == 0 { current = id }
         return refuse
     }
+    var uses: [AudioInputUse] = []
+    func inputUses() -> [AudioInputUse] { uses }
     func watch(on queue: DispatchQueue, _ changed: @escaping () -> Void) { watchers.append((queue, changed)) }
     /// Something else took the default input.
     func take(_ id: UInt32) { current = id; for (queue, changed) in watchers { queue.async(execute: changed) } }

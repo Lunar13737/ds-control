@@ -74,7 +74,7 @@ export const previewDefaults: Config = {
   // TASTE-510: how hard to push past the shared edge (设置 › 多机切换 › 更多).
   input: { edgePush: { distance: 220, duration: 0.25, pause: 0.3 }, desktopAtLaunch: true },
   // TASTE-511: 设置 › 通用.
-  dictation: { autoSend: false, sendDelayMs: 600, hapticDelayMs: 0, micLock: false, memoFeedback: true, memoLocale: 'zh_CN' },
+  dictation: { autoSend: false, sendDelayMs: 600, hapticDelayMs: 0, micLock: false, micNotice: true, memoFeedback: true, memoLocale: 'zh_CN' },
   slashText: ' /', atText: ' @',
   triggers: { 'seq:l1+l2>left': 'media_prev', 'seq:l1+l2>up': 'volume_up', 'double:touchpad': 'dictation_toggle', 'double:r1': 'memo_record', 'seq:l1+l2>right,left,right,left': 'copy' },
 }
@@ -152,6 +152,7 @@ export const previewCatalog: Catalog = {
     { path: 'input.desktopAtLaunch', label: '启动时打开桌面控制', kind: 'boolean' },
     { path: 'appearance.language', label: '语言', kind: 'choice', options: [{ value: 'system', label: '跟随系统' }, { value: 'zh-Hans', label: '中文' }, { value: 'en', label: 'English' }] },
     { path: 'dictation.autoSend', label: '语音输入后自动发送', kind: 'boolean' },
+    { path: 'dictation.micNotice', label: '没用手柄麦克风时提醒', kind: 'boolean' },
     { path: 'dictation.memoLocale', label: '转写语言', kind: 'choice', options: [{ value: 'zh_CN', label: '中文' }, { value: 'en_US', label: '英文' }, { value: 'ja_JP', label: '日文' }, { value: 'yue_CN', label: '粤语' }] },
     { path: 'dictation.sendDelayMs', label: '自动发送延迟（毫秒）', kind: 'number', min: 0, max: 5000, step: 100 },
     { path: 'dictation.hapticDelayMs', label: '音圈提示延迟（毫秒）', kind: 'number', min: 0, max: 2000, step: 50 },

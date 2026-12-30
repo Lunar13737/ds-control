@@ -135,7 +135,9 @@ public protocol PageWindows: AnyObject {
     /// empty until `load`. A page whose process ends is loaded again. `loaded`: each time a page has loaded
     /// and says `{type: 'ready'}`, its functions being there: a system's own “finished” may come before its script has run.
     /// `shadow`: the system's own around what the page paints, where it can give a clear window one (macOS).
-    func overlay(_ page: String, size: CGSize, shadow: Bool, loaded: @escaping () -> Void) -> any PageWindow
+    /// `pressed`: the whole window takes clicks, and says where, in points of the page from its top left; the keyboard and the
+    /// program in front stay as they are, and the page itself sees nothing of it. nil: the pointer goes through.
+    func overlay(_ page: String, size: CGSize, shadow: Bool, pressed: ((CGPoint) -> Void)?, loaded: @escaping () -> Void) -> any PageWindow
     /// Nothing is loaded until `load`. `page` draws, `part` is what each window opens (`pick.html`, `pick-part.html`).
     func group(_ page: String, part: String, _ events: PageGroupEvents) -> any PageGroup
     /// Not shown, and empty until `load`.

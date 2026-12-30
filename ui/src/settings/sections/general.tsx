@@ -19,7 +19,7 @@ import { about } from '../context'
 import { useOptionPage } from '../optionPage'
 
 /** The dictation rows on the page itself; the rest (the delays, and any the App adds later) go under 「更多」. */
-const dictationOwn = ['dictation.micLock', 'dictation.memoFeedback', 'dictation.autoSend', 'dictation.memoLocale']
+const dictationOwn = ['dictation.micLock', 'dictation.micNotice', 'dictation.memoFeedback', 'dictation.autoSend', 'dictation.memoLocale']
 
 function GeneralPage({ model }: { model: DSControlModel }) {
   const built = useOptionPage(model)
@@ -92,6 +92,7 @@ function GeneralPage({ model }: { model: DSControlModel }) {
     </OptionGroup>
     <OptionGroup title={t('settings.group.microphone.title')}>
       {micRows()}
+      {option('dictation.micNotice')}
       {option('dictation.autoSend')}
       {option('dictation.memoLocale')}
       {more('more.dictation', dictationMore)}

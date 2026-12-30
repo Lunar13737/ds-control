@@ -70,4 +70,4 @@ function previewModel(): Plugin {
   }
 }
 
-export default defineConfig({ plugins: [react(), tailwindcss(), offlineModel(), previewModel()], base: './', build: { target: 'safari17', manifest: true, rollupOptions: { input: { index: 'index.html', wheel: 'wheel.html', memoEditor: 'memo-editor.html', aida: 'aida.html', guide: 'guide.html', keyboard: 'keyboard.html', pick: 'pick.html', pickPart: 'pick-part.html' } } } })
+export default defineConfig({ plugins: [react(), tailwindcss(), offlineModel(), previewModel()], base: './', build: { target: 'safari17', manifest: true, rollupOptions: { input: { index: 'index.html', wheel: 'wheel.html', memoEditor: 'memo-editor.html', aida: 'aida.html', guide: 'guide.html', keyboard: 'keyboard.html', microphone: 'microphone.html', pick: 'pick.html', pickPart: 'pick-part.html' } } } })

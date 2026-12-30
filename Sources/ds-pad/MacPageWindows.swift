@@ -32,8 +32,8 @@ final class MacPageWindows: PageWindows {
         deinit { kept.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) } }
     }
     var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-    func overlay(_ page: String, size: CGSize, shadow: Bool, loaded: @escaping () -> Void) -> any PageWindow {
-        MacPageOverlay(resources, page: page, size: size, shadow: shadow, loaded: loaded)
+    func overlay(_ page: String, size: CGSize, shadow: Bool, pressed: ((CGPoint) -> Void)?, loaded: @escaping () -> Void) -> any PageWindow {
+        MacPageOverlay(resources, page: page, size: size, shadow: shadow, pressed: pressed, loaded: loaded)
     }
     func panel(_ spec: PagePanelSpec, _ events: PagePanelEvents) -> any PagePanel { MacPagePanel(resources, spec, events) }
     func group(_ page: String, part: String, _ events: PageGroupEvents) -> any PageGroup { MacPageGroup(resources, page: page, part: part, events) }
@@ -222,20 +222,41 @@ class MacPageWindow: NSObject, PageWindow, WKNavigationDelegate {
     func ended() { web?.load(URLRequest(url: url)) }
 }
 
-/// Only looked at: it never takes focus and lets clicks through.
+/// Only looked at: it never takes focus and lets clicks through, or (`pressed`) says where it was clicked.
 final class MacPageOverlay: MacPageWindow {
-    init(_ resources: AppResources, page: String, size: CGSize, shadow: Bool, loaded: @escaping () -> Void) {
+    private let presses: Presses?
+    init(_ resources: AppResources, page: String, size: CGSize, shadow: Bool, pressed: ((CGPoint) -> Void)? = nil, loaded: @escaping () -> Void) {
+        presses = pressed.map(Presses.init)
         super.init(resources, page: page, size: size, panel: NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false), loaded: loaded)
         panel.hasShadow = shadow
-        OverlayLevel.wear(panel, worked: false)   // PF-03: over full-screen apps too
+        OverlayLevel.wear(panel, worked: false, pressed: pressed != nil)   // PF-03: over full-screen apps too
     }
     /// Its own page, not one of a group's, whose opener speaks for it.
     override func hold(_ web: WKWebView) {
         super.hold(web)
+        if let presses {
+            presses.frame = web.bounds; presses.autoresizingMask = [.width, .height]; presses.zoom = { [weak self] in self?.zoom ?? 1 }
+            web.addSubview(presses)
+        }
         guard web.navigationDelegate === self else { return }
         web.configuration.userContentController.addScriptMessageHandler(PageSays { [weak self] in
             if $0["type"] as? String == "ready" { AppEngine.loop.post { [weak self] in self?.loaded() } }
         }, contentWorld: .page, name: "memoEditor")
+    }
+    /// Over the page: a web view in a window that is never key swallows the first click.
+    private final class Presses: NSView {
+        private let pressed: (CGPoint) -> Void
+        var zoom: () -> Double = { 1 }
+        init(_ pressed: @escaping (CGPoint) -> Void) { self.pressed = pressed; super.init(frame: .zero) }
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+        override var isFlipped: Bool { true }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) {}
+        override func mouseUp(with event: NSEvent) {
+            let at = convert(event.locationInWindow, from: nil), zoom = zoom()
+            guard bounds.contains(at) else { return }
+            AppEngine.loop.post { [pressed] in pressed(CGPoint(x: at.x / zoom, y: at.y / zoom)) }
+        }
     }
     /// Not yet: the page says when.
     override func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {}

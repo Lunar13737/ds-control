@@ -82,6 +82,7 @@ Warning rules (reported, not refused): `warning.wheelEmpty`, `warning.macroUnuse
 | `dictation.sendDelayMs` | 自动发送延迟（毫秒） | number | 0 | 5000 |  |
 | `dictation.hapticDelayMs` | 音圈提示延迟（毫秒） | number | 0 | 2000 |  |
 | `dictation.micLock` | 锁定麦克风 | boolean |  |  |  |
+| `dictation.micNotice` | 没用手柄麦克风时提醒 | boolean |  |  |  |
 | `dictation.memoFeedback` | 随手记可当反馈 | boolean |  |  |  |
 | `dictation.memoLocale` | 转写语言 | choice |  |  | {"label":"中文","value":"zh_CN"}, {"label":"英文","value":"en_US"}, {"label":"日文","value":"ja_JP"}, {"label":"粤语","value":"yue_CN"} |
 

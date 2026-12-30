@@ -1,19 +1,20 @@
 // A page that floats over everything (XP-210): transparent where it paints nothing, never in front in the system's sense,
-// and the pointer goes through it. Asked for from any thread.
+// and the pointer goes through it, unless it is made for clicks (`pressed`). Asked for from any thread.
 import CWinShim
 import DSBase
 import Foundation
 import WinSDK
 
 public final class WindowsOverlay: @unchecked Sendable {
-    private let environment: WindowsWebEnvironment, size: (Int32, Int32), resource: (URL) -> WindowsWebAnswer?, loaded: () -> Void
+    private let environment: WindowsWebEnvironment, size: (Int32, Int32), resource: (URL) -> WindowsWebAnswer?, loaded: () -> Void, pressed: ((CGPoint) -> Void)?
     private var window: HWND?, view: WindowsWebView?, set: (RECT, Double)?, scripts: [String]?          // interface thread only
     private let url: String
 
     /// At 96 dots per inch, until `place` says otherwise. Empty until `load`: the page is loaded ahead, so showing it is only a
     /// move. `loaded` comes on the interface thread each time the page says `{type: 'ready'}`; one whose process ends is loaded again.
-    public init(environment: WindowsWebEnvironment, url: String, size: CGSize, resource: @escaping (URL) -> WindowsWebAnswer?, loaded: @escaping () -> Void) {
-        self.environment = environment; self.url = url; self.size = (Int32(size.width), Int32(size.height)); self.resource = resource; self.loaded = loaded
+    /// `pressed`: where it was clicked, in points of the page, on the interface thread; nil: the pointer goes through.
+    public init(environment: WindowsWebEnvironment, url: String, size: CGSize, pressed: ((CGPoint) -> Void)? = nil, resource: @escaping (URL) -> WindowsWebAnswer?, loaded: @escaping () -> Void) {
+        self.environment = environment; self.url = url; self.size = (Int32(size.width), Int32(size.height)); self.resource = resource; self.loaded = loaded; self.pressed = pressed
         environment.interface.post { [self] in make() }
     }
     /// The page from its beginning, each of `scripts` run before its own.
@@ -22,7 +23,7 @@ public final class WindowsOverlay: @unchecked Sendable {
     public func close() {
         environment.interface.post { [self] in
             view?.close(); view = nil
-            if let window { DestroyWindow(window) }
+            if let window { Self.presses[window] = nil; DestroyWindow(window) }
             window = nil
         }
     }
@@ -48,6 +49,7 @@ public final class WindowsOverlay: @unchecked Sendable {
     /// Where it is, over everything there now.
     public func show() {
         environment.interface.post { [self] in
+            passPresses()
             if let window { WindowsFront.lift(window, showing: true) }
             view?.show(true)
         }
@@ -98,20 +100,39 @@ public final class WindowsOverlay: @unchecked Sendable {
             switch message {
             case UINT(WM_ERASEBKGND): 1                             // nothing of its own is drawn
             case UINT(WM_MOUSEACTIVATE): 3                          // MA_NOACTIVATE
+            case UINT(WM_LBUTTONUP): WindowsOverlay.press(window, Int16(truncatingIfNeeded: lParam), Int16(truncatingIfNeeded: lParam >> 16))
             default: DefWindowProcW(window, message, wParam, lParam)
             }
         }
         description.hInstance = GetModuleHandleW(nil)
         return name.withUnsafeBufferPointer { description.lpszClassName = $0.baseAddress; return RegisterClassExW(&description) != 0 }
     }()
-    private func make() { window = Self.window(size.0, size.1) }
+    nonisolated(unsafe) private static var presses: [HWND: (Int16, Int16) -> Void] = [:]          // interface thread only
+    private static func press(_ window: HWND?, _ x: Int16, _ y: Int16) -> LRESULT {
+        if let window { presses[window]?(x, y) }
+        return 0
+    }
+    private func make() {
+        window = Self.window(size.0, size.1, through: pressed == nil)
+        guard let window, let pressed else { return }
+        Self.presses[window] = { [weak self] x, y in
+            let scale = self?.set?.1 ?? 1
+            pressed(CGPoint(x: Double(x) / scale, y: Double(y) / scale))
+        }
+    }
+    /// A click on the browser would take the keyboard from the program in front: its window is disabled, so that the system
+    /// gives the click to ours, which never does. The browser makes its window later than its view, so this is asked again.
+    private func passPresses() {
+        guard pressed != nil, let window, let browser = GetWindow(window, UINT(GW_CHILD)) else { return }
+        EnableWindow(browser, false)
+    }
     /// On the interface thread.
-    static func window(_ width: Int32, _ height: Int32) -> HWND? {
+    static func window(_ width: Int32, _ height: Int32, through: Bool = true) -> HWND? {
         guard registered else { return nil }
         // Layered and transparent together let the pointer through, one of them does not. On top from the start: a window
         // made an ordinary one and raised later stays under a full screen.
         // No surface of its own (NOREDIRECTIONBITMAP): one that grows after the window was made comes out black, not clear.
-        let style = DWORD(WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE) | WindowsFront.style
+        let style = DWORD(WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED | (through ? WS_EX_TRANSPARENT : 0) | WS_EX_NOACTIVATE) | WindowsFront.style
         guard let made = CreateWindowExW(style, wide("DSControl.Overlay"), wide(""), DWORD(bitPattern: Int32(bitPattern: 0x8000_0000)), 0, 0, width, height,
                                          nil, nil, GetModuleHandleW(nil), nil) else { return nil }
         SetLayeredWindowAttributes(made, 0, 255, DWORD(LWA_ALPHA))
@@ -119,7 +140,10 @@ public final class WindowsOverlay: @unchecked Sendable {
     }
     private func load() {
         guard let scripts else { return }
-        hold(.url(url), scripts: scripts, terminated: { [weak self] in self?.environment.interface.post { self?.load() } }, message: { [loaded] in if $0["type"] as? String == "ready" { loaded() } })
+        hold(.url(url), scripts: scripts, terminated: { [weak self] in self?.environment.interface.post { self?.load() } }, message: { [weak self, loaded] in
+            guard $0["type"] as? String == "ready" else { return }
+            self?.passPresses(); loaded()
+        })
     }
     /// A new page into the window, in place of the one there. On the interface thread.
     func hold(_ start: WindowsWebView.Start, scripts: [String], terminated: @escaping () -> Void,

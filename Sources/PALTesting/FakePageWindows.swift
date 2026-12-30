@@ -11,8 +11,9 @@ public final class FakePageWindows: PageWindows {
     /// Something else came in front.
     public private(set) var fronts: [() -> Void] = []
     public func onFront(_ changed: @escaping () -> Void) -> Any { fronts.append(changed); return fronts.count }
-    public func overlay(_ page: String, size: CGSize, shadow: Bool, loaded: @escaping () -> Void) -> any PageWindow {
+    public func overlay(_ page: String, size: CGSize, shadow: Bool, pressed: ((CGPoint) -> Void)?, loaded: @escaping () -> Void) -> any PageWindow {
         let window = FakePageWindow(page, size, loaded)
+        window.pressed = pressed
         made.append(window)
         return window
     }
@@ -63,6 +64,8 @@ public final class FakePageGroup: PageGroup {
 public class FakePageWindow: PageWindow {
     public let page: String, size: CGSize, loaded: () -> Void
     public var loads: [[String]] = [], runs: [String] = []
+    /// A click on it; nil when the pointer goes through.
+    public fileprivate(set) var pressed: ((CGPoint) -> Void)?
     /// What a script answers, as JSON.
     public var answers: (String) -> Data? = { _ in nil }
     public private(set) var frame = CGRect.zero, scale = 1.0, alpha = 1.0, visible = false, closed = false

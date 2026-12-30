@@ -110,6 +110,7 @@ package enum CLISettings {
             b("auto-send", ["dictation", "autoSend"], "microphone", .toggle), b("send-delay", ["dictation", "sendDelayMs"], "microphone", .ms),
             b("haptic-delay", ["dictation", "hapticDelayMs"], "microphone", .ms), b("mic-lock", ["dictation", "micLock"], "microphone", .toggle),
             b("dictation-hold-key", ["macros", "dictation"], "microphone", .keys), b("dictation-toggle-key", ["macros", "dictation_toggle"], "microphone", .keys),
+            b("mic-notice", ["dictation", "micNotice"], "microphone", .toggle),
             b("memo-feedback", ["dictation", "memoFeedback"], "microphone", .toggle), b("memo-language", ["dictation", "memoLocale"], "microphone", .choice),
 
             b("controller-colour", ["appearance", "shell"], "appearance", .colour), b("follow-controller-colour", ["appearance", "follow"], "appearance", .toggle),

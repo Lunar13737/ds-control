@@ -10,18 +10,19 @@ import AppKit
 /// The level decides whether it is seen there: a native full-screen window sits at the normal level, but a slide show or a game that captures the display covers it with a shield
 /// window at `CGShieldingWindowLevel()`, above the menu bar, pop-up menus (`.popUpMenu`, where the loadout and the
 /// keyboard used to be) and `.screenSaver` (where the edge glow was). One above the shield is the lowest level that
-/// is drawn over a captured display. The panels never take a click or the keyboard (`.nonactivatingPanel`,
-/// `ignoresMouseEvents`), so sitting that high costs nothing; they only show while the controller holds them open.
+/// is drawn over a captured display. The panels never take the keyboard (`.nonactivatingPanel`), and a click only where they
+/// are made for one (`pressed`: the microphone notice, there for a few seconds), so sitting that high costs nothing.
 enum OverlayLevel {
     static let top = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()) + 1)
     static let behavior: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
 
     /// What every floating window of DS Control is, once it is made: on every Space, out of the window cycle, there while another
-    /// app is in front. `worked`: the user works in it (Snap Memo, AIDA, the guide); the others let the pointer through.
-    static func wear(_ panel: NSPanel, worked: Bool) {
+    /// app is in front. `worked`: the user works in it (Snap Memo, AIDA, the guide); the others let the pointer through,
+    /// unless they are `pressed`.
+    static func wear(_ panel: NSPanel, worked: Bool, pressed: Bool = false) {
         panel.collectionBehavior = behavior
         panel.hidesOnDeactivate = false
-        panel.ignoresMouseEvents = !worked
+        panel.ignoresMouseEvents = !worked && !pressed
         panel.level = worked ? NSWindow.Level.floating : top
     }
     /// In front of everything there now, the keyboard left where it is: the one way there for all of them. When: `PageFront` (DSApp).

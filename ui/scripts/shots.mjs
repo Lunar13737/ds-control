@@ -96,6 +96,9 @@ const places = {
   'AIDA-菜单': { file: 'aida.html', then: aida(aidaTalk, `document.querySelector('details.b-popover').open = true`) },
   // SHAPE-11：虚拟键盘（原生浮窗里的页，780×372，`--size 780x372`）：打开、焦点在 F。
   '虚拟键盘': { file: 'keyboard.html', then: `(async () => { window.__dsKeyboard?.update({ open: true, shift: false, latched: [], chinese: false, swapConfirm: false }); window.__dsKeyboard?.home(); await new Promise(r => setTimeout(r, 300)); return true })()` },
+  // 麦克风提醒（`--size 520x64`）：按住说话时用的不是手柄的麦克风。
+  '麦克风提醒': { file: 'microphone.html', then: `window.__dsMicrophone.show({ used: 'MacBook Pro 麦克风', controller: 'DualSense Microphone' })` },
+  '麦克风提醒-长名字': { file: 'microphone.html', then: `window.__dsMicrophone.show({ used: '麦克风阵列 (适用于数字麦克风的英特尔® 智音技术)', controller: 'Microphone (DualSense Microphone (DS Control))' })` },
   // MP-01：保存面板的几种内容（面板调 review / issue，手柄模式打开，焦点在标题）。
   '随手记面板-一段': { file: 'memo-editor.html', then: memoPanel({}) },
   '随手记面板-很长': { file: 'memo-editor.html', then: memoPanel({ text: longText }) },

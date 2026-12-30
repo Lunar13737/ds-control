@@ -65,6 +65,8 @@ package final class ConnectionRuntime {
     /// REC-LEVEL (F1): the controller went away while dictation was held (not a configuration change).
     package var onVoiceLost: () -> Void = {}
     package var onResume: (PadDevice) -> Void = { _ in }
+    /// Before the dictation key goes down: whoever records already is not the dictation.
+    package var onVoiceStarting: () -> Void = {}
     package var onVoiceStarted: () -> Void = {}
     package var onVoiceCaptureStarted: () -> Void = {}
     package var onVoiceStopped: () -> Void = {}
@@ -337,6 +339,7 @@ package final class ConnectionRuntime {
     }
     @discardableResult package func startVoice(immediate:Bool=false,owner:UUID?=nil,checkStart:()->Bool = {true}) -> Bool {
         guard accepting,desk.enabled,!voice.held else { return false }
+        onVoiceStarting()
         guard voice.start(at:tasks.scheduler.now(),voiceOwner:owner,checkStart:checkStart) else { return false }
         let token=epoch
         immediateVoiceFeedback=immediate

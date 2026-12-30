@@ -50,6 +50,9 @@ extension Names {
             .init(name: "aida-failed", cue: "agent-error", priority: .agent),
             // REC-LEVEL (F1): a recording or a recognition stopped on its own (`RecordingStops`).
             .init(name: "recording-lost", cue: "tutorial-fail", priority: .toggle),
+            // The dictation held on the controller records from another microphone; the reminder of it turned off (`MicrophoneNotice`).
+            .init(name: "other-microphone", cue: "web-edge"),
+            .init(name: "other-microphone-quiet", cue: "web-ratchet"),
             // The Bluetooth audio component failed its self-check / was repaired (BT-REPAIR, `AudioHelper`).
             .init(name: "audio-helper-broken", cue: "tutorial-fail", priority: .toggle),
             .init(name: "audio-helper-repaired", cue: "tutorial-success", priority: .toggle),

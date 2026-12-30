@@ -89,8 +89,13 @@ extension Configuration {
         },
         "triggerCalibration":{value,path in try TriggerCalibrationCheck.check(value,path)},   // CFG-TRIGGER
         "microphone":{value,path in
-            let fields=try object(value,path,keys:["fallback"])
+            let fields=try object(value,path,keys:["fallback","quiet"])
             if let fallback=fields["fallback"] {_ = try localText(fallback,path+".fallback",maxLength:256)}
+            // The microphones `dictation.micNotice` no longer speaks of (`MicrophoneNotice`), by the system's id.
+            if let quiet=fields["quiet"] {
+                guard case .array(let ids)=quiet,ids.count<=64 else {throw Invalid(path+".quiet",L10n.t("app.config.local.quiet.error"))}
+                for (index,id) in ids.enumerated() {_ = try localText(id,path+".quiet.\(index)",maxLength:256)}
+            }
         },
         // HARNESS: which Agent AIDA is, and each Agent's model and effort for it (`AidaSettings`); `place` is Windows' window.
         "aida":{value,path in

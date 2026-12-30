@@ -32,15 +32,18 @@ package final class MicrophoneLock {
         package var defaultInput: () -> UInt32?
         package var setDefaultInput: (UInt32) -> Int32
         package var listen: (DispatchQueue, @escaping () -> Void) -> Void
+        /// Who records now, and from what.
+        package var uses: () -> [AudioInputUse]
         package var now: () -> Double = { AppEngine.clock.now }
         package init(devices: @escaping () -> [Device], defaultInput: @escaping () -> UInt32?, setDefaultInput: @escaping (UInt32) -> Int32,
-                     listen: @escaping (DispatchQueue, @escaping () -> Void) -> Void, now: @escaping () -> Double = { AppEngine.clock.now }) {
-            self.devices = devices; self.defaultInput = defaultInput; self.setDefaultInput = setDefaultInput; self.listen = listen; self.now = now
+                     listen: @escaping (DispatchQueue, @escaping () -> Void) -> Void, uses: @escaping () -> [AudioInputUse] = { [] },
+                     now: @escaping () -> Double = { AppEngine.clock.now }) {
+            self.uses = uses; self.devices = devices; self.defaultInput = defaultInput; self.setDefaultInput = setDefaultInput; self.listen = listen; self.now = now
         }
         /// Over PAL's pin.
         package init(pin: any DefaultInputPin) {
             self.init(devices: { pin.inputDevices() }, defaultInput: { pin.defaultInput() },
-                      setDefaultInput: { pin.setDefaultInput($0) }, listen: { pin.watch(on: $0, $1) })
+                      setDefaultInput: { pin.setDefaultInput($0) }, listen: { pin.watch(on: $0, $1) }, uses: { pin.inputUses() })
         }
     }
 
@@ -107,10 +110,21 @@ package final class MicrophoneLock {
     /// The microphone to choose in an input method, by the name the system lists it under (empty: there is none), and
     /// whether the system input is on it.
     package func named(_ transport: ControllerTransport?) -> (name: String, listening: Bool) {
-        let seen = snapshot, own = seen.devices.first(where: isOwn)
-        let cable = Self.cable(seen.devices, isOwn: isOwn)
-        guard let device = transport == .usb && !ownOverCable ? cable ?? own : own ?? cable else { return ("", false) }
-        return (device.name, seen.current == device.id)
+        guard let device = hearing(transport) else { return ("", false) }
+        return (device.name, snapshot.current == device.id)
+    }
+    /// The microphone that hears the controller connected that way.
+    package func hearing(_ transport: ControllerTransport?) -> Device? {
+        let devices = snapshot.devices, own = devices.first(where: isOwn), cable = Self.cable(devices, isOwn: isOwn)
+        return transport == .usb && !ownOverCable ? cable ?? own : own ?? cable
+    }
+    /// Which programs record now, and from what. `done` on the engine; nil: the system's audio is too slow to say.
+    package func uses(_ done: @escaping ([AudioInputUse]?) -> Void) {
+        guard !busy else { done(nil); return }
+        queue.async { [audio] in
+            let uses = audio.uses()
+            AppEngine.loop.post { done(uses) }
+        }
     }
 
     private var snapshot: Snapshot { guardLock.lock(); defer { guardLock.unlock() }; return seen }

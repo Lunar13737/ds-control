@@ -14,6 +14,8 @@ extension Configuration {
         /// (maintainer, 2026-11-26): over Bluetooth, dictation and memos need the system input on DualSense Microphone,
         /// and with the lock off a memo would not open at all.
         package var micLock = true
+        /// Say so, over the program in front, when the dictation held on the controller records from another microphone.
+        package var micNotice = true
         /// Recordings may file feedback to DS Control's own repository (was UserDefaults `memoFeedbackRepository`).
         package var memoFeedback = true
         /// The language memos are transcribed in.
@@ -25,6 +27,7 @@ extension Configuration {
             .integer("sendDelayMs", L10n.t("app.config.dictation.sendDelayMs.label"), \.sendDelayMs, 0...5000),
             .integer("hapticDelayMs", L10n.t("app.config.dictation.hapticDelayMs.label"), \.hapticDelayMs, 0...2000),
             .bool("micLock", L10n.t("app.config.dictation.micLock.label"), \.micLock),
+            .bool("micNotice", L10n.t("app.config.dictation.micNotice.label"), \.micNotice),
             .bool("memoFeedback", L10n.t("app.config.dictation.memoFeedback.label"), \.memoFeedback),
             .text("memoLocale", L10n.t("app.config.dictation.memoLocale.label"), \.memoLocale, pattern: "^[a-z]{2,3}([_-][A-Za-z]{2,4})?$", maxLength: 16, kind: "choice",
                   options: ["zh_CN", "en_US", "ja_JP", "yue_CN"].map { ["value": $0, "label": locales[$0]!] }),

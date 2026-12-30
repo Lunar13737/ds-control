@@ -99,6 +99,7 @@ package final class AppRun {
             PageFront.shared.follow(panels.windows)
             let wheel = WheelPage(in: panels.windows)      // TSK-WHEEL: L2+R2 to the end opens the skill wheel at the pointer
             coordinator.onWheel = { wheel.handle($0, $1, $2) }
+            MicrophoneNotice.over(panels.windows, lock: parts.work.microphoneLock, connection: runtime, transport: { hid.transport }, local: stores.local)
             page.note = Self.note(NotePage(in: panels.windows, local: stores.local), parts, page: page, coordinator: coordinator)
             page.aida = Self.aida(panels, parts, page: page, coordinator: coordinator, folder: stores.tidying, local: stores.local)
             guide = Self.guide(GuidePage(in: panels.windows, local: stores.local), parts, page: page, coordinator: coordinator, runtime: runtime, hid: hid, store: store, menu: menu, local: stores.local)

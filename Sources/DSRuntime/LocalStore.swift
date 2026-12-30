@@ -32,7 +32,7 @@ package final class LocalStore: SettingsDefaults {
     /// Old key → (section, field).
     package static let places: [String: (section: String, field: String)] = [
         "memoFolder": ("memo", "folder"), "memoRepositories": ("memo", "repositories"),
-        "micLockFallback": ("microphone", "fallback"),
+        "micLockFallback": ("microphone", "fallback"), "micNoticeQuiet": ("microphone", "quiet"),
         "handoffEdge": ("handoff", "edge"), "handoffHost": ("handoff", "host"), "handoffComputers": ("handoff", "computers"),
         "aidaPlace": ("aida", "place"),   // "x,y": the top left corner of its window
         "guidePlace": ("guide", "place"),

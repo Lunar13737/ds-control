@@ -79,6 +79,12 @@ public struct AudioInputDevice: Equatable, Hashable, Sendable {
     public init(id: UInt32, uid: String, name: String) { self.id = id; self.uid = uid; self.name = name }
 }
 
+/// A program that records now, and the input it records from (`AudioInputDevice.id`).
+public struct AudioInputUse: Equatable, Hashable, Sendable {
+    public let program: Int32, device: UInt32
+    public init(program: Int32, device: UInt32) { self.program = program; self.device = device }
+}
+
 /// An audio output the system lists: its id, the same across runs (Core Audio's device UID; the endpoint id on Windows),
 /// and its name as the system's sound settings show it.
 public struct AudioOutputDevice: Equatable, Hashable, Sendable {
@@ -136,6 +142,8 @@ public protocol DefaultInputPin: AnyObject {
     func defaultInput() -> UInt32?
     /// 0 on success, otherwise the system's status.
     func setDefaultInput(_ id: UInt32) -> Int32
+    /// Every program that records now, this one too, and from what; no sound is read for it. Empty when the system does not say.
+    func inputUses() -> [AudioInputUse]
     /// Calls `changed` on `queue` whenever the default input or the device list changes.
     func watch(on queue: DispatchQueue, _ changed: @escaping () -> Void)
 }

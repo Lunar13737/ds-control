@@ -315,6 +315,29 @@ final class FloatingPageTests: XCTestCase {
         XCTAssertEqual(ThemeCurve.bezier([0, 0, 1, 1], 0.3), 0.3, accuracy: 1e-5)
         XCTAssertGreaterThan(ThemeCurve.ease(0.3), 0.6, "fast at first")
     }
+    /// The microphone notice: made when there is something to say, over the program in front without taking its keyboard, gone after.
+    func testTheMicrophoneNoticeStandsAtTheTopAndAsksItsPageWhatWasPressed() throws {
+        let clock = VirtualLoop(), was = (AppEngine.clock, AppEngine.loop); AppEngine.clock = clock; AppEngine.loop = clock; defer { (AppEngine.clock, AppEngine.loop) = was }
+        let windows = FakePageWindows(), page = MicrophoneNoticePage(in: windows)
+        windows.screens = FakeScreens([Screen(id: 1, frame: CGRect(x: 0, y: 0, width: 3840, height: 2160), visibleFrame: CGRect(x: 0, y: 60, width: 3840, height: 2000), unitsPerPoint: 2, isPrimary: true)])
+        var quiet = 0
+        page.quiet = { quiet += 1 }
+        XCTAssertTrue(windows.made.isEmpty)
+        page.show("Mac", "Pad")
+        let window = try XCTUnwrap(windows.made.first)
+        XCTAssertEqual(window.page, "microphone.html"); XCTAssertFalse(window.visible, "not before its page is there"); XCTAssertTrue(windows.panels.isEmpty)
+        window.loaded()
+        XCTAssertTrue(window.visible); XCTAssertEqual(window.frame, CGRect(x: 1400, y: 84, width: 1040, height: 128)); XCTAssertEqual(window.scale, 2)
+        XCTAssertTrue(window.runs.contains { $0.contains("__dsMicrophone?.show") && $0.contains("Mac") && $0.contains("Pad") })
+        window.follow(1); XCTAssertEqual(window.alpha, 1)
+        let pressed = try XCTUnwrap(window.pressed)
+        window.answers = { $0.contains("press") ? Data("false".utf8) : nil }; pressed(CGPoint(x: 20, y: 30)); XCTAssertEqual(quiet, 0)
+        window.answers = { $0.contains("press(...[400,30])") ? Data("true".utf8) : nil }; pressed(CGPoint(x: 400, y: 30)); XCTAssertEqual(quiet, 1)
+        page.hide(); window.follow(1)
+        XCTAssertFalse(window.visible); XCTAssertTrue(window.closed)
+        page.show("Mac", "Pad"); page.hide()
+        XCTAssertEqual(windows.made.count, 2); XCTAssertTrue(windows.made[1].closed, "put away before it was seen")
+    }
     /// The loadout, the keyboard, Snap Memo, AIDA and the guide: another program in front, and all that are seen come in front of it
     /// again, the ones that are only looked at over the ones the user works in.
     func testEveryFloatingWindowStaysInFrontTheSameWay() throws {

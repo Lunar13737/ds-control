@@ -25,8 +25,8 @@ package final class FloatingPage {
     private var way: (path: @Sendable (Double) -> PageWindowLook, began: Double, seconds: Double)?
 
     /// Loaded at once, so that showing it later is only a move. `loaded`: after each load, once it wears the theme.
-    package convenience init(_ page: String, size: CGSize, shadow: Bool = false, in windows: any PageWindows, loaded: @escaping () -> Void = {}) {
-        self.init({ windows.overlay(page, size: size, shadow: shadow, loaded: $0) }, loaded: loaded)
+    package convenience init(_ page: String, size: CGSize, shadow: Bool = false, in windows: any PageWindows, pressed: ((CGPoint) -> Void)? = nil, loaded: @escaping () -> Void = {}) {
+        self.init({ windows.overlay(page, size: size, shadow: shadow, pressed: pressed, loaded: $0) }, loaded: loaded)
     }
     package init(_ make: (_ loaded: @escaping () -> Void) -> any PageWindow, loaded: @escaping () -> Void = {}) {
         window = make { [weak self] in self?.wear(ThemeHub.shared.current); loaded() }

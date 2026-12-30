@@ -138,7 +138,7 @@ final class WindowsAidaTests: XCTestCase {
         var working: Screen? { inner.working }
         var reduceMotion: Bool { inner.reduceMotion }
         var pointer: CGPoint? { inner.pointer }
-        func overlay(_ page: String, size: CGSize, shadow: Bool, loaded: @escaping () -> Void) -> any PageWindow { inner.overlay(page, size: size, shadow: shadow, loaded: loaded) }
+        func overlay(_ page: String, size: CGSize, shadow: Bool, pressed: ((CGPoint) -> Void)?, loaded: @escaping () -> Void) -> any PageWindow { inner.overlay(page, size: size, shadow: shadow, pressed: pressed, loaded: loaded) }
         func group(_ page: String, part: String, _ events: PageGroupEvents) -> any PageGroup { inner.group(page, part: part, events) }
         func panel(_ spec: PagePanelSpec, _ events: PagePanelEvents) -> any PagePanel { let made = inner.panel(spec, events); panel = made; return made }
     }

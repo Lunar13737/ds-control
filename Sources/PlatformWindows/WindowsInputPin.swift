@@ -36,6 +36,16 @@ public final class WindowsInputPin: DefaultInputPin {
         return withExtendedLifetime(found) { found.devices.map { AudioInputDevice(id: number($0.id), uid: $0.id, name: $0.name) } }
     }
 
+    private final class Uses { var all: [(id: String, program: UInt32)] = [] }
+    public func inputUses() -> [AudioInputUse] {
+        let uses = Uses()
+        _ = ds5_input_uses({ context, id, program in
+            guard let context, let id else { return }
+            Unmanaged<Uses>.fromOpaque(context).takeUnretainedValue().all.append((String(decodingCString: id, as: UTF16.self), program))
+        }, Unmanaged.passUnretained(uses).toOpaque())
+        return withExtendedLifetime(uses) { uses.all.map { AudioInputUse(program: Int32(bitPattern: $0.program), device: number($0.id)) } }
+    }
+
     public func defaultInput() -> UInt32? {
         var buffer = [UInt16](repeating: 0, count: 512)
         guard ds5_input_default(&buffer, UInt32(buffer.count)) == 0 else { return nil }

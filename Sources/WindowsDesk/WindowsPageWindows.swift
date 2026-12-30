@@ -38,9 +38,9 @@ package final class WindowsPageWindows: PageWindows {
             terminated: { engine.post { events.ended() } }, closing: { engine.post { events.closing() } }, moved: { frame in engine.post { events.moved(frame) } }), clear: clear, card: card)
         return panel
     }
-    package func overlay(_ page: String, size: CGSize, shadow: Bool, loaded: @escaping () -> Void) -> any PageWindow {
+    package func overlay(_ page: String, size: CGSize, shadow: Bool, pressed: ((CGPoint) -> Void)?, loaded: @escaping () -> Void) -> any PageWindow {
         let engine = engine, resources = resources
-        return Overlay(engine, WindowsOverlay(environment: environment, url: "dscontrol://app/" + page, size: size,
+        return Overlay(engine, WindowsOverlay(environment: environment, url: "dscontrol://app/" + page, size: size, pressed: pressed.map { pressed in { at in engine.post { pressed(at) } } },
                                               resource: { WindowsAppWindow.answer(resources, $0) }, loaded: { engine.post { loaded() } }))
     }
 

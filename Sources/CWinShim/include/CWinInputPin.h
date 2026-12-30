@@ -12,6 +12,10 @@ typedef void (*ds5_input_each)(void *context, const uint16_t *id, const uint16_t
 int32_t ds5_inputs(ds5_input_each each, void *context);
 /// The same for each active playback device.
 int32_t ds5_outputs(ds5_input_each each, void *context);
+/// Once for each program that records from an active recording device now: the device's endpoint id and the program's
+/// process id. No sound is read for it. 0, or an HRESULT.
+typedef void (*ds5_input_use)(void *context, const uint16_t *id, uint32_t process);
+int32_t ds5_input_uses(ds5_input_use each, void *context);
 /// The default recording device's endpoint id into `id` (`capacity` characters with the end); 0, or an HRESULT
 /// (E_NOTFOUND: none).
 int32_t ds5_input_default(uint16_t *id, uint32_t capacity);
