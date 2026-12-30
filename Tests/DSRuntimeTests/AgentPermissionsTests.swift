@@ -160,6 +160,25 @@ final class AgentPermissionsTests: XCTestCase {
         XCTAssertEqual(h.subject.resolve(bundle: "com.google.Chrome", domain: "github.com").effective, .confirm)
     }
 
+    func testRepeatedBaselineReadsFollowChangesCorruptionAndRemoval() throws {
+        let h = try Harness(), key = AgentPermissions.confirmedKey
+        let direct = AgentPermissions.encode(Configuration.Agent(tier: .direct))
+        h.confirmed.set(key, direct)
+        for _ in 0..<500 { XCTAssertEqual(h.subject.readBaseline().tier, .direct) }
+        h.confirmed.set(key, AgentPermissions.encode(Configuration.Agent(tier: .guide)))
+        XCTAssertEqual(h.subject.readBaseline().tier, .guide)
+        h.confirmed.set(key, direct)
+        XCTAssertEqual(h.subject.readBaseline().tier, .direct)
+        h.confirmed.set(key, "{bad")
+        XCTAssertEqual(h.subject.readBaseline().tier, .guide)
+        XCTAssertEqual(h.subject.readBaseline().tier, .guide)
+        XCTAssertEqual(h.logs.count, 1)
+        h.confirmed.set(key, direct)
+        XCTAssertEqual(h.subject.readBaseline().tier, .direct)
+        h.confirmed.set(key, nil)
+        XCTAssertEqual(h.subject.readBaseline().tier, .confirm)
+    }
+
     func testCorruptConfirmedFileFallsBackToGuideAndLogsExplicitly() throws {
         let h = try Harness()
         h.confirmed.set(AgentPermissions.confirmedKey, "{not-valid-json")
