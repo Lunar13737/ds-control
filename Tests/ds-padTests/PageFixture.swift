@@ -1,4 +1,5 @@
 import Foundation
+@testable import DSTesting
 @testable import ds_pad
 
 /// One page context on this Mac's own parts, for a test: the page's messages go in as the page sends them.
