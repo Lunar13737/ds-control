@@ -1,7 +1,7 @@
 import AppKit
 
 enum Copy {
-    static let language = Locale.preferredLanguages.first ?? "en"
+    static var language = "zh-Hans"
     static let values: [String:[String]] = {
         guard let url = Bundle.main.url(forResource: "HUD", withExtension: "json"),
               let data = try? Data(contentsOf: url),

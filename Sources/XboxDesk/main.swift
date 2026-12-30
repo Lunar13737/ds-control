@@ -73,12 +73,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let wiring = ControllerWiring(dashboard)
         self.wiring = wiring
-        let bar = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let bar = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         bar.button?.image = NSImage(systemSymbolName: "gamecontroller.fill", accessibilityDescription: Copy["title"])
         let menu = NSMenu()
         menu.addItem(withTitle: Copy["show"], action: #selector(show), keyEquivalent: "").target = self
         menu.addItem(withTitle: Copy["pause"], action: #selector(pause), keyEquivalent: "").target = self
         menu.addItem(withTitle: Copy["quit"], action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        bar.button?.imagePosition = .imageLeading
+        wiring.statusChanged = { [weak bar] text in bar?.button?.title = text }
         bar.menu = menu
         item = bar
         let main = NSMenu()
@@ -86,6 +88,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         main.addItem(app)
         app.submenu = menu.copy() as? NSMenu
         NSApp.mainMenu = main
+        wiring.languageChanged = { [weak bar, weak app] in
+            bar?.button?.image?.accessibilityDescription = Copy["title"]
+            for target in [bar?.menu, app?.submenu] {
+                for (index, key) in ["show","pause","quit"].enumerated() {
+                    target?.item(at: index)?.title = Copy[key]
+                }
+            }
+        }
         let nc = NSWorkspace.shared.notificationCenter
         nc.addObserver(self, selector: #selector(focus), name: NSWorkspace.didActivateApplicationNotification, object: nil)
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,

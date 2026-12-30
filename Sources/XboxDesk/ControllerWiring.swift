@@ -24,6 +24,34 @@ final class ControllerWiring {
     private let overlays = Overlays()
     private let dashboard: Dashboard
     private var config = XboxSettings()
+    var languageChanged: () -> Void = {}
+    var statusChanged: (String) -> Void = { _ in }
+    private var previousStatus = ""
+    private var trayStatus: String {
+        if inGame { return Copy["trayGame"] }
+        if !connected { return Copy["trayWaiting"] }
+        if engine.mode == "locked" { return Copy["trayLocked"] }
+        if !access && config.step == 4 { return Copy["trayAccess"] }
+        if !enabled { return Copy["trayPaused"] }
+        if ownWindow { return Copy["trayPanel"] }
+        return Copy[active ? "trayDesktop" : "trayNeutral"]
+    }
+
+    private func toDesktop() {
+        ticket.revoke()
+        dashboard.window.orderOut(nil)
+        NSApp.deactivate()
+        // Show success only after another app has focus and the gate has armed.
+        awaitingDesktop = true
+    }
+    private var awaitingDesktop = false
+
+    private func applyLanguage() {
+        Copy.language = config.displayLanguage
+        dashboard.window.title = Copy["title"]
+        assistant.localize()
+        languageChanged()
+    }
     private var descriptor = ControllerDescriptor(family: "xbox", state: "disconnected", link: "unknown")
     private var stopCheck = StopCheck()
     private var resume = DesktopResume()
@@ -64,6 +92,7 @@ final class ControllerWiring {
     init(_ dashboard: Dashboard) {
         self.dashboard = dashboard
         do { config = try XboxStore.local.load() } catch { self.error = Copy["config"] }
+        applyLanguage()
         dashboard.received = { [weak self] action, value in self?.receive(action, value) }
         backend.onStatus = { [weak self] family, state, link in
             self?.status(ControllerDescriptor(family: family, state: state, link: link))
@@ -110,6 +139,7 @@ final class ControllerWiring {
             resumed = match && connected && !suspended && AXIsProcessTrusted()
         }
         enabled = resumed
+        awaitingDesktop = false
         drain()
         if !suspended && !inGame && (lost || new.state == "conflict") {
             notice(new.state == "conflict" ? "conflict" : "disconnect")
@@ -144,7 +174,7 @@ final class ControllerWiring {
         retiring = false
     }
 
-    func pause() { resume = DesktopResume(); enabled = false; drain() }
+    func pause() { resume = DesktopResume(); enabled = false; awaitingDesktop = false; drain() }
 
     func sleep() {
         suspended = true
@@ -215,7 +245,7 @@ final class ControllerWiring {
         lastTick = t
         if t >= nextFocus { focusChanged() }
         if t >= nextInventory {
-            access = AXIsProcessTrusted()
+            access = AXIsProcessTrusted() && CGPreflightPostEventAccess()
             if enabled && !access { pause(); notice("access") }
             if dashboard.window.isVisible { sources = VoiceService.sources() }
             nextInventory = t + 1
@@ -223,6 +253,12 @@ final class ControllerWiring {
         hud.tick(t)
         if voice.reviewing && !ownWindow && hud.key.isEmpty { notice("memoReview") }
         if haveSnapshot { advance() }
+        if awaitingDesktop && active {
+            awaitingDesktop = false
+            if hud.key.isEmpty { notice("started") }
+        }
+        let status = trayStatus
+        if status != previousStatus { previousStatus = status; statusChanged(status) }
         ticket.update(eligible: eligible) { UUID().uuidString }
         dashboard.update(payload(), now: t)
     }
@@ -427,7 +463,7 @@ final class ControllerWiring {
         frame.merge([
             "enableNonce": ticket.value, "layer": engine.layer, "mode": engine.mode, "enabled": enabled, "accessibility": access,
             "sources": sources, "source": config.source, "sound": config.sound, "ime": config.ime,
-            "tested": verified, "review": voice.reviewing, "voice": voice.dictating,
+            "stopReady": stopCheck.ready, "tested": verified, "review": voice.reviewing, "voice": voice.dictating,
             "memo": voice.recording, "language": Copy.language, "step": config.step, "problem": error
         ] as [String:Any]) { _, new in new }
         return frame
@@ -436,17 +472,17 @@ final class ControllerWiring {
     private func receive(_ action: String, _ value: String) {
         if action == "ready" { nextInventory = 0; return }
         guard dashboard.window.isKeyWindow || action == "pause" else { return }
-        if voice.reviewing && ["hide", "step", "enable"].contains(action) { return }
+        if voice.reviewing && ["hide", "step", "skip", "enable"].contains(action) { return }
         switch action {
         case "enable":
-            guard eligible, AXIsProcessTrusted(), ticket.consume(value) else { return }
+            guard eligible, AXIsProcessTrusted(), CGPreflightPostEventAccess(), ticket.consume(value) else { return }
             drain()
             enabled = true
+            toDesktop()
         case "pause": pause()
         case "hide":
-            ticket.revoke()
-            dashboard.window.orderOut(nil)
-            NSApp.deactivate()
+            guard enabled else { return }
+            toDesktop()
         case "accessibility":
             let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
             _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
@@ -459,21 +495,28 @@ final class ControllerWiring {
         case "playMemo": voice.playMemo()
         case "saveMemo": voice.saveMemo()
         case "discardMemo": voice.discardMemo()
-        case "source","ime","sound","step":
+        case "source","ime","sound","step","skip","language":
             var next = config
             switch action {
             case "source":
                 guard !voice.recording, value.isEmpty || sources.contains(where: { $0["id"] == value }) else { return }
                 next.source = value
+            case "language":
+                guard ["zh-Hans", "en"].contains(value) else { return }
+                next.language = value
             case "ime": next.ime = value == "true"
             case "sound": next.sound = value == "true"
             default:
-                guard let step = Int(value), (0...4).contains(step), step <= config.step + 1,
-                      step <= 1 || step <= config.step || verified else { return }
-                next.step = step
-                if step != 4 { pause() }
+                guard let step = Int(value),
+                      next.navigate(to: step, skip: action == "skip", tested: verified) else { return }
+                pause()
             }
-            do { try XboxStore.local.save(next); config = next; error = "" }
+            do {
+                try XboxStore.local.save(next)
+                config = next
+                error = ""
+                if action == "language" { applyLanguage() }
+            }
             catch { self.error = Copy["config"] }
         default: break
         }

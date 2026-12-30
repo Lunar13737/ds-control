@@ -84,11 +84,47 @@ describe('T12 · Xbox family and permission UI', () => {
     act(() => window.xboxPad!('rt',''))
     expect(document.activeElement).toBe(screen.getByRole('button',{name:t('xbox.setup.next.action')}))
   })
-  it('requires the stop check again when resuming setup in another session', () => {
-    render(<SetupPanel/>)
-    frame({...sample,step:3,tested:false})
-    expect(screen.getByText(t('xbox.setup.stop.hint'))).toBeTruthy()
-    expect(screen.getByRole('button',{name:t('xbox.setup.done.action')}).hasAttribute('disabled')).toBe(true)
+  it.each(['zh-Hans','en'])('%s allows skipping without a controller and keeps injection locked', language => {
+    const previous = window.webkit
+    const postMessage = vi.fn()
+    window.webkit = { messageHandlers: { xbox: { postMessage } } }
+    try {
+      render(<SetupPanel/>)
+      const disconnected = {...sample,language,tested:false,controller:{...sample.controller,state:'disconnected'}}
+      frame({...disconnected,step:1})
+      fireEvent.click(screen.getByRole('button',{name:t('guide.skip.action')}))
+      expect(postMessage).toHaveBeenLastCalledWith({action:'skip',value:'2'})
+      for (const step of [2,3]) {
+        frame({...disconnected,step})
+        expect(screen.getByText(t('xbox.setup.pending.text'))).toBeTruthy()
+        fireEvent.click(screen.getByRole('button',{name:t(step === 2 ? 'xbox.setup.next.action' : 'xbox.setup.done.action')}))
+        expect(postMessage).toHaveBeenLastCalledWith({action:'step',value:String(step+1)})
+      }
+      frame({...sample,language,step:4,tested:false,enableNonce:'stale'})
+      expect(screen.getByRole('button',{name:t('xbox.enable.action')}).hasAttribute('disabled')).toBe(true)
+    } finally { window.webkit = previous }
+  })
+  it('switches language on the current page and labels both physical keys without assuming a pass', () => {
+    const previous = window.webkit
+    const postMessage = vi.fn()
+    window.webkit = { messageHandlers: { xbox: { postMessage } } }
+    try {
+      const {container} = render(<SetupPanel/>)
+      const second = {...sample,step:1,tested:false}
+      frame(second)
+      expect(screen.getByText(t('xbox.setup.neutral.text'))).toBeTruthy()
+      fireEvent.click(screen.getByRole('radio',{name:'中文'}))
+      expect(postMessage).toHaveBeenLastCalledWith({action:'language',value:'zh-Hans'})
+      frame({...second,language:'zh-Hans',stopReady:true,liveInput:{...initial.liveInput,buttons:['view']}})
+      expect(screen.getByText(t('xbox.setup.needMenu.text'))).toBeTruthy()
+      expect(container.querySelectorAll('[data-stop-key]')).toHaveLength(2)
+      fireEvent.click(screen.getByRole('radio',{name:'English'}))
+      expect(postMessage).toHaveBeenLastCalledWith({action:'language',value:'en'})
+      frame({...second,stopReady:true,liveInput:{...initial.liveInput,buttons:['menu']}})
+      expect(screen.getByText(t('xbox.setup.needView.text'))).toBeTruthy()
+      frame({...second,tested:true})
+      expect(screen.queryByRole('button',{name:t('guide.skip.action')})).toBeNull()
+    } finally { window.webkit = previous }
   })
   it('previews media in a foreground panel without executing a command', () => {
     const {container} = render(<SetupPanel/>)
@@ -117,10 +153,11 @@ describe('T12 · Xbox family and permission UI', () => {
     send({})
     expect(container.querySelector('.b-xbox-scene[data-layer="base"]')).toBeTruthy()
   })
-  it.each(['zh-Hans','en'])('%s gates onboarding on the stop test and shows unavailable capabilities', language => {
+  it.each(['zh-Hans','en'])('%s allows a skip before the stop test and shows unavailable capabilities', language => {
     render(<SetupPanel/>)
     frame({...sample,step:1,tested:false,language})
-    expect(screen.getByRole('button',{name:t('xbox.setup.next.action')}).hasAttribute('disabled')).toBe(true)
+    expect(screen.queryByRole('button',{name:t('xbox.setup.next.action')})).toBeNull()
+    expect(screen.getByRole('button',{name:t('guide.skip.action')}).hasAttribute('disabled')).toBe(false)
     frame({...sample,step:1,language})
     expect(screen.getByRole('button',{name:t('xbox.setup.next.action')}).hasAttribute('disabled')).toBe(false)
     frame({...sample,step:3,language})

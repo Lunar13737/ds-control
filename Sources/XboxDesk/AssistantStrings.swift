@@ -2,7 +2,7 @@ import Foundation
 
 /// Native overlay strings are loaded independently of the web process.
 enum AssistantCopy {
-    private static let language = Locale.preferredLanguages.first?.hasPrefix("zh") == true ? 0 : 1
+    private static var language: Int { Copy.language == "en" ? 1 : 0 }
     private static let entries: [String: [String]] = {
         guard let url = Bundle.main.url(forResource: "Assistant", withExtension: "json"),
               let data = try? Data(contentsOf: url),

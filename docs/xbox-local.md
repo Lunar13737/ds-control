@@ -35,3 +35,15 @@ Build with `./scripts/package-xbox.sh` from the repository root using the UI-pin
 - All 44 Xbox XCTest cases covering T1–T18 and 117 named regression cases passed. The replay test now finds the three original recordings under ds-padTests after its move to DSRuntimeTests. No recording, expected result or production Sony code was changed.
 - Full debug XCTest run had 2,528 passes and 20 skips. The offscreen WebKit window case passed separately. The optimized runner reports 2,548 completed with zero failures and includes skips in its completion count. Frontend typecheck and all 1,456 tests passed with the pinned Node and three workers. Generated bindings match, and no Xbox copy was flagged by the length scanner.
 - The ad hoc application passed signature verification and both host and pressed-state WebKit checks. No controller samples were available. H1–H8, live permission changes, audio routing, real effects and emergency latency remain unverified. Keep this candidate local.
+
+## Follow-up — language and the stop lesson
+
+The original guide chooses language in ui/src/guide/Guide.tsx and advances a skipped lesson with its ordinary next action. The Xbox trial reuses the language names, skip copy and shared controls. The header selector remains available throughout setup and in the dashboard. Existing v1 settings without a language open in Simplified Chinese. A selected language stays in the Xbox settings file.
+
+The stop lesson points to both physical controls, reacts to either button order and identifies a controller that must first return to neutral. Use Skip to preview later pages without a controller. The app keeps the unverified state and won't issue an enable ticket. Testing can be completed in the dashboard. A passed test changes Skip into Next. This choice only advances setup.
+
+Enabling desktop control now dismisses the dashboard and activates pointer output after the original focus and neutral guards. The tray differentiates navigation, paused, waiting, control, lock, game and missing access. Opening the dashboard again redirects the controller to navigation. Return to the desktop to resume. View + Menu always requests a pause while the app owns input.
+
+Two simultaneous read-only observers saw the same sequence of 746 samples in one physical Bluetooth session, including both sticks and A, LB, Menu and View. The operator confirmed pointer motion and a visible stop response in the prior build. This narrows the previous unknowns. It does not certify all buttons, timing, game behavior, speech or haptics.
+
+Verification for the update included a 980 × 680 WebKit layout check in both languages, mixed old/new settings, unverified setup and activation denial, a signed bundle launch, typecheck, 1,458 UI tests and 92 targeted Swift tests including 45 Xbox tests.

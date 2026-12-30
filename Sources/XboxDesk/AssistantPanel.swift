@@ -97,6 +97,14 @@ final class AssistantPanel {
     private let input = NSTextField()
     private let decision = NSTextField(wrappingLabelWithString: "")
     private var placed = false
+    private let hiddenLabel = NSTextField(labelWithString: "")
+    private var welcomed = false
+
+    func localize() {
+        hiddenLabel.stringValue = Copy["hidden"]
+        input.placeholderString = Copy["input"]
+        paint()
+    }
 
     init() {
         for panel in [window, badge] {
@@ -112,7 +120,7 @@ final class AssistantPanel {
             panel.contentView?.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         }
         badge.ignoresMouseEvents = true
-        let label = NSTextField(labelWithString: Copy["hidden"])
+        let label = hiddenLabel
         label.font = .systemFont(ofSize: 13, weight: .semibold)
         label.frame = NSRect(x: 12, y: 9, width: 266, height: 21)
         label.alignment = .center
@@ -138,7 +146,6 @@ final class AssistantPanel {
         content.textContainer?.widthTracksTextView = true
         chat.documentView = content
         input.frame = NSRect(x: 20, y: 68, width: 370, height: 32)
-        input.placeholderString = Copy["input"]
         input.font = .systemFont(ofSize: 15)
         input.bezelStyle = .roundedBezel
         input.usesSingleLineMode = true
@@ -148,9 +155,7 @@ final class AssistantPanel {
         for view in [title, chat, input, note, hint, decision] {
             window.contentView?.addSubview(view)
         }
-        append(Copy["welcome"])
-        if !modelAvailable { append(Copy["unavailable"]) }
-        paint()
+        localize()
     }
 
     private var modelAvailable: Bool {
@@ -188,6 +193,11 @@ final class AssistantPanel {
     }
 
     private func show() {
+        if !welcomed {
+            welcomed = true
+            append(Copy["welcome"])
+            if !modelAvailable { append(Copy["unavailable"]) }
+        }
         if !placed, let frame = NSScreen.main?.visibleFrame {
             window.setFrameOrigin(NSPoint(x: frame.maxX - window.frame.width - 28,
                                           y: frame.maxY - window.frame.height - 32))

@@ -6,6 +6,19 @@ package struct XboxSettings: Codable, Equatable {
     package var ime = false
     package var step = 0
     package var source = ""
+    // Optional for existing v1 settings. The local trial starts in Chinese.
+    package var language: String?
+    package var displayLanguage: String { language == "en" ? "en" : "zh-Hans" }
+
+    /// A skipped lesson advances only the saved page. It cannot confer stop evidence.
+    package mutating func navigate(to page: Int, skip: Bool, tested: Bool) -> Bool {
+        guard (0...4).contains(page), page <= step + 1 else { return false }
+        if skip {
+            guard step == 1, page == 2 else { return false }
+        } else if step == 1 && page == 2 && !tested { return false }
+        step = page
+        return true
+    }
     package init() {}
 }
 
@@ -19,7 +32,8 @@ package struct XboxStore {
     }
     private var file: URL { directory.appendingPathComponent("settings.json") }
     private func validate(_ settings: XboxSettings) throws {
-        guard settings.schemaVersion == 1, (0...4).contains(settings.step), settings.source.utf8.count <= 1024
+        guard settings.schemaVersion == 1, (0...4).contains(settings.step), settings.source.utf8.count <= 1024,
+              settings.language.map({ ["zh-Hans", "en"].contains($0) }) ?? true
         else { throw CocoaError(.fileReadCorruptFile) }
     }
     package func load() throws -> XboxSettings {

@@ -112,6 +112,16 @@ final class IsolationTests: XCTestCase {
         try store.save(value)
         XCTAssertEqual(try store.load(), value)
         let config = xbox.appendingPathComponent("settings.json")
+        // Legacy settings lack the optional language. Switching language keeps the page.
+        XCTAssertEqual(try store.load().displayLanguage, "zh-Hans")
+        value.language = "en"
+        try store.save(value)
+        XCTAssertEqual(try store.load().displayLanguage, "en")
+        XCTAssertEqual(try store.load().step, 4)
+        var invalid = value
+        invalid.language = "invalid"
+        XCTAssertThrowsError(try store.save(invalid))
+        XCTAssertEqual(try store.load(), value)
         var future = value
         future.schemaVersion += 1
         XCTAssertThrowsError(try store.save(future))

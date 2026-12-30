@@ -71,3 +71,28 @@ extension BoundaryTests {
         XCTAssertFalse(ticket.consume("oldFocus"))
     }
 }
+
+extension BoundaryTests {
+    func testSkippingOnlyChangesThePageAndCannotArmTheController() {
+        var pages = XboxSettings()
+        var stop = StopCheck()
+        XCTAssertTrue(pages.navigate(to: 1, skip: false, tested: false))
+        XCTAssertFalse(pages.navigate(to: 4, skip: true, tested: false))
+        XCTAssertFalse(pages.navigate(to: 2, skip: false, tested: false))
+        XCTAssertTrue(pages.navigate(to: 2, skip: true, tested: false))
+        XCTAssertFalse(pages.navigate(to: 3, skip: true, tested: false))
+        XCTAssertTrue(pages.navigate(to: 3, skip: false, tested: false))
+        XCTAssertTrue(pages.navigate(to: 4, skip: false, tested: false))
+        XCTAssertEqual(stop.evidence, .unknown)
+        XCTAssertFalse(stop.ready)
+        XCTAssertFalse(stop.observe(.init()))
+        XCTAssertTrue(stop.ready)
+        XCTAssertFalse(stop.observe(.init(buttons: ["view"])))
+        XCTAssertTrue(stop.ready)
+        XCTAssertTrue(stop.observe(.init(buttons: ["view","menu"])))
+        XCTAssertFalse(stop.ready)
+        XCTAssertEqual(stop.evidence, .localStopVerified)
+        XCTAssertFalse(stop.observe(.init()))
+        XCTAssertTrue(stop.ready)
+    }
+}

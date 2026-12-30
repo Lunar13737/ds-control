@@ -241,7 +241,7 @@ function Center({ held }: { held: Set<string> }) {
 
 /** A self-contained local model. Hardware legends keep their physical colours.
  * The board, its readouts and the active light use the surrounding theme. */
-export function XboxScene({ liveInput: s, layer }: { liveInput: LiveInput; layer: string }) {
+export function XboxScene({ liveInput: s, layer, teachStop=false }: { liveInput: LiveInput; layer: string; teachStop?:boolean }) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const held = new Set(s.buttons)
   const media = layer === 'media'
@@ -257,5 +257,19 @@ export function XboxScene({ liveInput: s, layer }: { liveInput: LiveInput; layer
     <DPad held={held} media={media} />
     <Face held={held} media={media} />
     <Center held={held} />
+    {teachStop && (['view','menu'] as const).map((key,i) => {
+      const x = i ? 458 : 342
+      const label = i ? 506 : 294
+      const down = held.has(key)
+      return <g key={key} data-stop-key={key}>
+        <path d={`M${label} 143 L${x} 173 V185`} fill="none" stroke="var(--x-dark)" strokeWidth="4"/>
+        <circle cx={x} cy="215" r="30" fill="none" stroke="var(--x-dark)" strokeWidth="8"/>
+        <circle cx={x} cy="215" r="30" fill="none" stroke={down ? 'var(--acid)' : 'var(--slab)'} strokeWidth="5"/>
+        <rect x={label-54} y="102" width="108" height="42" rx="8" fill={down ? 'var(--acid)' : 'var(--x-dark)'}/>
+        <text x={label} y="131" fontSize="24" fill={down ? 'var(--on-acid)' : 'var(--x-top)'}>
+          {t(i ? 'xbox.setup.menu.name' : 'xbox.setup.view.name')}
+        </text>
+      </g>
+    })}
   </svg>
 }

@@ -2,7 +2,7 @@
 import AppKit
 
 final class Overlays {
-    var language = Locale.preferredLanguages.first ?? "en"
+    private var language: String { Copy.language }
     var onTap: (String) -> Void = { _ in }
     var onText: (String) -> Void = { _ in }
     var onHome: () -> Void = {}

@@ -135,6 +135,7 @@ package struct GameHandoff {
 /// held chord. It must stop output but cannot establish physical readiness.
 package struct StopCheck {
     private var neutral = NeutralGate()
+    package var ready: Bool { neutral.armed && !held }
     private var held = false
     package private(set) var evidence: PresenceEvidence = .unknown
 
