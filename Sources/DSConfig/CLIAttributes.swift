@@ -89,6 +89,7 @@ package enum CLIAttributes {
             row("aida.place", .kept, .local), row("aida.agent", .human("aida-agent"), .local), row("aida.options", .human("aida-agent"), .local),
             // AC-COVER B8: through the App, which owns `local.json`; the passphrase is never in a file.
             row("microphone.fallback", .commands(["set mic-fallback"]), .local),
+            row("microphone.quiet", .kept, .local),
             row("handoff.edge", .commands(["handoff edge"]), .local), row("handoff.host", .commands(["handoff host"]), .local),
             row("handoff.computers", .commands(["handoff computer"]), .local),
         ]

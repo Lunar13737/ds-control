@@ -21,10 +21,10 @@ package final class MicrophoneNoticePage {
 
     package func show(_ used: String, _ controller: String) {
         said = ["used": used, "controller": controller]
-        guard page == nil else { if ready { appear() }; return }
+        guard page == nil else { if ready { stand() }; return }
         page = FloatingPage("microphone.html", size: Self.size, shadow: true, in: windows, pressed: { [weak self] in self?.pressed($0) }) { [weak self] in
             self?.ready = true
-            self?.appear()
+            self?.stand()
         }
     }
     package func hide() {
@@ -34,7 +34,7 @@ package final class MicrophoneNoticePage {
     }
 
     private func drop() { page?.window.hide(); page = nil; ready = false }
-    private func appear() {
+    private func stand() {
         guard let page, let (frame, scale) = Self.place(windows) else { return }
         page.call("window.__dsMicrophone?.show", said)
         if !up, page.look == nil { page.window.fade(0) }
