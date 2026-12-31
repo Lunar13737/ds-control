@@ -11,7 +11,7 @@ const T = Object.fromEntries(Object.entries(WORDS).map(([k, both]) => [k, both[L
 const TOPICS = guide.topics, PROMPT = Object.fromEntries(asks.prompts.map(p => [p.id, p.text[LANG]])), NAME = Object.fromEntries(asks.prompts.map(p => [p.id, p.name[LANG]]))
 const $ = id => document.getElementById(id), still = matchMedia('(prefers-reduced-motion: reduce)').matches
 const make = (tag, props = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(props)) k in n && k !== 'list' ? n[k] = v : n.setAttribute(k, v); n.append(...kids.flat().filter(k => k != null && k !== false)); return n }
-const icon = name => { const n = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); n.setAttribute('viewBox', '0 0 24 24'); n.setAttribute('aria-hidden', 'true'); n.innerHTML = { copy: '<rect x="8" y="8" width="13" height="13" rx="1.5"/><path d="M16 8V4.5A1.5 1.5 0 0 0 14.5 3h-10A1.5 1.5 0 0 0 3 4.5v10A1.5 1.5 0 0 0 4.5 16H8"/>', check: '<path d="m4 12.5 5 5L20 6.5"/>', x: '<path d="M5 5l14 14M19 5 5 19"/>', down: '<path d="M12 4v15M5 12.5l7 7 7-7"/>', out: '<path d="M7 17 17 7M8.5 7H17v8.5"/>', triangle: '<path d="M12 4.5 21 19.5H3z"/>', circle: '<circle cx="12" cy="12" r="8.5"/>', square: '<rect x="4" y="4" width="16" height="16"/>', download: '<path d="M12 3v12M6.5 10l5.5 5.5L17.5 10M4 20.5h16"/>', chevron: '<path d="m6 9.5 6 6 6-6"/>', up: '<path d="M12 20V5M5 11.5l7-7 7 7"/>' }[name]; return n }
+const icon = name => { const n = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); n.setAttribute('viewBox', '0 0 24 24'); n.setAttribute('aria-hidden', 'true'); n.innerHTML = { copy: '<rect x="8" y="8" width="13" height="13" rx="1.5"/><path d="M16 8V4.5A1.5 1.5 0 0 0 14.5 3h-10A1.5 1.5 0 0 0 3 4.5v10A1.5 1.5 0 0 0 4.5 16H8"/>', check: '<path d="m4 12.5 5 5L20 6.5"/>', x: '<path d="M5 5l14 14M19 5 5 19"/>', down: '<path d="M12 4v15M5 12.5l7 7 7-7"/>', out: '<path d="M7 17 17 7M8.5 7H17v8.5"/>', triangle: '<path d="M12 4.5 21 19.5H3z"/>', circle: '<circle cx="12" cy="12" r="8.5"/>', square: '<rect x="4" y="4" width="16" height="16"/>', windows: '<rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/><path d="M12 3.5v17M3.5 12h17"/>', mac: '<path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/>', chevron: '<path d="m6 9.5 6 6 6-6"/>', up: '<path d="M12 20V5M5 11.5l7-7 7 7"/>' }[name]; return n }
 document.documentElement.lang = LANG === 'en' ? 'en' : 'zh-Hans'; document.title = T.title
 
 // ── 哪个系统 ──
@@ -22,9 +22,16 @@ try { const kept = localStorage.getItem('system'); if (Object.hasOwn(SYSTEMS, ke
 const follow = act => { followers.push(act); act() }
 const choose = next => { system = next; try { localStorage.setItem('system', next) } catch {} followers.forEach(act => act()) }
 const promptId = id => id === 'install' ? 'install-' + system : id
-const picker = () => { const s = make('select', { 'aria-label': T.system }, Object.entries(SYSTEMS).map(([value, name]) => make('option', { value }, name))); s.addEventListener('change', () => choose(s.value)); follow(() => { s.value = system }); return make('span', { className: 'picker' }, s, icon('chevron')) }
+/** 点开选系统：图标、名字。原生的下拉放不了图标 */
+const picker = () => {
+  const now = make('summary', { 'aria-label': T.system }), rows = Object.entries(SYSTEMS).map(([to, name]) => { const b = make('button', { type: 'button' }, icon(to), name); b.addEventListener('click', () => { choose(to); box.open = false; now.focus() }); follow(() => b.setAttribute('aria-pressed', String(to === system))); return b })
+  const box = make('details', { className: 'picker' }, now, make('div', {}, rows)); follow(() => { now.replaceChildren(icon(system), SYSTEMS[system], icon('chevron')); now.setAttribute('aria-label', T.system + ': ' + SYSTEMS[system]) })
+  addEventListener('click', e => { if (!box.contains(e.target)) box.open = false })
+  box.addEventListener('keydown', e => { if (e.key === 'Escape' && box.open) { e.stopPropagation(); box.open = false; now.focus() } })
+  return box
+}
 /** 直接下载最新版的那个文件，不经过发布页 */
-const download = (to, ...words) => { const a = make('a', { href: files[to] }, words); a.addEventListener('click', () => { choose(to); toast(T.got, [T.blocked, '#hand']) }); return a }
+const download = to => { const a = make('a', { className: 'get', href: files[to] }, icon(to), make('span', {}, make('b', {}, T.get[to]), make('small', {}, T.runs[to]))); a.addEventListener('click', () => { choose(to); toast(T.got, [T.blocked, '#hand']) }); return a }
 
 // ── 复制 ──
 let hush
@@ -61,14 +68,7 @@ const inLanguage = next => { const url = new URL(location.href); url.searchParam
 const pressed = (id, words, act) => { const b = make('button', { type: 'button', id }, words); b.addEventListener('click', act); return b }
 $('menu').append(pressed('play', T.play, () => film(!playing)), make('a', { href: '#install' }, T.install), make('a', { href: '#all', className: 'wide' }, T.all), make('a', { href: REPO, target: '_blank', rel: 'noopener', className: 'wide' }, 'GitHub'))
 { const b = pressed('lang', T.other, () => { const next = LANG === 'en' ? 'zh' : 'en'; try { sessionStorage.setItem('lang', next); localStorage.setItem('lang', next); sessionStorage.setItem('at', scrollY < P() * (TOTAL - 0.5) ? scrollY / P() : ['install', 'all', 'worry', 'why', 'tower', 'foot'].findLast(id => $(id).getBoundingClientRect().top < innerHeight / 2) ?? '') ; } catch {} location.replace(inLanguage(next)) }); b.setAttribute('aria-label', T.otherLabel); $('menu').append(b) }
-/** 首屏的下载按钮：点开选系统 */
-function getter() {
-  const box = make('details', { className: 'get' }, make('summary', {}, icon('download'), make('span', {}, T.download), icon('chevron')), make('div', {}, Object.keys(SYSTEMS).map(to => download(to, make('b', {}, SYSTEMS[to]), make('small', {}, T.runs[to])))))
-  addEventListener('click', e => { if (!box.contains(e.target) || e.target.closest('a')) box.open = false })
-  box.addEventListener('keydown', e => { if (e.key === 'Escape' && box.open) { e.stopPropagation(); box.open = false; box.querySelector('summary').focus() } })
-  return box
-}
-$('hello').append(make('h1', { className: 'sr' }, COPY.sub), make('div', { className: 'install' }, copier('install', T.demoInstall), picker()), getter(), make('p', { className: 'lead' }, T.hello))
+$('hello').append(make('h1', { className: 'sr' }, COPY.sub), make('div', { className: 'install' }, copier('install', T.demoInstall), picker()), ...Object.keys(SYSTEMS).map(download), make('p', { className: 'lead' }, T.hello))
 $('wait').textContent = T.wait
 
 // ── 底下那条栏 ──
@@ -103,12 +103,12 @@ addEventListener('keydown', e => { if (e.key === 'Escape') { if (playing) film(f
   const [head, ...need] = T.need, [who, say, agents] = T.getAgent, own = T.byHand, way = make('div')
   follow(() => way.replaceChildren(
     make('ol', {}, own.steps[system].map(t => make('li', {}, [t].flat().map((part, i) => part.href ? [' ', make('a', { href: part.href, target: '_blank', rel: 'noopener' }, part.words)] : i ? make('code', {}, part) : part).flat()))),
-    make('p', { className: 'gets' }, download(system, icon('download'), own.get[system]), make('a', { href: RELEASE, target: '_blank', rel: 'noopener' }, own.older, icon('out')))))
-  const pair = make('div', { className: 'pair' }, Object.entries(SYSTEMS).map(([to, name]) => { const b = make('button', { type: 'button' }, name); b.addEventListener('click', () => choose(to)); follow(() => b.setAttribute('aria-pressed', String(to === system))); return b }))
+    make('p', { className: 'gets' }, download(system), make('a', { href: RELEASE, target: '_blank', rel: 'noopener' }, own.older, icon('out')))))
+  const pair = make('div', { className: 'pair' }, Object.entries(SYSTEMS).map(([to, name]) => { const b = make('button', { type: 'button' }, icon(to), name); b.addEventListener('click', () => choose(to)); follow(() => b.setAttribute('aria-pressed', String(to === system))); return b }))
   $('install').append(make('div', { className: 'in' },
     make('h2', {}, T.setup),
     make('ol', { className: 'steps' }, T.steps.map(([a, b]) => make('li', {}, make('b', {}, a), make('p', {}, b)))),
-    make('div', { className: 'sendbox' }, prompt('install'), make('div', { className: 'need' }, make('b', {}, head), need.map(t => make('span', {}, t)))),
+    make('div', { className: 'sendbox' }, prompt('install'), make('div', { className: 'need' }, make('b', {}, head), need.map(t => make('span', {}, Array.isArray(t) ? [icon(t[0]), t[1]] : t)))),
     make('div', { className: 'ways' },
       make('section', { id: 'agent' }, make('h3', {}, who), make('p', {}, say), make('ul', {}, agents.map(([name, note, href]) => make('li', {}, make('a', { href, target: '_blank', rel: 'noopener' }, name, icon('out')), make('span', {}, note))))),
       make('section', { id: 'hand' }, make('h3', {}, own.title), pair, way, make('p', { className: 'whyblock' }, own.why[0], ' ', make('a', { href: REPO, target: '_blank', rel: 'noopener' }, own.why[1]))))))

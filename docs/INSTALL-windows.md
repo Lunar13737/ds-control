@@ -19,8 +19,8 @@
 
 它和上面的“Windows 已保护你的电脑”是两回事。智能应用控制（Smart App Control）是 Windows 11 的另一层防护，会阻止没有签名、微软又不认识的软件。它的提示里没有“仍要运行”，微软也说明[目前不能为单个软件放行](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)。DS Control 免费、开源，没有买证书，所以没有签名；[全部代码](https://github.com/Lunar13737/ds-control)都是公开的，不放心可以逐行核对。要用它，只能关掉智能应用控制：
 
-1. 打开 **设置 › 隐私和安全性 › Windows 安全中心 › 应用和浏览器控制**。
-2. 点 **智能应用控制设置**，选 **关闭**。
+1. 在 Windows 的搜索框里搜 **智能应用控制**，打开它。（搜不到的话：设置 › 隐私和安全性 › Windows 安全中心 › 应用和浏览器控制 › 智能应用控制设置。）
+2. 选 **关闭**。
 3. 重新打开 DS Control 的安装程序。如果又出现“Windows 已保护你的电脑”，点 **更多信息 › 仍要运行**。
 
 关之前先想好：

@@ -396,7 +396,7 @@ https://raw.githubusercontent.com/Lunar13737/ds-control/main/docs/agent-setup.md
      浏览器会给下载的东西做个记号，macOS 看到有记号、又没经过苹果检查的软件就会拦。这行命令只去掉 DS Control 身上的记号，再把它打开，不改别的，系统的保护照常开着。不想用终端的话：先打开一次 DS Control，被拦以后到系统设置 › 隐私与安全性，点**仍要打开**。以后更新时，让 DS Control 开着，打开新的 DMG，点**更新**就行，不用再放行。
    - **Windows** 有两种不同的拦截：
      - **“Windows 已保护你的电脑”**：点击**更多信息 › 仍要运行**。
-     - **“智能应用控制”阻止了它**：这里没有“仍要运行”，Windows 也[不能单独放行某一个软件](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)。只有关闭智能应用控制，DS Control 才能安装和运行：设置 › 隐私和安全性 › Windows 安全中心 › 应用和浏览器控制 › 智能应用控制设置 › **关闭**。它保护的是整台电脑，关闭后，其他未知软件也不再被它拦截。较新的 Windows 11 可以重新打开，但打开后可能再次拦截 DS Control；较旧的需要先重置或重装系统。是否关闭，请自行决定。
+     - **“智能应用控制”阻止了它**：这里没有“仍要运行”，Windows 也[不能单独放行某一个软件](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)。只有关闭智能应用控制，DS Control 才能安装和运行：在 Windows 的搜索框里搜**智能应用控制**，打开它，选择**关闭**。它保护的是整台电脑，关闭后，其他未知软件也不再被它拦截。较新的 Windows 11 可以重新打开，但打开后可能再次拦截 DS Control；较旧的需要先重置或重装系统。是否关闭，请自行决定。
 4. **连接手柄**：先关闭手柄，再同时按住 Create（触控板左侧的小键）和 PS 键 5 秒，待灯条闪烁后，在电脑的蓝牙设置中选择 DualSense Wireless Controller。也可以使用数据线连接。
 5. **选择语言**：首次打开时（Windows 在安装时）先选中文或 English，AIDA 的新手引导和整个 DS Control 都用它。
 6. **授予权限**：在 Mac 上，按提示允许辅助功能、输入监控和麦克风。缺少这些权限，手柄无法移动光标或输入文字。Windows 只需要麦克风权限。

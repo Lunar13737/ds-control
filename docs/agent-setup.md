@@ -89,7 +89,7 @@ If it is on, or has blocked the installer, stop and tell the user:
   SmartScreen stay on.
 - A Windows 11 with recent updates can turn it back on, but it may then block DS Control again. An older one, or one with optional
   diagnostic data off, may have to be reset or reinstalled first.
-- Where it is: Settings › Privacy & security › Windows Security › App & browser control › Smart App Control settings › **Off**.
+- Where it is: search Windows for “Smart App Control” (“智能应用控制” in Chinese), open it and choose **Off**. If the search does not find it: Settings › Privacy & security › Windows Security › App & browser control › Smart App Control settings › **Off**.
 
 Then ask whether they want to. **They decide, and they turn it off themselves**; you may open the page for them
 (`start windowsdefender://smartapp/`), but never change the setting, in the registry or anywhere else. If they say no, end here:
