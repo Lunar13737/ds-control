@@ -1,11 +1,13 @@
 name: Website
 
 # Puts site/ on GitHub Pages: https://lunar13737.github.io/ds-control/. After a merge to main that touches the page,
-# or by hand. The repository's Settings > Pages > Source has to be "GitHub Actions" once.
+# by hand, or when a release changes: the download buttons hold the address of the newest packages. The repository's Settings > Pages > Source has to be "GitHub Actions" once.
 on:
   push:
     branches: [main]
     paths: ['site/**', 'docs/agent-prompts.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'ui/package-lock.json', '.github/workflows/site.yml']
+  release:
+    types: [published, edited, deleted]
   workflow_dispatch:
 
 permissions:
@@ -17,8 +19,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A release runs on its tag, and the page goes out from main only: start this workflow again there.
+  again:
+    if: ${{ github.event_name == 'release' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run site.yml --ref main --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   build:
-    if: ${{ !github.event.repository.private }} # nothing goes out before the repository itself is public
+    if: ${{ github.event_name != 'release' && !github.event.repository.private }} # nothing goes out before the repository itself is public
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -31,6 +45,8 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund # the page takes three from here
         working-directory: ui
       - run: node site/build.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site/dist
