@@ -208,6 +208,7 @@ package final class WindowsDesk {
         pad = PadSession(
             parts: AppParts(controller: controller, voice: .init(
                 hold: hold, holdable: { voiceKey() != nil || WindowsDoubao.installed() != nil }, toggle: toggle,
+                prepareDictation: { $0() },
                 meter: .init(start: { voiceLevel.start() }, stop: { voiceLevel.stop() }, level: { voiceLevel.level }, configure: { voiceLevel.loudness.apply($0) }), tail: tail,
                 bluetooth: ControllerMicrophone.shared.region, usbMicrophone: { WindowsHandoff.usbMicrophone($0) },
                 helper: .absent(because: "Windows has no audio plug-in: DS Control's USB microphone is fed from this program's own capture"))),

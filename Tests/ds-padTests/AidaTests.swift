@@ -12,6 +12,19 @@ final class AidaTests: XCTestCase {
     private let local = LocalStore()
     override func setUpWithError() throws { folder = try ConfigFixture.directory(); window = FakeAidaWindow() }
 
+    func testOnlyTheConfiguredMacDictationShortcutBorrowsActivation() {
+        let plan = Configuration.KeyPlan(code: 2, flags: [.maskControl, .maskAlternate, .maskShift])
+        func matches(_ parameters: [Int], enabled: Bool = true) -> Bool {
+            MacPagePanel.matchesDictation(plan, shortcuts: ["164": ["enabled": enabled, "value": ["parameters": parameters]]])
+        }
+        XCTAssertTrue(matches([100, 2, 917504]))
+        XCTAssertFalse(matches([100, 2, 917504], enabled: false))
+        XCTAssertFalse(matches([100, 2, 0]))
+        XCTAssertFalse(matches([100, 3, 917504]))
+        XCTAssertFalse(matches([]))
+        XCTAssertFalse(MacPagePanel.matchesDictation(plan, shortcuts: nil))
+    }
+
     private func flow() -> AidaFlow {
         let flow = AidaFlow(folder: folder, port: .init(
             agents: { ["claude", "codex"] },

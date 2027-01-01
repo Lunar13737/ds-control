@@ -25,6 +25,7 @@ package final class PadSession {
         let hid = parts.controller.hid(), output = parts.controller.output, desk = parts.controller.desk(), coordinator = desk.coordinator
         let live = Configuration.live, coils = VoiceCoilHaptics.shared
         if options.app { coordinator.useConfiguration { [unowned desk] in desk.session.configuration } }      // the front app's effective layer
+        coordinator.prepareDictation = parts.voice.prepareDictation
         coordinator.postDictation = parts.voice.toggle
         coordinator.playFeel = { BindingFeel.play($0, action: $1, app: $2) }       // PROFILE-VIEW §18: each function's feel
         coordinator.onPadDrawer = { output.haptics.padDrawer($0) }

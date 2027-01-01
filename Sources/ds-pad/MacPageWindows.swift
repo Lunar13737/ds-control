@@ -274,14 +274,20 @@ final class MacPageOverlay: MacPageWindow {
 /// The user works in it.
 final class MacPagePanel: MacPageWindow, PagePanel, NSWindowDelegate {
     let events: PagePanelEvents
+    private let isAida: Bool
     private var key: KeyPanel { panel as! KeyPanel }
 
     init(_ resources: AppResources, _ spec: PagePanelSpec, _ events: PagePanelEvents) {
         self.events = events
+        isAida = spec.page == "aida.html"
         let frame = NSRect(origin: .zero, size: spec.size)
         card = spec.card.map { Card(frame: frame, $0) }
         super.init(resources, page: spec.page, size: spec.size, panel: KeyPanel(contentRect: frame, styleMask: spec.card == nil ? [.borderless, .nonactivatingPanel] : [.borderless, .nonactivatingPanel, .resizable],
                                                                               backing: .buffered, defer: false), loaded: events.loaded)
+        if isAida {
+            NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: NSApplication.didBecomeActiveNotification, object: NSApp)
+            NotificationCenter.default.addObserver(self, selector: #selector(lostActivation), name: NSApplication.didResignActiveNotification, object: NSApp)
+        }
         key.onCancel = { [weak self] in self?.settled(); events.closing() }
         panel.delegate = self; panel.title = spec.title   // not drawn: VoiceOver reads it
         OverlayLevel.wear(panel, worked: true)
@@ -348,9 +354,60 @@ final class MacPagePanel: MacPageWindow, PagePanel, NSWindowDelegate {
         guard key.takesKeys, panel.isVisible, settling || !panel.isKeyWindow || !OverlayLevel.stands(panel) else { return }
         OverlayLevel.lift(panel, worked: true)
     }
+    // A nonactivating panel can type over another app, but macOS Dictation needs its owner
+    // active. Only borrow activation for the system shortcut, never for an input method.
+    private var previousApp: NSRunningApplication?
+    private var pendingDictation: (() -> Void)?
+    private var activationTimeout: Cancellation?
+
+    // A key nonactivating panel can make NSApp.isActive true while another app is still frontmost.
+    static func prepareDictation(_ send: @escaping () -> Void) {
+        guard let chat = NSApp?.keyWindow?.delegate as? MacPagePanel, chat.isAida,
+              let front = NSWorkspace.shared.frontmostApplication, front != .current,
+              let plan = Desktop.session.configuration.macros["dictation_toggle"]?.onMac,
+              matchesDictation(plan, shortcuts: UserDefaults(suiteName: "com.apple.symbolichotkeys")?.dictionary(forKey: "AppleSymbolicHotKeys"))
+        else { send(); return }
+        guard chat.pendingDictation == nil else { return }
+        chat.previousApp = front
+        chat.pendingDictation = send
+        chat.activationTimeout = AppEngine.loop.schedule(after: 0.5) { [weak chat] in chat?.lostActivation() }
+        NSApp.activate()
+    }
+
+    static func matchesDictation(_ plan: Configuration.KeyPlan, shortcuts: [String: Any]?) -> Bool {
+        // macOS symbolic hot key 164: character, virtual key code, modifier mask.
+        guard let entry = shortcuts?["164"] as? [String: Any], entry["enabled"] as? Bool == true,
+              let value = entry["value"] as? [String: Any], let keys = value["parameters"] as? [Int],
+              keys.count == 3 else { return false }
+        return keys[1] == Int(plan.code) && keys[2] == Int(plan.flags.rawValue)
+    }
+
+    @objc private func becameActive() {
+        guard let send = pendingDictation, NSWorkspace.shared.frontmostApplication == .current else { return }
+        activationTimeout?.cancel()
+        pendingDictation = nil
+        guard key.takesKeys, panel.isVisible else { lostActivation(); return }
+        panel.makeKey()
+        focus()
+        if panel.isKeyWindow { send() }
+    }
+
+    @objc private func lostActivation() {
+        activationTimeout?.cancel()
+        pendingDictation = nil
+        previousApp = nil
+    }
+
+    private func returnActivation() {
+        defer { lostActivation() }
+        guard let app = previousApp, !app.isTerminated, NSWorkspace.shared.frontmostApplication == .current, panel.isKeyWindow else { return }
+        app.activate(options: [])
+    }
+
     /// The keyboard goes back to the app in front when the window that has it is ordered out. This one stays in view, so a window
     /// nobody sees takes the keyboard from it and is ordered out instead.
     func handBack() {
+        returnActivation()
         letGo()
         panel.ignoresMouseEvents = true
         OverlayLevel.leave(panel)
@@ -362,7 +419,7 @@ final class MacPagePanel: MacPageWindow, PagePanel, NSWindowDelegate {
         key.takesKeys = false
         relay.orderOut(nil)
     }
-    override func vanish() { letGo(); super.vanish() }
+    override func vanish() { returnActivation(); letGo(); super.vanish() }
     var focused: Bool { panel.isKeyWindow }
     override func ended() { events.ended() }
 

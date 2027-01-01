@@ -318,6 +318,8 @@ package final class InputCoordinator {
         runner.allowed={ [unowned self] in keyboard.ready};return runner
     }()
     package func testMacro(_ steps:[MacroStep],finished:@escaping (Int?) -> Void) {tester.cancel();tester.trigger("test",steps,finished:finished)}
+    /// A floating input window may need to acquire focus before the first toggle.
+    package var prepareDictation: (@escaping () -> Void) -> Void = { $0() }
     /// R12: posts the dictation key (`macros.dictation`, Fn by default); set at startup.
     package var postDictation:(Bool) throws -> Void = {_ in}
     /// R12: hold-to-talk on a button slot. The runtime starts voice (true) and stops it (false);

@@ -153,6 +153,7 @@ VoiceLevel.shared.onError = { say("🎙 \($0)") }
 VoiceLevel.shared.micNameHint = value(of: "--mic")
 let appParts:AppParts=AppParts(controller:DualSenseHID.parts,voice:.init(
     hold:{try voiceKeyOutput.send($0)},holdable:{Desktop.session.configuration.macros["dictation"]?.mode == .hold},toggle:{try toggleKeyOutput.send($0)},
+    prepareDictation: MacPagePanel.prepareDictation,
     meter:.init(start:{VoiceLevel.shared.start()},stop:{VoiceLevel.shared.stop()},
                 level:{VoiceLevel.shared.running ? VoiceLevel.shared.level:nil},configure:{VoiceLevel.shared.apply($0)}),
     tail:{0},   // the plug-in's 40 ms and a network are within the key's own release delay

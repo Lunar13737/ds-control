@@ -43,6 +43,36 @@ final class InputCoordinatorTests: XCTestCase {
         func frame(_ buttons: Set<DesktopInput.Button>, at now: Double) { coordinator.receive(.init(buttons: buttons), cause: .input, at: now) }
     }
 
+    func testDictationWaitsForFocusAndStopsWithoutRequestingItAgain() {
+        let rig = Rig()
+        var resume: (() -> Void)?, sent: [Bool] = []
+        rig.coordinator.prepareDictation = { resume = $0 }
+        rig.coordinator.postDictation = { sent.append($0) }
+        rig.coordinator.toggleDictation()
+        XCTAssertTrue(sent.isEmpty)
+        XCTAssertFalse(rig.coordinator.stage.toggled)
+        resume?()
+        XCTAssertEqual(sent, [true, false])
+        XCTAssertTrue(rig.coordinator.stage.toggled)
+        resume = nil
+        rig.coordinator.toggleDictation()
+        XCTAssertNil(resume)
+        XCTAssertFalse(rig.coordinator.stage.toggled)
+        XCTAssertEqual(sent, [true, false, true, false])
+    }
+
+    func testBlockedVoiceCannotStartAfterWaitingForFocus() {
+        let rig = Rig()
+        var resume: (() -> Void)?
+        rig.coordinator.prepareDictation = { resume = $0 }
+        rig.coordinator.postDictation = { _ in XCTFail("Unexpected dictation key") }
+        rig.coordinator.toggleDictation()
+        XCTAssertNotNil(resume)
+        rig.coordinator.session.voiceBlocked = true
+        resume?()
+        XCTAssertFalse(rig.coordinator.stage.toggled)
+    }
+
     func testCrossIsTheLeftButtonWhileItIsHeld() {
         let rig = Rig()
         rig.frame([.cross], at: 0.1)

@@ -54,6 +54,7 @@ final class PadRig {
                               coordinator: { coordinator }, pointer: { pointer })
         pad = PadSession(parts: AppParts(controller: controller, voice: .init(
             hold: { [unowned self] in held.append($0) }, holdable: { true }, toggle: { [unowned self] in toggled.append($0) },
+            prepareDictation: { $0() },
             meter: .init(start: { [unowned self] in metering = true }, stop: { [unowned self] in metering = false },
                          level: { [unowned self] in metering ? loudness : nil }, configure: { _ in }), tail: { [unowned self] in tail },
             bluetooth: .none, usbMicrophone: { [unowned self] take in

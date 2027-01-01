@@ -15,9 +15,12 @@ extension InputCoordinator {
     /// The toggle-type dictation: one tap starts, and the next press of any key (or the touchpad) ends it.
     package func toggleDictation() {
         guard session.state.enabled,!session.voiceBlocked else {return}
-        guard stage.toggled || host.canStartDictation() else { return }
-        // One that did not start has nothing for the next press to end.
-        if tapDictationKey() || stage.toggled {stage.toggled.toggle()}
+        if endDictationToggle() { return }
+        guard host.canStartDictation() else { return }
+        prepareDictation { [weak self] in
+            guard let self, session.state.enabled, !session.voiceBlocked, !stage.toggled else { return }
+            stage.toggled = tapDictationKey()
+        }
     }
     /// Design VOICE R16: the note panel taps the toggle key itself, without the "next press ends it" mode, so the
     /// second 录音 press reaches the panel. False when the key could not be sent.

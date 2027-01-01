@@ -71,6 +71,8 @@ package struct VoiceParts {
     package let holdable: () -> Bool
     /// The key that turns dictation on and off, down and up.
     package let toggle: (Bool) throws -> Void
+    /// Deliver the start of dictation once the destination can receive it.
+    package let prepareDictation: (@escaping () -> Void) -> Void
     package let meter: VoiceMeter
     /// How long the controller's sound takes to the dictation program now, in ms: a dictation ends that much after the button.
     package let tail: () -> Int
@@ -80,8 +82,10 @@ package struct VoiceParts {
     package let usbMicrophone: (@escaping ([Float]) -> Void) throws -> Cancellation
     /// The program that carries the controller's sound to every other program.
     package let helper: Part<AudioHelperParts>
-    package init(hold: @escaping (Bool) throws -> Void, holdable: @escaping () -> Bool, toggle: @escaping (Bool) throws -> Void, meter: VoiceMeter, tail: @escaping () -> Int,
+    package init(hold: @escaping (Bool) throws -> Void, holdable: @escaping () -> Bool, toggle: @escaping (Bool) throws -> Void,
+                 prepareDictation: @escaping (@escaping () -> Void) -> Void, meter: VoiceMeter, tail: @escaping () -> Int,
                  bluetooth: BluetoothAudioRegion, usbMicrophone: @escaping (@escaping ([Float]) -> Void) throws -> Cancellation, helper: Part<AudioHelperParts>) {
+        self.prepareDictation = prepareDictation
         self.hold = hold; self.holdable = holdable; self.toggle = toggle; self.meter = meter; self.tail = tail
         self.bluetooth = bluetooth; self.usbMicrophone = usbMicrophone; self.helper = helper
     }
