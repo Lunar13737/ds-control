@@ -10,6 +10,7 @@ import PackageDescription
 // Built on every system. A target moves up here once it builds, and its tests pass, on Windows too; the same names are
 // in scripts/xplat/portable-targets.json (Tests/XPlatRulesTests/PortableTargetsTests.swift keeps the two in step).
 var targets: [Target] = [
+    .target(name: "XboxCore", dependencies: ["PAL"]),
     .target(name: "AHAPConversion", path: "Sources/AHAPConversion"),
     // Opus v1.6.1, portable float build (scripts/vendor-opus.sh): the controller's Bluetooth mic and speaker codec.
     .target(
@@ -78,7 +79,7 @@ var targets: [Target] = [
     .testTarget(name: "DSConfigTests", dependencies: ["DSTesting", "DSConfig", "DSBase", "PAL"], path: "Tests/DSConfigTests", exclude: ["Fixtures"]),
     // AC-CLI: `dsctl`, the Agents' command line (embedded in DS Control.app by scripts/package-app.sh). It asks the
     // running App over a local socket (PlatformHost's LocalSocketClient), or answers read-only commands from the file itself.
-    .executableTarget(name: "dsctl", dependencies: ["DSConfig", "WebWire", "DSBase", "PAL", "PlatformHost"], path: "Sources/dsctl"),
+    .executableTarget(name: "dsctl", dependencies: ["XboxCore", "DSConfig", "WebWire", "DSBase", "PAL", "PlatformHost"], path: "Sources/dsctl"),
     // XP-114: dsctl's and the browser host's tests: the built programs with no App, or with a stand-in App on the
     // local channel.
     .testTarget(name: "dsctlTests", dependencies: ["DSConfig", "dsctl", "ds-control-web-host", "DSBase", "PAL", "PlatformHost", "WebWire"], path: "Tests/dsctlTests"),
@@ -92,6 +93,9 @@ let ahapTestsOnTheApp = ["AHAPCommandTests.swift", "AHAPConverterTests.swift", "
 #if os(macOS)
 // Not portable yet (P1 moves these up one by one), and what stays on macOS.
 targets += [
+    .target(name: "PlatformXboxMac", dependencies: ["PAL"]),
+    .target(name: "XboxDesk", dependencies: ["XboxCore", "PlatformXboxMac", "PAL"], exclude: ["HUD.json", "Assistant.json", "Overlays.json"]),
+    .testTarget(name: "XboxTests", dependencies: ["XboxCore", "PlatformXboxMac", "PAL", "XboxDesk"]),
     .testTarget(name: "AHAPConversionTests", dependencies: ["AHAPConversion", "ds-pad"], path: "Tests/AHAPConversionTests"),
     // dsctl's packaging tests lay the program out the way scripts/package-app.sh does (an .app's folders, a shell
     // script standing in for it): macOS only. The rest of dsctl's tests are portable (XP-114).
@@ -112,7 +116,7 @@ targets += [
     // 手柄办公控制:按住说话(豆包)+ 灯条随人声 + 鼠标 / 滚动 / 回车 / 切窗口
     .executableTarget(
         name: "ds-pad",
-        dependencies: ["DSConfig", "VoiceCoil", "PadAudioShared", "PadCodec", "WebWire", "AHAPConversion",   // CFG-HAPTIC: AHAP cue layers (maintainer 2026-11-24)
+        dependencies: ["XboxDesk", "PlatformXboxMac", "DSConfig", "VoiceCoil", "PadAudioShared", "PadCodec", "WebWire", "AHAPConversion",   // CFG-HAPTIC: AHAP cue layers (maintainer 2026-11-24)
                        "DSBase", "DSProtocol", "PAL", "DSRuntime", "PlatformMac", "PlatformHost", "HandoffProtocol", "PickCore", "DSAudio", "DSApp"],   // XP-102; PlatformHost XP-109; XP-115; XP-113; XP-110
         path: "Sources/ds-pad"
     ),
@@ -129,7 +133,7 @@ targets += [
         name: "ds-padTests",
         dependencies: ["ds-pad", "DSConfig", "VoiceCoil", "PadCodec", "COpus", "WebWire", "ds-control-web-host", "PALTesting", "DSTesting",
                        "PAL", "PlatformMac"],   // XP-113: AXFake and MacAXVocabularyTests name the vocabulary and its Mac table
-        path: "Tests/ds-padTests"
+        path: "Tests/ds-padTests", exclude: ["Fixtures"]
     ),
 ]
 #else

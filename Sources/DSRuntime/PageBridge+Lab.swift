@@ -12,8 +12,9 @@ extension PageBridge {
             guard let on = request.payload["on"] as? Bool else { request.fail("INVALID_MESSAGE", L10n.t("app.bridge.switch.error")); return }
             if !on { Lab.shared.stop(); request.finish(true, ["capturing": false]); return }
             let effect = request.payload["effect"] as? String ?? "bow"
-            guard Lab.shared.start(effect: effect, touch: request.payload["touch"] as? Bool ?? false) else { request.fail("INVALID_MESSAGE", L10n.t("app.bridge.lab.unknownFeel.error")); return }
-            request.finish(true, ["capturing": true, "effects": Lab.effects.keys.sorted()])
+            let xbox = request.bridge.runtime.xboxActive
+            guard Lab.shared.start(effect: effect, touch: request.payload["touch"] as? Bool ?? false, xbox: xbox) else { request.fail("INVALID_MESSAGE", L10n.t("app.bridge.lab.unknownFeel.error")); return }
+            request.finish(true, ["capturing": true, "effects": xbox ? [] : Lab.effects.keys.sorted()])
         },
         "labRead": .init([]) { request in request.finish(true, Lab.shared.read()) },
         /// `gain` (0…1.5, default 1) scales the cue: a dice hit sounds as hard as it was. LAB-DICE, for the two hit

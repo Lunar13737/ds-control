@@ -15,6 +15,8 @@ package final class PadRequests {
     private let edit: (Bool) -> Void
     private let claim: (Set<PadClaim>) -> Void
     private let trigger: (Bool) -> Void
+    /// A paused controller may still navigate the page. Only an existing dictation may end.
+    package var canStartDictation: () -> Bool = { true }
     private(set) var dictating = false { didSet { MicrophoneNeed.shared.set(.pad, dictating) } }   // MIC-GATE
     /// The main window's page handles the navigation events (`padReady`). Until it says so, the window never takes
     /// the controller: a page without them would leave it with nothing to do. Forgotten when the page reloads.
@@ -54,6 +56,7 @@ package final class PadRequests {
             trigger(r2 == "drawer")
         case "padText":
             guard let action = payload["action"] as? String, ["begin", "end"].contains(action) else { return L10n.t("app.padMode.textAction.error") }
+            if action == "begin", !canStartDictation() { return L10n.t("xbox.grant.wait.text") }
             if (action == "begin") != dictating, dictation() { dictating.toggle() }
         default: return L10n.t("app.appBridge.unknownType.error")
         }

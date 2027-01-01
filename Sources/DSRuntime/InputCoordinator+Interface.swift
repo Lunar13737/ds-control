@@ -81,13 +81,13 @@ extension InputCoordinator {
         input.buttons.subtract(padClaimHeld)
         if let physical=input.physicalButtons {input.physicalButtons=physical.subtracting(padClaimHeld)}
     }
-    package func padWanted(_ now:Double)->PadSurface? {
+    package func padWanted(_ now:Double, preview:Bool = false)->PadSurface? {
         guard let surface=padSurface() else {padNative=nil;return nil}
         if let native=padNative {
             if native == surface {return nil}
             padNative=nil
         }
-        guard session.state.enabled,!session.voiceBlocked else {return nil}
+        guard preview || session.state.enabled,!session.voiceBlocked else {return nil}
         return surface
     }
     package func hidePadHeld(_ input:inout DesktopInput.Snapshot) {
@@ -100,11 +100,11 @@ extension InputCoordinator {
         if padHiddenSticks.left {input.leftX=0;input.leftY=0}
         if padHiddenSticks.right {input.rightX=0;input.rightY=0}
     }
-    package func translate(_ samples:[DesktopInput.Snapshot],at now:Double) {
+    package func translate(_ samples:[DesktopInput.Snapshot],at now:Double, map:PadTranslator.Map? = nil) {
         guard let surface=pad else {return}
         // A pending R1 is still the page's (its short press is a tab); the switcher once up is not.
         let handedOver=session.selecting || session.interacting || session.layer == .macro
-        translator.map=PadTranslator.Map(configuration)
+        translator.map=map ?? PadTranslator.Map(configuration)
         translator.sticksClaimed=host.sticksClaimed()
         translator.r2Drawer=padDrawer
         for var input in samples {

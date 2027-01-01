@@ -88,6 +88,9 @@ package struct MemoTidyAgents {
     package var skillState: (String) -> String?
     /// The bundle's `dsctl`, nil when there is none (`swift run`).
     package var dsctl: String?
+    /// Only a side-by-side Mac build supplies this. It never grants access to
+    /// a shared Skill or makes an automatic memo job eligible.
+    package var localAidaSkill: LocalAidaSkill?
     /// Agents whose own sandbox keeps their commands from reaching this App here.
     package var closed: Set<String> = []
     /// Agents DS Control cannot start on this system yet.
@@ -190,16 +193,24 @@ package struct MemoTidyAgents {
         return [AgentPrograms.place: own]
     }
     /// Whether it can tidy here, why not (`noDsctl`, `system`, `noCommand`, `sandbox`, `noSkill`, `noPlan`, `signIn`), and its model/effort options.
-    package func availability(_ id: String) -> CLIMemoTidyAgent {
+    package func availability(_ id: String) -> CLIMemoTidyAgent { availability(id, use: .tidy) }
+    private enum Use { case tidy, guide, aida }
+    private func availability(_ id: String, use: Use) -> CLIMemoTidyAgent {
         let meta = metadata(for: id)
         guard let agent = Self.known.first(where: { $0.id == id }) else {
             return .init(id: id, available: false, reason: "noCommand", models: meta.models, efforts: meta.efforts, modelsWarning: meta.warning)
         }
-        if dsctl == nil { return .init(id: id, available: false, reason: "noDsctl", models: meta.models, efforts: meta.efforts, modelsWarning: meta.warning) }
+        guard let dsctl else { return .init(id: id, available: false, reason: "noDsctl", models: meta.models, efforts: meta.efforts, modelsWarning: meta.warning) }
         if elsewhere.contains(id) { return .init(id: id, available: false, reason: "system", models: meta.models, efforts: meta.efforts, modelsWarning: meta.warning) }
         if path(id) == nil { return .init(id: id, available: false, reason: "noCommand", models: meta.models, efforts: meta.efforts, modelsWarning: meta.warning) }
         if closed.contains(id) { return .init(id: id, available: false, reason: "sandbox", models: meta.models, efforts: meta.efforts, modelsWarning: meta.warning) }
-        if skillState(agent.skill) != ToolSkill.State.installed.rawValue {
+        let ready: Bool
+        if use != .tidy, let localAidaSkill {
+            ready = id == "codex" && localAidaSkill.binding(for: dsctl, prepare: use == .aida) != nil
+        } else {
+            ready = skillState(agent.skill) == ToolSkill.State.installed.rawValue
+        }
+        if !ready {
             return .init(id: id, available: false, reason: "noSkill", models: meta.models, efforts: meta.efforts, modelsWarning: meta.warning)
         }
         if let reason = AgentPrograms.missingAccount(id, home: home) {
@@ -208,6 +219,8 @@ package struct MemoTidyAgents {
         return .init(id: id, available: true, models: meta.models, efforts: meta.efforts, modelsWarning: meta.warning)
     }
     package var all: [CLIMemoTidyAgent] { Self.known.map { availability($0.id) } }
+    package var aidaAgents: [CLIMemoTidyAgent] { Self.known.map { availability($0.id, use: .aida) } }
+    package var guideAgentIDs: [String] { Self.known.filter { availability($0.id, use: .guide).available }.map(\.id) }
 
     /// How the App starts `id` on a prompt: the shell, its words, what is added to its environment.
     package func launch(_ id: String, prompt: String, model: String? = nil, effort: String? = nil,

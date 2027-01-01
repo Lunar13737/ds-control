@@ -13,6 +13,8 @@ export interface LabContext {
 export interface LabExperiment {
   id: string
   label: string
+  /** Requires a genuine motion report; sticks cannot stand in for one. */
+  requiresMotion?: boolean
   /** Smaller first. */
   order: number
   /** Its page is a `SceneLayout` (the scene on the slab from the left, one side column): the lab puts the slab there. */

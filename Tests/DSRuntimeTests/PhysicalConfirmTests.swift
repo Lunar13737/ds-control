@@ -5,9 +5,8 @@ import XCTest
 @testable import DSRuntime
 @testable import DSTesting
 
-/// PICK-GUARD 证据. Every sample here is CONSTRUCTED (`PhysicalConfirmSupport.swift`): no recordings from a controller
-/// exist yet. `testRecordedFixturesConfirm` runs the maintainer's recordings once they are in
-/// `Fixtures/physical-confirm/` and skips until then.
+/// Constructed samples use PhysicalConfirmSupport. Replay the original controller recordings
+/// even after the tests have moved from ds-padTests to DSRuntimeTests.
 final class PhysicalConfirmTests: XCTestCase {
     typealias Confirm = PhysicalConfirm
     /// The default targets [2, 6] are 90° (right) for the left stick and 270° (left) for the right stick.
@@ -69,9 +68,15 @@ final class PhysicalConfirmTests: XCTestCase {
     }
 
     func testRecordedFixturesConfirm() throws {
-        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/physical-confirm")
-        let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
-            .filter { $0.pathExtension == "json" }
+        let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let original = here.deletingLastPathComponent().appendingPathComponent("ds-padTests")
+        var files = [URL]()
+        for root in [here, original] {
+            let folder = root.appendingPathComponent("Fixtures/physical-confirm")
+            guard FileManager.default.fileExists(atPath: folder.path) else { continue }
+            files += try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+                .filter { $0.pathExtension == "json" }
+        }
         guard !files.isEmpty else { throw XCTSkip("还没有真机录制：Fixtures/physical-confirm/ 为空") }
         for file in files {
             let fixture = try JSONDecoder().decode(RecordedConfirm.self, from: Data(contentsOf: file))

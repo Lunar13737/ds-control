@@ -1,15 +1,39 @@
 import { padClaims, padKeys, type BridgeError, type NativeEvent, type PadEvent } from './contracts'
 import { t } from './i18n'
+import { controllerButtons, controllerFamilies, controllerSticks, controllerTriggers, type ControllerFrame } from './contracts/bridge.generated'
 
 declare global {
   interface Window {
     /** WebView2 has one way out of the page; the channel says which handler it is for (WindowsAppWindow.swift). */
     chrome?: { webview?: { postMessage: (message: unknown) => void } }
-    webkit?: { messageHandlers?: { dsControl?: { postMessage: (message: unknown) => void }; dsControlLifecycle?: { postMessage: (message: unknown) => void } } }
+    webkit?: { messageHandlers?: { dsXbox?: { postMessage: (message: string) => void }; xbox?: { postMessage: (message: unknown) => void }; dsControl?: { postMessage: (message: unknown) => void }; dsControlLifecycle?: { postMessage: (message: unknown) => void } } }
     readonly __dsControlPageID?: string
+    __dsXboxFirstVisit?: boolean
+    __dsXboxDiagnostics?: boolean
+    __dsXboxChapters?: boolean
     __dsControl?: { receive: (message: unknown) => void; activity: (active: boolean, generation: number, pageID: string) => { pageID: string; generation: number; active: boolean; applied: boolean } }
   }
 }
+/** Main-window controls are intentionally distinct from the optional layout's channel. */
+export function xboxControl(command: 'open' | 'pause' | 'resume' | 'quickStartSeen' | 'desktop' | 'testGrips' |
+    'family:auto' | 'family:xbox' | 'family:dualsense' | `plan:${string}`): void {
+  if (typeof window === 'undefined') return
+  const channel = window.webkit?.messageHandlers?.dsXbox
+  if (channel) channel.postMessage(command)
+  else if (import.meta.env.DEV) window.dispatchEvent(new CustomEvent('ds-xbox-preview', { detail: command }))
+}
+
+/** Opt-in local build only. Never report actual button names or values. */
+export function xboxMilestone(event: 'layoutXbox' | 'layoutSony' | 'guideOpen' | 'guideClosed' | 'modelSeen' | 'modelInput') {
+  if (typeof window !== 'undefined' && window.__dsXboxDiagnostics) window.webkit?.messageHandlers?.dsXbox?.postMessage(event)
+}
+
+/** Only the Xbox panel owns this channel. Never forward to the main window's bridge. */
+export function xboxPost(action: string, value?: string): void {
+  if (typeof window === 'undefined') return
+  window.webkit?.messageHandlers?.xbox?.postMessage(value === undefined ? { action } : { action, value })
+}
+
 export class NativeError extends Error implements BridgeError {
   constructor(public code: string, message: string, public fields: BridgeError['fields'] = []) { super(message) }
 }
@@ -20,6 +44,19 @@ const status = (value: unknown): boolean => object(value) && object(value.config
 const live = (value: unknown): boolean => object(value) && typeof value.sequence === 'number' && Array.isArray(value.buttons) && value.buttons.every(button => typeof button === 'string') && object(value.triggers) && object(value.sticks) && ['left', 'right'].every(side => object(value.sticks) && object(value.sticks[side]) && ['x', 'y'].every(axis => typeof (value.sticks as Record<string, Record<string, unknown>>)[side][axis] === 'number'))
 const bool = (value: unknown): value is boolean => typeof value === 'boolean'
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+/** Validate the paired session and input before displaying a live frame. */
+export function isControllerFrame(value: unknown): value is ControllerFrame {
+  if (!object(value)) return false
+  const { controller, liveInput } = value
+  if (!object(controller) || !object(liveInput)) return false
+  const inRange = (axis: unknown, min: number) => finite(axis) && axis >= min && axis <= 1
+  return controllerFamilies.some(family => family === controller.family)
+    && typeof controller.session === 'string' && typeof controller.link === 'string' && typeof controller.state === 'string'
+    && Array.isArray(liveInput.buttons) && liveInput.buttons.every(button => controllerButtons.some(known => known === button))
+    && controllerSticks.every(axis => inRange(liveInput[axis], -1))
+    && controllerTriggers.every(axis => inRange(liveInput[axis], 0))
+}
+
 const exact = (value: unknown, keys: string[]): value is Record<string, unknown> =>
   object(value) && Object.keys(value).length === keys.length && keys.every(key => key in value)
 /** Spec §7.1, field by field; anything else is dropped. */

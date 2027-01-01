@@ -2,6 +2,8 @@ import { Fragment } from 'react'
 import { slotInput } from '../../contracts'
 import { inputSymbol, keySymbol, mouseSymbols, slotSymbol, type SymbolInfo } from './registry'
 import { t } from '../../i18n'
+import { useXbox } from '../../core/controllerFamily'
+import { PadKey } from './KeyGlyph'
 
 /**
  * REFIT: a preset icon (public/input-icons) drawn as a mask in the text's colour. The files are white shapes; as
@@ -15,13 +17,16 @@ function SymbolIcon({ icon }: { icon: string }) {
 export function SymbolLabel({ symbol, large = false }: { symbol: SymbolInfo; large?: boolean }) {
   return <span className={`input-symbol${large ? ' input-symbol-large' : ''}`} title={symbol.alias ? `${symbol.label} · ${symbol.alias}` : symbol.label}>
     {symbol.icon && <SymbolIcon icon={symbol.icon} />}
+    {symbol.pad && <span aria-hidden="true"><PadKey id={symbol.pad} /></span>}
     <span>{symbol.label}</span>
   </span>
 }
 export function InputLabel({ id, large = false }: { id: string; large?: boolean }) {
+  useXbox()
   return <SymbolLabel symbol={inputSymbol(id)} large={large} />
 }
 export function SlotLabel({ id, label, group }: { id: string; label: string; group: 'base' | 'macro' }) {
+  useXbox()
   const known = Object.hasOwn(slotInput, id)
   return <span className="input-chord" title={group === 'macro' ? t('combo.l1.hint') : undefined}>
     {group === 'macro' && <><InputLabel id="leftShoulder" /><span aria-hidden="true">+</span><span className="sr-only">{t('combo.and.label')}</span></>}

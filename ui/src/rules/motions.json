@@ -1,5 +1,7 @@
 {
   "css": {
+    "ui/src/blocks/xbox-scene.css|.b-xbox-scene .xbox-key": { "event": "Xbox 按键按下和松开", "how": "例外", "why": "反映实时输入。Xbox 不支持音圈，不能用 Sony 输出。" },
+    "ui/src/blocks/xbox-scene.css|.b-xbox-scene .xbox-motion": { "event": "Xbox 摇杆和扳机位移", "how": "例外", "why": "反映实时输入。Xbox 不支持音圈，不能用 Sony 输出。" },
     "ui/src/components/controller-figure.css|.controller-figure-drawing": { "event": "方案页：没改过键的方案，手柄淡下去", "how": "伴随", "cue": "select（换方案时焦点移动）" },
     "ui/src/blocks/blocks.css|.b-opt-meter::before": { "event": "选项行的量条随值变", "how": "引擎", "cue": "detent" },
     "ui/src/blocks/blocks.css|.b-confirm-dot": { "event": "物理确认：摇杆到位，点亮", "how": "原生", "cue": "confirm-hold-1…3" },

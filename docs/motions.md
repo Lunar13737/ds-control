@@ -4,6 +4,8 @@
 
 | 在哪 | 事件 | 谁出声 | 音圈提示 |
 |---|---|---|---|
+| `blocks/xbox-scene.css` `.b-xbox-scene .xbox-key` | Xbox 按键按下和松开 | 例外 | — 反映实时输入。Xbox 不支持音圈，不能用 Sony 输出。 |
+| `blocks/xbox-scene.css` `.b-xbox-scene .xbox-motion` | Xbox 摇杆和扳机位移 | 例外 | — 反映实时输入。Xbox 不支持音圈，不能用 Sony 输出。 |
 | `components/controller-figure.css` `.controller-figure-drawing` | 方案页：没改过键的方案，手柄淡下去 | 伴随 | select（换方案时焦点移动） |
 | `blocks/blocks.css` `.b-opt-meter::before` | 选项行的量条随值变 | 引擎 | detent |
 | `blocks/blocks.css` `.b-confirm-dot` | 物理确认：摇杆到位，点亮 | 原生 | confirm-hold-1…3 |

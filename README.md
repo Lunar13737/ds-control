@@ -432,6 +432,11 @@ The setup guide written for Agents: [docs/agent-setup.md](docs/agent-setup.md). 
 
 ## What works where
 
+The macOS build from this branch also supports the [Xbox Series X|S controller](docs/xbox-local.md) over Bluetooth and USB.
+Use the controller selector in the top right or open Quick start for individual lessons.
+Under Keys → Controller, select Basic to preview additional bindings and loadout items.
+The table below describes DualSense and DualSense Edge.
+
 | | macOS | Windows |
 | --- | --- | --- |
 | Buttons, pointer, Loadout, themes | ✓ | ✓ |
@@ -474,7 +479,10 @@ Yes. Neither downloading nor using it needs an account. Only turning a Snap Memo
 <summary><b>Do other controllers work?</b></summary>
 <br>
 
-No, only the DualSense and the DualSense Edge. The touchpad, the resistance in the triggers and the fine haptics exist only on this controller.
+On macOS, the tested Xbox Series X|S model supports desktop control and grip rumble.
+Hold View to use the Mac's dictation shortcut. Press View + Menu to stop.
+The Xbox layout omits touchpad gestures, adaptive resistance, the light bar and the controller microphone.
+See [supported devices and controls](docs/xbox-local.md).
 
 </details>
 

@@ -46,6 +46,7 @@ package final class DesktopFeedback {
     package func resumed() {
         guard let connection else { return }
         state = connection.desktopEnabled ? desk.session.state : .init(enabled: false, sticksEnabled: true, layer: .disabled)
+        guard connection.device?.isXbox != true else { return }
         if Configuration.live.haptics.enabled, connection.device?.transport == .usb { VoiceCoilHaptics.shared.prepareOutput() }
         listen(false)
         loop(connection)
@@ -78,7 +79,7 @@ package final class DesktopFeedback {
         }
     }
     package func show() {
-        guard let connection else { return }
+        guard let connection, connection.device?.isXbox != true else { return }
         let settings = Configuration.live.light, now = AppEngine.clock.now
         // Cancelling can come before `handle`: the session's state now, while `state` stays what was last announced.
         light.update(connection.accepting && connection.desktopEnabled ? desk.session.state : state, at: now)
@@ -135,8 +136,10 @@ package final class DesktopFeedback {
             }
         }
         guard changed else { return }
-        light.update(state, transition: hint, at: AppEngine.clock.now)
-        show()                                          // switching off shows at once, before the next turn of the loop
+        if connection.device?.isXbox != true {
+            light.update(state, transition: hint, at: AppEngine.clock.now)
+            show()                                      // switching off shows at once, before the next turn of the loop
+        }
         if previous.enabled != state.enabled {
             output.haptics.setEnabled(state.enabled)
             if !state.enabled { testing = false; connection.stopVoice() }
@@ -162,6 +165,7 @@ package final class DesktopFeedback {
     private func stopMeter() { parts.voice.meter.stop(); connection?.capture.listen(nil) }
     /// The microphone is open. Over Bluetooth it is the controller's own, and what it hears is not recorded twice.
     package func voiceCaptureStarted() {
+        guard connection?.device?.isXbox != true else { return }
         let light = Configuration.live.light
         guard light.reactive, light.enabled else { return }
         guard let connection, connection.device?.transport.viaPlugin == true else { parts.voice.meter.start(); return }

@@ -17,3 +17,8 @@
   mask: center / contain no-repeat; -webkit-mask: center / contain no-repeat; }
 .keycaps .padicon { vertical-align: 0; }
 .keycaps:has(.padicon) { gap: 0; vertical-align: -7px; }
+
+/* The Xbox outlines fit the same footprint as a preset mask. */
+.padicon[data-xbox] { background: none; }
+.padicon[data-xbox] svg { display: block; width: 100%; height: 100%; stroke: currentColor; fill: none;
+  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }

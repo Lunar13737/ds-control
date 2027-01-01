@@ -1,3 +1,4 @@
+import type { ControllerDescriptor } from './bridge.generated'
 import { t } from '../i18n'
 // CFG-CORE · 输入: the controller's inputs, their names, and the live input stream.
 export const controllerInputIds = [
@@ -33,25 +34,25 @@ export const controllerInputIds = [
 export type ControllerInputId = (typeof controllerInputIds)[number]
 
 export const inputDisplayNames: Record<ControllerInputId, string> = {
-  buttonA: t('input.buttonA.name'),
-  buttonB: t('input.buttonB.name'),
-  buttonX: t('input.buttonX.name'),
-  buttonY: t('input.buttonY.name'),
+  get buttonA() { return t('input.buttonA.name') },
+  get buttonB() { return t('input.buttonB.name') },
+  get buttonX() { return t('input.buttonX.name') },
+  get buttonY() { return t('input.buttonY.name') },
   dpadUp: t('input.dpadUp.name'),
   dpadDown: t('input.dpadDown.name'),
   dpadLeft: t('input.dpadLeft.name'),
   dpadRight: t('input.dpadRight.name'),
-  leftShoulder: 'L1',
-  rightShoulder: 'R1',
-  leftTrigger: 'L2',
-  rightTrigger: 'R2',
-  leftStickClick: t('input.leftStickClick.name'),
-  rightStickClick: t('input.rightStickClick.name'),
-  menu: 'Options',
-  view: 'Create',
-  share: 'Share (legacy)',
-  home: 'PS',
-  touchpad: t('input.touchpad.name'),
+  get leftShoulder() { return t('keycap.pad.l1.name') },
+  get rightShoulder() { return t('keycap.pad.r1.name') },
+  get leftTrigger() { return t('keycap.pad.l2.name') },
+  get rightTrigger() { return t('keycap.pad.r2.name') },
+  get leftStickClick() { return t('input.leftStickClick.name') },
+  get rightStickClick() { return t('input.rightStickClick.name') },
+  get menu() { return t('keycap.pad.options.name') },
+  get view() { return t('keycap.pad.create.name') },
+  get share() { return t('keycap.pad.create.name') },
+  get home() { return t('keycap.pad.ps.name') },
+  get touchpad() { return t('input.touchpad.name') },
   leftStickUp: t('input.leftStickUp.name'),
   leftStickDown: t('input.leftStickDown.name'),
   leftStickLeft: t('input.leftStickLeft.name'),
@@ -63,6 +64,7 @@ export const inputDisplayNames: Record<ControllerInputId, string> = {
 }
 
 export interface LiveInput {
+  controller?: ControllerDescriptor
   sequence: number; sampledAt: number; buttons: string[]
   sticks: { left: { x: number; y: number }; right: { x: number; y: number } }
   triggers: { l2: number; r2: number }

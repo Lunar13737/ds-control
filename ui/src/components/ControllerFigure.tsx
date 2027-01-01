@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { controllerInputIds, type ControllerInputId } from '../contracts'
 import type { DSControlModel } from '../hooks/useDSControl'
+import { useXbox } from '../core/controllerFamily'
 import { physicalInput } from '../core/controllerSurfaces'
 import { leaderLines, pictureSpan, placeCallouts, untangle, type Anchor, type Box, type FigureColumns, type Leader } from '../core/callouts'
 import { DualSenseScene, type PartBoxes } from './DualSenseScene'
@@ -63,7 +64,8 @@ export function ControllerFigure({ model, label, lit, callouts, columns, faded }
 
   const leftX = columns.side + 4, rightX = size.width - columns.side - 4
   // Each side's callouts by their key's height on the picture (before the model has loaded: in reading order).
-  const layoutKey = `${callouts.map(callout => callout.id).join(' ')}|${size.width}x${size.height}|${columns.side}`
+  const xbox = useXbox()
+  const layoutKey = `${xbox}|${callouts.map(callout => callout.id).join(' ')}|${size.width}x${size.height}|${columns.side}`
   useLayoutEffect(() => {
     wantFrame.current = true
     if (lastBoxes.current) setFrame(new Map(lastBoxes.current))
@@ -101,7 +103,7 @@ export function ControllerFigure({ model, label, lit, callouts, columns, faded }
     <div ref={stage} className="controller-figure-stage">
       <div className="controller-figure-drawing" style={{ left: drawing[0], width: drawing[2] }}>
         <DualSenseScene still selectedInput={pointed} activeValuesRef={model.activeValuesRef} subscribeActiveValues={model.subscribeActiveValues}
-          attitudeRef={model.appearance.follow ? model.attitudeRef : undefined}
+          attitudeRef={!xbox && model.appearance.follow ? model.attitudeRef : undefined}
           availableInputs={controllerInputIds} mappedInputs={lit} shellColor={model.appearance.shell}
           onSelect={nothing} onDeselect={nothing} onHover={setOnKey} onLayout={next => {
             lastBoxes.current = next; boxesListener.current?.(next)

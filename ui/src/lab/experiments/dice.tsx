@@ -17,6 +17,8 @@ import { FINGER, kinds, solidsOf, type Kind } from '../dice/shapes'
 import { createDiceView, type DiceView } from '../dice/view'
 import type { LabContext, LabExperiment } from '../registry'
 import { FullButton, useStageHost } from '../full'
+import { useXbox } from '../../core/controllerFamily'
+import { XboxDice } from '../xbox'
 import { t } from '../../i18n'
 
 /** At most one hit cue of each kind this often (seconds); the hardest hit in between is the one that sounds. */
@@ -47,6 +49,7 @@ const ROLL_ABOVE = 0.04, KEPT = 200
 
 function Dice({ active, full, setFull, folded }: LabContext) {
   const client = useBridge()
+  const xbox = useXbox()
   const { host, frame } = useStageHost()
   const view = useRef<DiceView | null>(null)
   const world = useRef<DiceWorld | null>(null)
@@ -106,6 +109,7 @@ function Dice({ active, full, setFull, folded }: LabContext) {
   useEffect(() => {
     if (!active) return
     const sim = world.current!
+    const sticks = new XboxDice()
     let frame = 0, busy = false, stopped = false, then = performance.now(), rolling = false, counted = false, silent = 0
     const drives: Drive[] = []
     let floatHeld = false
@@ -114,28 +118,42 @@ function Dice({ active, full, setFull, folded }: LabContext) {
     const releaseInputs = () => {
       floatHeld = false
       touched = null
+      sticks.reset()
+      lastAccel.current = null
+      setConnected(false)
       drives.length = 0
       drives.push(REST)
     }
     const due = { wall: 0, body: 0, roll: 0 }, pending: Partial<Record<Impact['kind'], Impact>> = {}
-    // The touchpad is a finger in the box while this page shows: it moves no pointer.
-    void request('labCapture', { on: true, effect: 'off', touch: true }).catch(() => undefined)
+    // Xbox captures the sticks only. No touchpad ownership or IMU required.
+    const capture = () => request('labCapture', { on: true, effect: 'off', touch: !xbox })
+    void capture().catch(() => undefined)
     const read = async () => {
       busy = true
       try {
         const result = await request('labRead', {})
         if (stopped) return
-        if (!result.capturing) { releaseInputs(); await request('labCapture', { on: true, effect: 'off', touch: true }); return }
+        if (!result.capturing) { releaseInputs(); await capture(); return }
         if (result.transport === null) { releaseInputs(); return }
         for (const row of result.samples) {
           if (!row.every(Number.isFinite)) continue
-          lastAccel.current = new Vector3(row[4], row[5], row[6])
+          silent = 0
           const trigger = Math.min(row[15] ?? 0, row[7])
           floatHeld = trigger >= (floatHeld ? TRIGGER_RELEASE : TRIGGER_PRESS)
+          if (xbox) {
+            const { toss, nudge } = sticks.step(row, floatHeld)
+            if (toss) { sim.toss(); emit('dice-throw') }
+            touched = nudge ? { x: nudge.x * REACH.x, y: nudge.y * REACH.y } : null
+            // The box stays level and stationary. Drive the existing rigid-body
+            // simulation by its toss, gravity and finger controls directly.
+            drives.push({ ...REST, floatHeld })
+            continue
+          }
+          lastAccel.current = new Vector3(row[4], row[5], row[6])
           drives.push({ accel: lastAccel.current.clone().applyQuaternion(level.current), gyro: new Vector3(row[1], row[2], row[3]).applyQuaternion(level.current), floatHeld })
           touched = row[14] ? { x: (row[12] ?? 0) * REACH.x, y: (row[13] ?? 0) * REACH.y } : null
         }
-        if (result.samples.length) { silent = 0; setConnected(true) }
+        if (lastAccel.current) setConnected(true)
       } catch { /* the window is hidden or the App is busy: try again next frame */ } finally { busy = false }
     }
     const loop = () => {
@@ -143,7 +161,7 @@ function Dice({ active, full, setFull, folded }: LabContext) {
       const now = performance.now(), dt = Math.min(0.05, (now - then) / 1000)
       then = now
       silent += dt
-      if (silent > 1 && lastAccel.current) { lastAccel.current = null; releaseInputs(); setConnected(false) }
+      if (xbox ? silent > 0.25 || !client.isActive : silent > 1 && lastAccel.current) { releaseInputs(); silent = 0 }
       sim.touch(touched ?? mouse.current)
       const wasFloating = sim.gravity === 0
       sim.advance(dt, drives.splice(0))
@@ -193,8 +211,8 @@ function Dice({ active, full, setFull, folded }: LabContext) {
       if (!busy && client.isActive) void read()
     }
     loop()
-    return () => { stopped = true; sim.releaseFloat(); cancelAnimationFrame(frame); void request('labCapture', { on: false }).catch(() => undefined) }
-  }, [client, active]) // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { stopped = true; sim.releaseFloat(); sim.touch(null); cancelAnimationFrame(frame); void request('labCapture', { on: false }).catch(() => undefined) }
+  }, [client, active, xbox]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const setLevel = (on: boolean) => {
     if (on && lastAccel.current) level.current.setFromUnitVectors(lastAccel.current.clone().normalize(), UP)
@@ -231,7 +249,7 @@ function Dice({ active, full, setFull, folded }: LabContext) {
   // The page stays under the full screen (its frame empty meanwhile), so 退出全屏 comes back to its 全屏.
   // TASTE-701: how to throw is the box's help (Options on it, or its ?), not lines on it.
   const arena = (into?: (node: HTMLDivElement | null) => void) => (
-      <HelpArea topic={{ title: t('lab.dice.name'), paragraphs: [{ text: t('lab.dice.hint') }, { text: t('lab.dice.float.hint') }] }}><div className="lab-canvas" data-arena="dice" data-wide="" ref={into}
+      <HelpArea topic={{ title: t('lab.dice.name'), paragraphs: [{ text: t(xbox ? 'xbox.lab.dice.hint' : 'lab.dice.hint') }, { text: t(xbox ? 'xbox.lab.dice.float.hint' : 'lab.dice.float.hint') }] }}><div className="lab-canvas" data-arena="dice" data-wide="" ref={into}
         onPointerDown={event => { if (event.button === 0) { event.currentTarget.setPointerCapture(event.pointerId); mouse.current = view.current?.locate(event.clientX, event.clientY) ?? null } }}
         onPointerMove={event => { if (mouse.current) mouse.current = view.current?.locate(event.clientX, event.clientY) ?? mouse.current }}
         onPointerUp={() => { mouse.current = null }} onPointerCancel={() => { mouse.current = null }}>
@@ -278,9 +296,9 @@ function Dice({ active, full, setFull, folded }: LabContext) {
             {boxes.map(value => <option key={value} value={value}>{t.of('lab.dice.box', `${value}.name`)}</option>)}
           </Select>
         </Row>
-        <Row title={t('lab.dice.level.label')} hint={connected ? undefined : t('lab.air.waiting.status')}>
+        {!xbox && <Row title={t('lab.dice.level.label')} hint={connected ? undefined : t('lab.air.waiting.status')}>
           <Switch label={t('lab.dice.level.label')} checked={levelled} disabled={!connected} onChange={setLevel} />
-        </Row>
+        </Row>}
         <Row title={t('lab.dice.splitDepth.label')}>
           <Switch label={t('lab.dice.splitDepth.label')} checked={splitDepth} onChange={next => { setSplitDepth(next); emit('mode') }} />
         </Row>
@@ -295,7 +313,7 @@ function Dice({ active, full, setFull, folded }: LabContext) {
     <OptionGroup title={t('lab.dice.history.title')}>
       {/* How often each value has come up (TASTE-214 Tally): the gem's bars are its own colour, the coin's are 板. */}
       {/* TASTE-521: no throws yet — the moment says how to make one. */}
-      {!throws.length ? <Moment compact label={t('lab.dice.history.empty.title')} title={t('lab.dice.history.empty.title')} sentence={t('lab.dice.history.empty.hint')} /> : <>
+      {!throws.length ? <Moment compact label={t('lab.dice.history.empty.title')} title={t('lab.dice.history.empty.title')} sentence={t(xbox ? 'xbox.lab.dice.hint' : 'lab.dice.history.empty.hint')} /> : <>
         <Hint>{kind === 'coin' ? t('lab.dice.history.coin.status', { count: throws.length, percent: Math.round(stats.ones * 100) })
           : t('lab.dice.history.status', { count: throws.length, mean: stats.mean.toFixed(1) })}</Hint>
         <Tally label={t('lab.dice.tally.label')} color={kind === 'coin' ? undefined : gemLooks[gem].edge}
@@ -320,7 +338,7 @@ function Dice({ active, full, setFull, folded }: LabContext) {
   return <>
     <SceneLayout label={t('lab.dice.name')} full={full} folded={folded} onClose={() => setFull(false)}
       scene={showing => arena(showing ? frame : undefined)}
-      reading={text} status={text ? t('lab.dice.status') : t(thrown === null ? 'lab.dice.cocked.status' : 'lab.dice.rolling.status')}
+      reading={text} status={text ? t(xbox ? 'xbox.lab.dice.hint' : 'lab.dice.status') : thrown === null ? t(xbox ? 'xbox.lab.dice.cocked.status' : 'lab.dice.cocked.status') : t('lab.dice.rolling.status')}
       side={side} />
     {drafted !== null && <Drawer title={t('lab.dice.options.label')} onClose={() => setDrafted(null)}>
       <Hint>{t('lab.dice.options.dialog.hint')}</Hint>

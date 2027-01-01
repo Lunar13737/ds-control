@@ -13,6 +13,9 @@ import { Footer, type FooterDraft } from '../blocks/Footer'
 import { t } from '../i18n'
 import { hostChord, primaryHeld } from '../core/hostKeys'
 import { InputModeContext } from './inputMode'
+import { useXbox } from '../core/controllerFamily'
+import { capsOf } from '../components/input-icons/KeyGlyph'
+import { padSymbol } from '../components/input-icons/xboxCap'
 
 const PadContext = createContext<PadEngine | null>(null)
 /** 积木自己的反馈（数字超出范围、输入不对）也要有音圈提示：`const cue = usePadCue(); cue('deny')`。没有外层时什么也不做。 */
@@ -53,15 +56,17 @@ export function useFooterSaid(text: string | null) {
   useEffect(() => () => put(null), [put])
 }
 /** 现在用的是手柄还是键盘、✕ ○ 换没换：页面上画键帽（页签条两头的 L1 R1）时跟着换。 */
-// TASTE-206: hints draw keys with `KeyGlyph` (components/input-icons). The text form below is only for the blocks'
-// tab-bar keycaps (`blocks/TabBar.tsx`) until the blocks line moves them to `KeyGlyph` too.
-export const useGlyph = (glyph: Glyph) => { const { source, swapConfirm } = useContext(InputModeContext); return glyphText(glyph, source, swapConfirm) }
+// Plain-text hints use the same physical roles as the tab bar and footer.
+export const useGlyph = (glyph: Glyph) => {
+  useXbox()
+  const { source, swapConfirm } = useContext(InputModeContext)
+  return glyphText(glyph, source, swapConfirm)
+}
 
-const padGlyphs: Record<Glyph, string> = { confirm: '✕', back: '○', primary: '△', save: '□', options: 'Options', lr: '← →', ud: '↑ ↓', down: '↓', tabs: 'L1 R1', triggers: 'L2 R2', r2: 'R2', tabPrev: 'L1', tabNext: 'R1', sectionPrev: 'L2', sectionNext: 'R2' }
 const keyGlyphs: Record<Glyph, string> = { confirm: t('pad.glyph.enter.label'), back: 'Esc', primary: 'T', save: hostChord('S'), options: 'O', lr: '← →', ud: '↑ ↓', down: '↓', tabs: 'Q E', triggers: '[ ]', r2: 'C', tabPrev: 'Q', tabNext: 'E', sectionPrev: '[', sectionNext: ']' }
 export function glyphText(glyph: Glyph, source: PadSource, swapConfirm: boolean): string {
-  if (source === 'pad' && swapConfirm && (glyph === 'confirm' || glyph === 'back')) return glyph === 'confirm' ? '○' : '✕'
-  return (source === 'pad' ? padGlyphs : keyGlyphs)[glyph]
+  if (source !== 'pad') return keyGlyphs[glyph]
+  return capsOf(glyph, { source, swapConfirm }).map(cap => 'pad' in cap ? padSymbol(cap.pad) : cap.board).join(' ')
 }
 
 /**

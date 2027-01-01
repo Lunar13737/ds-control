@@ -6,6 +6,7 @@ import DSConfig
 import DSProtocol
 import DSRuntime
 import PAL
+import PALTesting
 import XCTest
 @testable import DSAudio
 @testable import DSTesting
@@ -19,6 +20,34 @@ final class MemoPanelEditorTests: XCTestCase {
         var visible: Bool { true }
         func call(_ function: String, _ argument: Any?) { if function.hasSuffix(".set") { text = argument as? String } }
         func hint(_ text: String) { hints.append(text) }
+    }
+
+    func testAStopBeforeThePanelHasFocusKeepsTheDraftWithoutStartingDictation() throws {
+        final class Recorder: RecordingSource {
+            var starts = 0, stops = 0
+            func start(to file: URL) throws {
+                starts += 1
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try WAV.header(dataBytes: 0).write(to: file)
+            }
+            func stop() { stops += 1 }
+        }
+        let clock = VirtualLoop(), saved = (AppEngine.clock, AppEngine.loop)
+        AppEngine.clock = clock; AppEngine.loop = clock
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { (AppEngine.clock, AppEngine.loop) = saved; try? FileManager.default.removeItem(at: folder) }
+        let session = MemoSession(), recorder = Recorder()
+        session.store = MemoStore(folder: folder); session.source = recorder
+        let flow = MemoPanelFlow(session: session, port: .init(startDictation: { XCTFail(); return false }, endDictation: { XCTFail() },
+            dropped: { [] }, chosen: { [] }, open: { _ in }, pad: { _, _ in nil }), surface: Page())
+        flow.toggle()
+        XCTAssertNotNil(session.recording)
+        flow.end(); flow.end()
+        XCTAssertNil(session.recording)
+        clock.advance(by: 0.4)
+        XCTAssertEqual(recorder.starts, 1)
+        XCTAssertEqual(recorder.stops, 1)
+        XCTAssertEqual(session.pending.count, 1)
     }
     func testKeepsTheTextStoresFilesAndRefusesWhatItDoesNotKnow() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ds-pad-tests-\(UUID().uuidString)", isDirectory: true)

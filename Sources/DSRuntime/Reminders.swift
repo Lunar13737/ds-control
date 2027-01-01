@@ -140,6 +140,9 @@ package final class Reminders {
     /// Where the clips came from (`assets/reminders/lines.json`), for the page.
     package var voiceSource = "missing"
     package private(set) var battery: (level: Int, charging: Bool)?
+    // The Xbox provider supplies control activity but no battery reading. Timers and calendar
+    // reminders still run. A missing reading is neither a flat battery nor a missing controller.
+    private var connected = false
     /// What each item did at its last slot: spoke, or why it was skipped.
     package private(set) var outcomes: [String: (slot: Date, skipped: String?)] = [:]
     /// The list in effect at the last tick.
@@ -150,18 +153,24 @@ package final class Reminders {
 
     package func frame(_ frame: PadFrame, at now: Double) {
         if DesktopInput.Engine.isStrong(frame.sample) { used() }
+        if frame.isXbox {
+            connected = true
+            battery = nil
+            return
+        }
         reading(level: frame.state.battery, charging: frame.state.charging, at: now)
     }
     /// The controller is in use now: the only thing the schedule learns about use.
     package func used() { plan.use(at: self.now()) }
     package func reading(level: Int, charging: Bool, at now: Double) {
+        connected = true
         battery = (level, charging)
         let said = plan.battery(items, level: level, charging: charging, at: now, date: self.now())
         guard !away() else { return }
         for id in said { if let index = items.firstIndex(where: { $0.id == id }) { service.post(reminder(index), at: now, start: false) } }
         service.tick(at: now)
     }
-    package func disconnected() { battery = nil }
+    package func disconnected() { connected = false; battery = nil }
     /// Tests: the calendar the schedule runs on.
     package func setCalendar(_ calendar: Calendar) { plan.calendar = calendar }
     /// From main.swift every 0.1 s, with the old parameters: they make the list when the file has none.
@@ -177,7 +186,7 @@ package final class Reminders {
         for due in plan.check(items, at: self.now()) {
             guard let index = items.firstIndex(where: { $0.id == due.id }) else { continue }
             let item = items[index]
-            let skipped = away() ? L10n.t("app.reminders.skipped.away.status") : battery == nil ? L10n.t("app.reminders.skipped.disconnected.status") : !due.allowed ? L10n.t("app.reminders.skipped.schedule.status")
+            let skipped = away() ? L10n.t("app.reminders.skipped.away.status") : !connected ? L10n.t("app.reminders.skipped.disconnected.status") : !due.allowed ? L10n.t("app.reminders.skipped.schedule.status")
                 : due.present ? nil : L10n.t("app.reminders.skipped.absent.status", ["minutes": item.presenceMinutes])
             outcomes[due.id] = (due.slot, skipped)
             if let skipped { service.log("⏰ \(Self.clock(due.slot)) \(item.name)：\(skipped)，跳过这一次") }

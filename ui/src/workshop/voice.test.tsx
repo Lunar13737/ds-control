@@ -7,7 +7,7 @@ import { workshopFixture } from './testing'
 import type { DSControlModel } from '../hooks/useDSControl'
 import { t } from '../i18n'
 
-afterEach(() => { vi.useRealTimers() })
+afterEach(() => { vi.useRealTimers(); delete window.__dsXbox })
 
 function setup() {
   const fixture = workshopFixture()
@@ -19,6 +19,28 @@ function setup() {
 const settle = async (ms = 0) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms) }) }
 
 describe('VoiceEditor recording (REC-LEVEL)', () => {
+  it('uses computer audio on Xbox and keeps an explicitly selected output when changing controllers', async () => {
+    vi.useFakeTimers()
+    window.__dsXbox = true
+    const { fixture } = setup()
+    await settle()
+    const list = () => fireEvent.click(screen.getByRole('combobox', { name: t('voice.output.label') }))
+    list()
+    expect(screen.queryByRole('option', { name: t('voice.output.controller.name') })).toBeNull()
+    fireEvent.click(screen.getByRole('option', { name: t('voice.output.computer.name') }))
+    fireEvent.click(screen.getByRole('button', { name: t('voice.import.action') }))
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: t('track.playAll.action') }))
+    await settle()
+    expect(fixture.messages.find(message => message.type === 'workshopPlay')!.payload.output).toBe('computer')
+    list()
+    fireEvent.click(screen.getByRole('option', { name: 'Headphones' }))
+    act(() => { window.dispatchEvent(new CustomEvent('ds-xbox', { detail: false })) })
+    expect(screen.getByRole('combobox', { name: t('voice.output.label') }).textContent).toContain('Headphones')
+    list()
+    expect(screen.getByRole('option', { name: t('voice.output.controller.name') })).toBeTruthy()
+  })
+
   it('polls the level while recording and draws the live strip', async () => {
     vi.useFakeTimers()
     const { fixture } = setup()

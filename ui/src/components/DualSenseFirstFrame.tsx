@@ -3,6 +3,8 @@
 // drawn, until the model's own first frame is on screen. So the page opens with the controller already there, and the
 // swap does not move it.
 import { useEffect, useState } from 'react'
+import { XboxScene, xboxRest } from '../blocks/XboxScene'
+import { isXbox, useXbox } from '../core/controllerFamily'
 import picture from '../core/dualsenseFlat.png'
 import { FLAT_FRAME, paintFlat } from '../core/dualsenseFlat'
 import { flatBodyTones } from '../core/stageMaterials'
@@ -31,9 +33,16 @@ function readIndices(): Promise<Uint8ClampedArray | null> {
 /** Painted pictures by theme and own colours: a page turn back shows its picture in the very first frame. */
 const paintedFor = new Map<string, string>()
 // Read as soon as the app loads, so the keys page's first frame does not wait for it.
-if (typeof window !== 'undefined' && typeof Image !== 'undefined') void readIndices()
+if (typeof window !== 'undefined' && typeof Image !== 'undefined' && !isXbox()) void readIndices()
 
-export function DualSenseFirstFrame({ shellColor, lightBarColor }: { shellColor?: string; lightBarColor?: string }) {
+type Colors = { shellColor?: string; lightBarColor?: string }
+
+// The theme samples also draw a first frame without mounting the main controller scene.
+export function DualSenseFirstFrame(colors: Colors) {
+  return useXbox() ? <XboxScene liveInput={xboxRest} layer="" shellColor={colors.shellColor} /> : <SonyFirstFrame {...colors} />
+}
+
+function SonyFirstFrame({ shellColor, lightBarColor }: Colors) {
   const [theme, setTheme] = useState(currentTheme)
   const key = JSON.stringify([theme, shellColor, lightBarColor])
   const [painted, setPainted] = useState<string | null>(() => paintedFor.get(key) ?? null)

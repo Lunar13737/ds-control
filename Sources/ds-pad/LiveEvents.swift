@@ -12,6 +12,9 @@ enum LiveEvents {
     static func post(_ event: CGEvent) {
         guard !underTest else { return refuse("\(event.type.rawValue) key \(event.getIntegerValueField(.keyboardEventKeycode))") }
         event.post(tap: .cghidEventTap)
+        if XboxOutputObservation.enabled, Desktop.sender(of: event) == .controller {
+            XboxOutputObservation.posted(event.type)
+        }
     }
 
     static func warp(_ point: CGPoint) {

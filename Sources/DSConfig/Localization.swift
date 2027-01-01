@@ -5,6 +5,11 @@ import DSBase
 import Foundation
 
 package enum L10n {
+    private static let xbox = Lock(initialState: false)
+    package static var xboxLayout: Bool {
+        get { xbox.withLock { $0 } }
+        set { xbox.withLock { $0 = newValue } }
+    }
     package static let sourceLanguage = "zh-Hans"
 
     package struct Tables {
@@ -17,7 +22,9 @@ package enum L10n {
         /// `{name}` filled from `values`; with a numeric `count`, `key#one` / `key#other` first. XP-118: in each
         /// language, `key@<system>` (and its `#form`) before `key`; the same rule as the page's `t()`.
         package func text(_ key: String, _ values: [String: Any] = [:]) -> String {
-            let found = L10n.resolve(key, count: values["count"] as? Int, language: language, variant: variant, in: [current, source]) ?? key
+            let variantKey = "xbox.copy." + key
+            let lookup = L10n.xboxLayout && source[variantKey] != nil ? variantKey : key
+            let found = L10n.resolve(lookup, count: values["count"] as? Int, language: language, variant: variant, in: [current, source]) ?? key
             guard !values.isEmpty, found.contains("{") else { return found }
             return values.reduce(found) { $0.replacingOccurrences(of: "{\($1.key)}", with: "\($1.value)") }
         }
@@ -183,7 +190,7 @@ package final class PerLanguage<Value> {
     private let lock = NSLock()
     package init(wrappedValue: @autoclosure @escaping () -> Value) { build = wrappedValue }
     package var wrappedValue: Value {
-        let language = L10n.language
+        let language = L10n.language + (L10n.xboxLayout ? ".xbox" : "")
         lock.lock()
         if let value = built[language] { lock.unlock(); return value }
         lock.unlock()

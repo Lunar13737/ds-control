@@ -1,6 +1,7 @@
 // UNIFY: every user-visible string comes from `locales/<language>.json` by key (docs/ui-rules.md §文字).
 // The app (`Sources/ds-pad/Localization.swift`) reads the same files and follows the same rules.
 import source from '../../../locales/zh-Hans.json'
+import { isXbox } from '../core/controllerFamily'
 import { hostSystem } from '../core/hostKeys'
 
 export const sourceLanguage = 'zh-Hans'
@@ -105,6 +106,8 @@ const plural = (count: number) => { try { return new Intl.PluralRules(language).
 export function translate(key: string, values?: TextValues): string {
   const table = tables[language] ?? {}, fallback = tables[sourceLanguage] ?? {}
   const form = typeof values?.count === 'number' ? `#${plural(values.count)}` : null
+  // Override only known dictionary keys. Never substitute inside user text, macro names, or payloads.
+  if (isXbox() && t.has('xbox.copy', key)) key = `xbox.copy.${key}`
   const own = `${key}@${hostSystem()}`
   const names = form ? [own + form, own, key + form, key] : [own, key]
   const found = (from: Table) => names.find(name => name in from)

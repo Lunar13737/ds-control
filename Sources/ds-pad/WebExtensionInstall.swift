@@ -44,6 +44,9 @@ enum WebExtensionInstall {
     }
     /// The native messaging host manifests, for the host beside this program.
     static func register(_ log: (String) -> Void) {
+        // Both the extension in Applications and the host manifests are shared
+        // with the installed release. Keep them pointing at that release.
+        guard !AppPolicy.localBuild else { return }
         do { try place() } catch { log("🌐 网页选择：没能把浏览器扩展放进「应用程序」（\(error)）") }
         guard let host = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("ds-control-web-host").path,
               FileManager.default.isExecutableFile(atPath: host) else {
@@ -66,8 +69,10 @@ extension BrowserParts {
     static let thisMac: BrowserParts = BrowserParts(
         server: MacLocalSocketServer(), owner: { WebLink.owningApp(of: $0) },
         name: { NSRunningApplication(processIdentifier: $0)?.localizedName },
-        installed: { WebExtensionInstall.browsers() }, register: { WebExtensionInstall.register($0) }, folder: { WebExtensionInstall.folder() },
+        installed: { AppPolicy.localBuild ? [] : WebExtensionInstall.browsers() }, register: { WebExtensionInstall.register($0) },
+        folder: { AppPolicy.localBuild ? nil : WebExtensionInstall.folder() },
         openExtensions: { process in
+            guard !AppPolicy.localBuild else { return false }
             let running = process.flatMap { NSRunningApplication(processIdentifier: $0)?.bundleURL }
             guard let app = running ?? WebExtensionInstall.browser(), let page = URL(string: "chrome://extensions") else { return false }
             return WebExtensionInstall.open(page, in: app)

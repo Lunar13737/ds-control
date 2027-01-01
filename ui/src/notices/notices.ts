@@ -1,3 +1,4 @@
+import { isXbox } from '../core/controllerFamily'
 // TASTE-402 · 提醒中心. Everything that is wrong or waiting on the player, in one list (design.md §2 「一类信息一个家」:
 // 报错 and what needs the player live in the top-right corner and its notice center, nowhere else).
 // Pure: the model's state in, items out. The count on the corner is the items that want something done.
@@ -52,6 +53,7 @@ export function collectNotices(from: NoticeSources): NoticeItem[] {
     else if (state in connectionWords) items.push({ id: 'connection', group: 'todo', title: t(connectionWords[state as keyof typeof connectionWords]),
       detail: t('notices.connection.hint'), action: { kind: 'refresh', label: t('topbar.refresh.action') } })
     for (const [id, name] of permissionNames) {
+      if ((snapshot.controller?.family === 'xbox' || isXbox()) && (id === 'inputMonitoring' || id === 'bluetoothAudio')) continue
       const status = snapshot.permissions[id]
       if (!status || status === 'authorized') continue
       const repair = status === 'needsRepair' ? t(repairReasons[snapshot.audioHelper?.check ?? ''] ?? 'permission.repair.unknown.status') : null

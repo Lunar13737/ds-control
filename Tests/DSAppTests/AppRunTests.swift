@@ -184,6 +184,14 @@ final class AppRunTests: XCTestCase {
     }
 
     func testFromLaunchToQuit() throws {
+        try exerciseLaunch(preferMainWindow: false)
+    }
+
+    func testXboxLaunchAndPointerPracticeWithMainWindowStillFront() throws {
+        try exerciseLaunch(preferMainWindow: true)
+    }
+
+    private func exerciseLaunch(preferMainWindow: Bool) throws {
         let rig = PadRig(), folder = FileManager.default.temporaryDirectory.appendingPathComponent("ds-run-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("page".utf8).write(to: folder.appendingPathComponent("index.html"))
@@ -212,13 +220,14 @@ final class AppRunTests: XCTestCase {
                                 versions: MemoVersions(root: folder.appendingPathComponent("memo-versions", isDirectory: true)))
         stores.local.set(folder.path, forKey: "memoFolder")
         let windows = FakePageWindows()
+        var visibility: ((Bool) -> Void)?
         let parts = ProgramParts(
             page: page, work: work, pick: pick, tools: ToolParts(browsers: .none(), microphoneLock: lock, screens: { [] }),
             menu: MenuParts(name: "Pad", version: nil, login: .init(state: { .off }, unavailable: { nil }, set: { _ in nil }, settings: {}, byInstaller: .absent(because: "a test")), openLogs: {}, more: .absent(because: "a test"),
                             notices: { [] }, show: { drawn = $0 }, quit: {}),
             guide: GuideParts(permissions: { [:] }, doubao: { false }, open: { _ in }, driver: .absent(because: "a test"), document: "", asked: .absent(because: "a test")),
             update: UpdateParts(current: nil, ending: ".dmg", folder: folder, fetch: { _, _, _ in false }, signed: { _, _, _ in false }, replace: { _ in false }),
-            surface: { _ in Window("window", note) }, panels: {
+            surface: { callbacks in visibility = callbacks.visibility; return Window("window", note) }, panels: {
                 PanelParts(launchAida: { _, _, _, _, _ in nil }, windows: windows,
                            keyboard: .init(switchInput: { _ in false }, inputSource: { ("", false) }, caret: { nil }))
             }, watch: { _ in File(note) }, record: { _ in }, starting: { note("starting") }, letGo: { note("let go") })
@@ -226,8 +235,61 @@ final class AppRunTests: XCTestCase {
         let run = AppRun(parts, session: rig.pad, settings: AppSettings(store: store, fresh: true, problem: nil), resources: AppResources(root: folder), stores: stores, say: { _ in })
         XCTAssertEqual(did, [], "nothing runs before everything is made"); XCTAssertEqual(windows.panels.map(\.page), ["memo-editor.html"])
 
-        run.start(usage: nil, budget: nil, background: true)
+        if preferMainWindow {
+            stores.local.set("guide", "state", "on")
+            stores.local.set("guide", "step", "speak")
+        }
+        run.start(usage: nil, budget: nil, background: true, preferMainWindow: preferMainWindow)
         XCTAssertEqual(did, ["starting", "watch"]); rig.clock.runDue()
+        if preferMainWindow {
+            defer { run.stop {} }
+            XCTAssertTrue(did.contains("window"))
+            XCTAssertEqual(windows.panels.map(\.page), ["memo-editor.html"])
+            let guide = try XCTUnwrap(run.guide), runtime = rig.pad.connection
+            let c = rig.desk.coordinator
+            runtime.xboxConnected(true, transport: .usb)
+            runtime.xboxInput(.init())
+            visibility?(true)
+            run.page.pad.windowReady = true
+            rig.clock.advance(by: 0.05)
+            XCTAssertEqual(c.padSurface(), .window)
+            func tell(_ type: String, _ text: String = "") {
+                guide.receive(["type":type, "text":text]) { _, error in XCTAssertNil(error) }
+            }
+            for (lesson, key) in [("move", "a"), ("right", "b")] {
+                XCTAssertTrue(guide.practise(lesson))
+                tell("ready")
+                XCTAssertTrue(guide.practisingPointer)
+                XCTAssertNil(c.padSurface())
+                run.openAgain(); rig.clock.runDue()
+                XCTAssertTrue(guide.practisingPointer)
+                runtime.xboxInput(.init())
+                let origin = rig.injector.pointerLocation
+                runtime.xboxInput(.init(lx: 0.85))
+                rig.clock.advance(by: 0.12)
+                runtime.xboxInput(.init())
+                XCTAssertNotEqual(rig.injector.pointerLocation, origin)
+                runtime.xboxInput(.init(buttons: [key]))
+                runtime.xboxInput(.init())
+                rig.clock.advance(by: 0.35)
+                XCTAssertTrue(guide.practisingPointer, "a button alone is not a successful hit")
+                tell("cue", "tutorial-success")
+                XCTAssertFalse(guide.practisingPointer)
+                XCTAssertEqual(c.padSurface(), .window)
+                tell("chapters")
+                XCTAssertFalse(guide.visible)
+            }
+            let clicks = rig.injector.sent.compactMap { intent -> String? in
+                guard case .button(let button, let down, _, _) = intent else { return nil }
+                return button.rawValue + (down ? "+" : "-")
+            }
+            XCTAssertEqual(clicks, ["left+", "left-", "right+", "right-"])
+            XCTAssertTrue(rig.injector.nothingHeld)
+            XCTAssertEqual(stores.local.value("guide", "step") as? String, "speak")
+            XCTAssertEqual(stores.local.value("guide", "state") as? String, "on")
+            visibility?(false)
+            return
+        }
         XCTAssertEqual(did, ["starting", "watch"]); did = []
         XCTAssertEqual(windows.panels.map(\.page), ["memo-editor.html", "guide.html"]); XCTAssertTrue(windows.panels[1].focused, "someone new gets the guide, also when the system started it")
         run.openAgain(); rig.clock.runDue(); XCTAssertEqual(did, [], "started a second time: the guide stays in front, the window does not cover it")
@@ -237,6 +299,20 @@ final class AppRunTests: XCTestCase {
         let coordinator = rig.desk.coordinator
         XCTAssertEqual(windows.made.map(\.page), ["keyboard.html", "wheel.html"]); XCTAssertNotNil(coordinator.onWheel)
         coordinator.toggleAida(); XCTAssertEqual(windows.panels.map(\.page), ["memo-editor.html", "guide.html", "aida.html"]); XCTAssertTrue(coordinator.aidaOpen()); did = []
+        let runtime = rig.pad.connection
+        runtime.xboxConnected(true)
+        runtime.xboxInput(.init())
+        runtime.xboxPaused(true)
+        let xbox = L10n.t("app.xbox.state.status", ["state": ControllerTransport.bluetooth.label])
+        XCTAssertEqual(drawn?.items.first?.title, L10n.t("app.appMenu.connectedVia.status", ["label": xbox]))
+        XCTAssertEqual(drawn?.items.filter { $0.id == "unlock" }.count, 1)
+        XCTAssertFalse(lock.controllerHasMicrophone())
+        XCTAssertEqual(Lab.shared.transport(), ControllerTransport.bluetooth.rawValue)
+        runtime.xboxResumeRequested = { [weak runtime] in runtime?.xboxPaused(false) }
+        run.menu.choose("unlock")
+        XCTAssertFalse(runtime.xboxIsPaused)
+        runtime.xboxConnected(false)
+        XCTAssertTrue(lock.controllerHasMicrophone())
         let before = drawn
         rig.plugIn(); XCTAssertNotEqual(drawn, before, "the menu follows the controller")
         XCTAssertTrue(drawn?.items.contains { $0.title == L10n.t("app.appMenu.connectedVia.status", ["label": ControllerTransport.usb.label]) } == true)

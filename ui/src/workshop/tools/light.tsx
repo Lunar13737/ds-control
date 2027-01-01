@@ -7,6 +7,6 @@ import '../../lights/lights.css'
 import { t } from '../../i18n'
 
 export const tool: WorkshopTool = {
-  id: 'light', label: t('workshop.tool.light.name'), order: 40, slab: noSlab,
+  id: 'light', label: t('workshop.tool.light.name'), order: 40, slab: noSlab, dualSenseOnly: true,
   render: ({ model, client, intent, emit, done, changed }) => <LightBench model={model} client={client} intent={intent} emit={emit} done={done} changed={changed} />,
 }

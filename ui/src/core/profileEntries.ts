@@ -1,3 +1,4 @@
+import { isXbox } from './controllerFamily'
 import { controllerInputIds, slotInput, type ControllerInputId, type KeyFact, type KeyPattern, type LayerFacts } from '../contracts'
 import { comboPath, parseCombo } from './combos'
 import { t } from '../i18n'
@@ -52,6 +53,6 @@ export const pressSlot = (input: ControllerInputId, slots: readonly string[]) =>
 /** §5: where 添加 writes a recorded input in an app: one key pressed once (`tap:cross`) is its base slot, the rest a combo. */
 export function entryPath(key: string, slots: readonly string[], macroSlots: string[]): string | { error: string } {
   const { gesture, inputs } = parseCombo(key)
-  if (gesture === 'tap' && !inputs[0].startsWith('touchpad')) return pressSlots(slots).includes(inputs[0]) ? `base.${inputs[0]}` : { error: t('profile.add.press.error') }
+  if (gesture === 'tap' && (!inputs[0].startsWith('touchpad') || isXbox() && inputs[0] === 'touchpad')) return pressSlots(slots).includes(inputs[0]) ? `base.${inputs[0]}` : { error: t('profile.add.press.error') }
   return comboPath(key, macroSlots)
 }

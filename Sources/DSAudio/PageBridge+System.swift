@@ -20,6 +20,7 @@ package struct PageSystem {
     package var seeFirstRun: () -> Void = {}
     /// Opens the first-run guide (`GuideFlow`); false when this app has none.
     package var openGuide: () -> Bool = { PageBridge.guide.map { $0.open(); return true } ?? false }
+    package var practise: (String) -> Bool = { PageBridge.guide?.practise($0) ?? false }
     /// Quits and opens the app again; false when it cannot.
     package var relaunch: () -> Bool = { false }
     package var restartAudio: () -> Bool = { false }
@@ -88,8 +89,12 @@ extension PageBridge {
             else { request.fail("INVALID_MESSAGE", L10n.t("app.appBridge.unknownCue.error")) }
         },
         "setFirstRunSeen": .init([]) { request in system(request).seeFirstRun(); request.finish(true, ["seen": true]) },
-        "openGuide": .init([]) { request in
-            guard system(request).openGuide() else { request.fail("IO_ERROR", L10n.t("app.appBridge.guide.error")); return }
+        "openGuide": .init([], optional: ["practice"]) { request in
+            if let item = request.payload["practice"] {
+                guard let id = item as? String, system(request).practise(id) else {
+                    request.fail("INVALID_MESSAGE", L10n.t("app.appBridge.guide.error")); return
+                }
+            } else if !system(request).openGuide() { request.fail("IO_ERROR", L10n.t("app.appBridge.guide.error")); return }
             request.finish(true, ["opened": true])
         },
         "relaunchApp": .init([]) { request in

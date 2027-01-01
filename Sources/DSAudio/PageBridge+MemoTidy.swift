@@ -49,7 +49,7 @@ extension PageBridge {
             guard let tidy = MemoSession.shared.tidy else {
                 request.fail("INVALID_MESSAGE", L10n.t("app.appBridge.payload.error")); return
             }
-            let settings = AidaSettings(), agents = tidy.agents.all, other = tidy.settings.agent, payload = request.payload
+            let settings = AidaSettings(), agents = tidy.agents.aidaAgents, other = tidy.settings.agent, payload = request.payload
             let text = { (key: String) in payload[key] as? String }
             guard payload.allSatisfy({ $0.value is String || $0.value is NSNull }),
                   [text("agent"), text("forAgent")].compactMap({ $0 }).allSatisfy(Configuration.memoTidyAgents.contains) else {

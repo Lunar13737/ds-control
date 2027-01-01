@@ -7,6 +7,7 @@ import DSConfig
 import Foundation
 import PlatformHost
 import WebWire
+import XboxCore
 
 PlatformHost.ignoreBrokenPipes()
 // XP-114: the same bytes on every system (Windows would otherwise turn each line feed into two bytes; Agents read this).
@@ -17,6 +18,35 @@ let started = Date()
 // `--capabilities` prints what this build's tool can do, one per line (the packaging script writes it into Info.plist).
 var words: [String] = [], offline = false, configPath: String? = nil
 var given = Array(CommandLine.arguments.dropFirst())[...]
+// The optional Fusion panel's read-only namespace. It never contacts the running app.
+if given.starts(with: ["--controller", "xbox"]) {
+    let query = given.dropFirst(2).filter { $0 != "--json" }
+    guard query.count <= 1 else { exit(2) }
+    // No GameController adapter or Fusion panel is shipped on Windows.
+    // Refuse before looking up the user's files, including for --capabilities.
+    if Runtime.windows {
+        emit(L10n.using(CLIEngine.language) {
+            .refused(CLIProblem("UNAVAILABLE", subject: "xbox",
+                [L10n.t("app.tool.notYetAvailable.error", ["ref": "dsctl --controller xbox"])]), write: false)
+        }, json: given.contains("--json"))
+    }
+    do {
+        let data: Data
+        switch query.first {
+        case nil, "settings", "status":
+            data = try JSONEncoder().encode(XboxStore.installation(localBuild: AppFolders.localBuild).load())
+        case "capabilities", "--capabilities":
+            data = try JSONSerialization.data(withJSONObject: [
+                "family": "xbox", "profile": "Fusion C", "backend": "GameController",
+                "hardwareVerified": false, "imu": false, "direct": false, "adaptiveTriggers": false,
+                "lockScreenOnLock": false, "emergency": "view+menu"
+            ], options: [.sortedKeys])
+        default: exit(2)
+        }
+        try? FileHandle.standardOutput.write(contentsOf: data + Data([10]))
+        exit(0)
+    } catch { exit(1) }
+}
 if given.contains("--capabilities") {
     print(ToolCapabilities.list.joined(separator: "\n"))
     exit(0)

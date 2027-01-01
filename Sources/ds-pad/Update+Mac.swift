@@ -8,8 +8,9 @@ import PlatformHost
 extension UpdateParts {
     static let thisMac: UpdateParts = {
         let app = Bundle.main.bundleURL, folder = FileManager.default.temporaryDirectory.appendingPathComponent("ds-control-update", isDirectory: true)
-        return UpdateParts(current: app.pathExtension == "app" ? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String : nil,
+        return UpdateParts(current: !AppPolicy.localBuild && app.pathExtension == "app" ? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String : nil,
                            ending: ".dmg", folder: folder, fetch: { PlatformHost.fetch($0, to: $1, progress: $2) }, signed: { PlatformHost.signed($0, $1, by: $2) }, replace: { image in
+            guard !AppPolicy.localBuild else { return false }
             // Not named as the disk of a download is, which `AppUpdate.watch` would ask about.
             let disk = folder.appendingPathComponent("image", isDirectory: true)
             do {

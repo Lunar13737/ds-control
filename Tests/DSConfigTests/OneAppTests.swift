@@ -17,6 +17,13 @@ final class OneAppTests: XCTestCase {
     ]
     /// Given on one system only, and why.
     static let onlyMac = [
+        "onSample": "XboxControllerBackend receives physical GameController edge samples only on macOS",
+        "onStatus": "GameController reconciles a single physical Bluetooth endpoint with the Mac inventory",
+        "onXboxStop": "the Mac menu and WebKit panel share the controller emergency latch",
+        "xboxOutputAllowed": "checks AX trust, event posting and the active Mac login session",
+        "xboxPulse": "Core Haptics on the selected GameController endpoint",
+        "xboxStopPulse": "stops the Core Haptics player before releasing the Mac controller",
+        "xboxResumeRequested": "only the Mac host can request Accessibility and return from Fusion",
         "location": "PointerOutput asks macOS where the pointer is; the injector of Windows knows",
         "exclusive": "Windows shares every HID device, there is no seize",
         "stop": "the counters of the Mac's own session reads (HIDStats.diagnostics)",

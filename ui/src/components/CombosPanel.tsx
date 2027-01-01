@@ -1,3 +1,5 @@
+import { useXbox, isXbox } from '../core/controllerFamily'
+import { hasTouchZone, isXboxStop } from '../core/xboxGestures'
 import { computersAction } from '../wheel/computers'
 import { useEffect, useRef, useState } from 'react'
 import type { ControllerInputId } from '../contracts'
@@ -31,7 +33,7 @@ const howTo: Record<Gesture, string> = {
 }
 /** TASTE-701: how to press each kind is help (Options or the ? on the row), not a line under it. */
 const kindsHelp = (): HelpTopic => ({ title: t('combos.kind.label'),
-  paragraphs: (Object.keys(howTo) as Gesture[]).map(kind => ({ name: t('help.lead.label', { name: kinds[kind] }), text: howTo[kind] })) })
+  paragraphs: (Object.keys(howTo) as Gesture[]).filter(kind => !isXbox() || kind !== 'tap').map(kind => ({ name: t('help.lead.label', { name: kinds[kind] }), text: howTo[kind] })) })
 /**
  * FACTORY: the shortcuts every install has (double touchpad, double R1, double L1, both sticks, L1 + △), as one help
  * layer: Options on a factory card, or its ?. Each line names the combo and what it does now.
@@ -54,7 +56,7 @@ export const isFactory = (model: DSControlModel, path: string) => {
 export const isFactoryGesture = (model: DSControlModel, key: string, action: string) => model.envelope?.catalog.factoryShortcuts?.[key] === action
 const prefixes = [['l1', 'l2'], ...buttons.map(id => [id])]
 /** Built-in gestures, by what you press. Shown locked: they take part in the conflict check but can't change. */
-const lockedInputs: Record<string, string> = { l1Layer: t('combos.builtin.l1.name'), r1Switcher: t('combos.builtin.r1.name') }
+const lockedInputs: Record<string, string> = { get l1Layer() { return t('combos.builtin.l1.name') }, get r1Switcher() { return t('combos.builtin.r1.name') } }
 
 /** Design 12: every controller input except a plain press, as the same cards as 按键, plus recording, trash and locked built-ins. */
 export function CombosPanel({ model, back }: { model: DSControlModel
@@ -91,7 +93,7 @@ function comboItems(model: DSControlModel, rerecord: (path: string) => void) {
   const target = { allowedActions: actions }
   const { paths, trash } = comboLists(draft, defaults, macroSlots)
   const builtIn = (key: string) => key.startsWith('seq:l1>') || Object.hasOwn(defaults.triggers ?? {}, key)
-  const items = paths.map(path => {
+  const items = paths.filter(path => !isXbox() || !hasTouchZone(path)).map(path => {
     const key = pathKey(path), label = comboLabel(key), slot = path.startsWith('macro.') ? catalog.macroSlots.find(item => `macro.${item.id}` === path) : undefined
     const factory = isFactory(model, path)
     return { path, label, name: label, search: factory ? `${key} ${label} ${t('combos.factory.status')}` : `${key} ${label}`, target: slot ?? target,
@@ -265,6 +267,7 @@ export function RecordStep({ model, kind, onKind, value, onChange, press }: {
   const [message, setMessage] = useState<string | null>(null)
   const [manual, setManual] = useState(false)
   const [waiting, setWaiting] = useState(false)
+  const xbox = useXbox()
   const started = useRef<number | null>(null)
   const recording = model.snapshot?.recording
   const named = { ...press && { press: t('profile.add.press.name') }, ...kinds } as Record<RecordKind, string>
@@ -284,22 +287,30 @@ export function RecordStep({ model, kind, onKind, value, onChange, press }: {
     setWaiting(false)
     // 按一下 takes one key of `press`, pressed once; anything else recorded is said, not taken.
     const trigger = recording.trigger, fits = kind !== 'press' || !!trigger?.startsWith('tap:') && !!press?.includes(trigger.slice(4))
-    if (trigger && fits) onChange(trigger)
+    if (trigger && xbox && isXboxStop(trigger)) setMessage(t('xbox.stop.reserved.error'))
+    else if (trigger && fits) onChange(trigger)
     else setMessage(trigger ? t('profile.add.press.error') : recording.error ?? t('gesture.cancelled.status'))
   }, [recording, waiting]) // eslint-disable-line react-hooks/exhaustive-deps
-  const zone = value && /^(tap|hold|double):touchpadQ\d$/.test(value) ? value.split(':') : null
+  // A touch region has no Xbox counterpart. A Share tap already has a base slot.
+  useEffect(() => {
+    if (xbox && (kind === 'tap' || value && hasTouchZone(value))) {
+      if (waiting) { model.cancelRecording(); setWaiting(false) }
+      onKind('seq'); onChange(null); setManual(false)
+    }
+  }, [xbox, kind, value]) // eslint-disable-line react-hooks/exhaustive-deps
+  const zone = !xbox && value && /^(tap|hold|double):touchpadQ\d$/.test(value) ? value.split(':') : null
   const pick = <Button onClick={() => { if (waiting) { model.cancelRecording(); setWaiting(false) } setManual(true) }}>{t('combos.pick.action')}</Button>
   return <>
     <Rows><Row title={label} hint={kind === 'press' ? t('profile.add.press.hint') : undefined} help={kindsHelp()}>
       <Segmented label={label} value={kind} disabled={waiting} onChange={id => { onKind(id); onChange(null); setMessage(null); setManual(false) }}
-        options={(Object.keys(named) as RecordKind[]).map(id => ({ value: id, label: named[id] }))} />
+        options={(Object.keys(named) as RecordKind[]).filter(id => !xbox || id !== 'tap').map(id => ({ value: id, label: named[id] }))} />
     </Row></Rows>
     {waiting && <Notice><Circle size={12} aria-hidden="true" /> {t('combos.recording.status', { kind: named[kind] })}</Notice>}
     {!manual && <Inline>
       {!waiting && <Button kind={value ? 'secondary' : 'primary'} icon={value ? <RotateCcw size={14} aria-hidden="true" /> : <Circle size={14} aria-hidden="true" />} onClick={() => void record()}>{t(value ? 'combos.rerecord.action' : 'combos.record.action')}</Button>}
       {pick}
     </Inline>}
-    {manual && <ManualInput gesture={kind} press={press} onPick={next => { onChange(next); setManual(false); setMessage(null) }} />}
+    {manual && <ManualInput key={String(xbox)} gesture={kind} press={press} onPick={next => { onChange(next); setManual(false); setMessage(null) }} />}
     {value && <Rows>
       <Row title={t('combos.recorded.label')}><strong>{kind === 'press' ? t('profile.add.pressed.status', { key: comboLabel(value) }) : comboLabel(value)}</strong></Row>
       {zone && <Row title={t('combos.touchpad.label')}>
@@ -316,14 +327,16 @@ export function RecordStep({ model, kind, onKind, value, onChange, press }: {
 function ManualInput({ gesture, press, onPick }: { gesture: RecordKind; press?: string[]; onPick: (key: string) => void }) {
   const [prefix, setPrefix] = useState('l1+l2')
   const [inputs, setInputs] = useState<string[]>([])
+  const xbox = useXbox()
   const choices = gesture === 'press' ? press ?? [] : gesture === 'seq' ? [...buttons, ...sticks].filter(id => !prefix.split('+').includes(id)) : gesture === 'chord' ? buttons
-    : gesture === 'tap' ? zones.filter(id => id !== 'touchpad') : [...buttons, ...zones]
+    : gesture === 'tap' ? zones.filter(id => id !== 'touchpad') : [...buttons, ...(xbox ? ['touchpad'] : zones)]
   const one = gesture === 'press' || gesture === 'hold' || gesture === 'double' || gesture === 'tap'
   const pick = (id: string) => setInputs(current => one ? [id] : gesture === 'seq' ? [...current, id].slice(0, 16)
     : current.includes(id) ? current.filter(item => item !== id) : [...current, id].slice(0, 4))
   const ordered = gesture === 'chord' ? [...inputs].sort((a, b) => buttons.indexOf(a) - buttons.indexOf(b)) : inputs
   const key = inputs.length ? comboKey({ gesture: gesture === 'press' ? 'tap' : gesture, prefix: prefix.split('+'), inputs: ordered }) : null
-  const ready = gesture === 'chord' ? inputs.length >= 2 : inputs.length >= 1
+  const stop = xbox && key && isXboxStop(key)
+  const ready = !stop && (gesture === 'chord' ? inputs.length >= 2 : inputs.length >= 1)
   return <>
     {gesture === 'seq' && <Rows><Row title={t('combos.prefix.label')}>
       <Select label={t('combos.prefix.label')} value={prefix} onValueChange={next => { setPrefix(next); setInputs([]) }}>
@@ -334,6 +347,7 @@ function ManualInput({ gesture, press, onPick }: { gesture: RecordKind; press?: 
       {choices.map(id => <Button key={id} aria-pressed={inputs.includes(id)} onClick={() => pick(id)}>{inputName(id)}</Button>)}
       {gesture === 'seq' && <IconButton label={t('combos.pick.undo.label')} icon={<Delete size={14} aria-hidden="true" />} disabled={!inputs.length} onClick={() => setInputs(current => current.slice(0, -1))} />}
     </Inline>
+    {stop && <FieldError>{t('xbox.stop.reserved.error')}</FieldError>}
     <Inline><Button kind="primary" disabled={!ready} onClick={() => key && onPick(key)}>{key ? t('combos.use.action', { combo: comboLabel(key) }) : t('combos.pick.first.hint')}</Button></Inline>
   </>
 }

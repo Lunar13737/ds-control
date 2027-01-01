@@ -34,6 +34,9 @@
 .ds-app .tb-main:is([data-tight="3"], [data-tight="4"], [data-tight="5"]) { gap: 0; }
 .ds-app .tb-main:is([data-tight="3"], [data-tight="4"], [data-tight="5"]) .tb-corner { gap: var(--space-4); }
 .ds-app .tb-main:is([data-tight="4"], [data-tight="5"]) .b-tabbar-tabs > button { padding: 0 var(--space-8); }
+/* Keep both labels and the lock in view when a long tab row needs the room. */
+.ds-app .tb-main[data-tight="5"] :is(.tb-family, .tb-quick) { padding-inline: var(--space-8); }
+.ds-app .tb-main[data-tight="5"] :is(.tb-family, .tb-quick) > svg:first-child { display: none; }
 
 /* Configuration: reload and 恢复默认. The draft and 应用 live on the footer (TASTE-207). */
 

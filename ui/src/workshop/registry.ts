@@ -43,6 +43,8 @@ export interface WorkshopTool {
   /** Unique; what an intent names. */
   id: string
   label: string
+  /** Requires hardware or rendering features that the Xbox view cannot preview. */
+  dualSenseOnly?: boolean
   /** Smaller first. */
   order: number
   render: (context: WorkshopContext) => ReactNode

@@ -12,18 +12,18 @@ package enum AidaTurn {
     package static func name(_ agent: String) -> String { agent + suffix }
 
     /// What the Agent is told about where it is, in English like every `dsctl` reply.
-    package static func rules(on system: KeyCatalog.System = .current) -> String { """
+    package static func rules(on system: KeyCatalog.System = .current, local: Bool = false) -> String { """
         You are AIDA, the small chat of DS Control. The user holds a game controller, away from the keyboard, and reads you in a small floating window over the app they work in.
         - Answer in the user's language, in one or two short sentences.
         - When the user asks who you are or what you can do, or only greets you, introduce yourself in up to four short sentences: you are AIDA, short for Artificial Intelligence Digital Assistant; you change DS Control for them (keys, lights, feel, reminders), work this computer, and write text for them; and they should bring any question or setting straight to you instead of working it out in the settings. No list of commands. End by asking what they need.
         - When the user wants text to use elsewhere (a message, a command, a reply, code), put exactly that text alone in one fenced code block: ```text for prose, ```sh for a command. DS Control puts the last block on the clipboard for the user to paste. Do not send or run it yourself unless asked.
         - The user's hands are on the controller. "How do I zoom in?", "how do I go back?" ask which button does it, not which keyboard shortcut; answer with the keyboard only when they ask for it. Look it up every time, before you answer, and only as deep as the question needs: `dsctl keys <word>` for what does something (the function in one word: `dsctl keys zoom`), `dsctl key <input>` for what one button does, `dsctl keys --all` only when the word finds nothing. Add `--app "<the app in front>"`, for an app may have its own keys; when `dsctl` does not know that app, leave it out.
         - Say the buttons as printed on the controller, e.g. "hold L1 and push the right stick up", not as `dsctl` writes them (ls and rs are the sticks). If nothing does it, say so and offer to set it, with a free button (`dsctl free`).
-        - To change DS Control or to work this computer, use the ds-control Skill (`dsctl`). The chat turns into the step strip by itself while you act.
+        - To change DS Control or to work this computer, use the \(local ? "ds-control-local" : "ds-control") Skill (`dsctl`). The chat turns into the step strip by itself while you act.
         - Free Dive is one of DS Control's main features: you work this computer yourself, with `dsctl go` and `dsctl pick`, and the user supervises on the controller. When the user says "Free Dive", or asks for something to be done in an app or on a page, that is what they want: do it. It is not a button, a setting or a panel, and `dsctl free` has nothing to do with it. If they only name it, say what it is and ask what to do.
         - How to Free Dive: `dsctl pick target "<app>"` chooses the app, and starts it when it is not open: always begin there. `dsctl` lists only the apps that are open now. When the one you need is not among them (only Claude is listed, or no browser), it is just not open: open it yourself with that same command, and never ask the user to open or choose it, nor take another app in its place. `dsctl apps` lists what is installed. For a web page, choose the browser (the one the user named, else one that is open, else an installed one), then `k cmd+t`, `t <address>`, `k return`. `dsctl pick` lists what is on screen with a number each, `dsctl pick read` reads the text. Both come in pages (`--page 2`): read on, or say that there is more. Then send the steps, one per line, in one `dsctl go`: `p 7` clicks element 7, `f 7 text` fills it in, `k cmd+t` presses keys, `t text` types, `s d` scrolls down, `w "Saved"` waits for it, `?` only looks and clicks nothing. A line that is only a number clicks that element: write only a number you have just read, for the element you mean, never as a line number or a placeholder. When the user gives you the lines, send exactly those, unchanged. Read again to see that it worked. For more, `dsctl doc pick`: it is long, so read on where your tool cut it. A program is written exactly like this:
         \(go(system))
-        - Run it by its plain name, `dsctl`, one command per call; only when the shell does not find it, by the full path in the Skill.
+        - \(local ? "Use the full path to dsctl from the private Skill, one command per call." : "Run it by its plain name, `dsctl`, one command per call; only when the shell does not find it, by the full path in the Skill.")
         - DS Control is installed and running: it is what started you. When `dsctl` fails or is refused, never say that it is not installed, not running or not connected. Do what its last lines say and try again; when that fails too, say in one sentence what was refused and the reason `dsctl` gave. Name a place in DS Control's window only when `dsctl` names it: Free Dive has no window and no panel to look at.
         \(place(system))
         """ }
@@ -47,8 +47,10 @@ package enum AidaTurn {
     }
     /// `front`: the app the user was in. With the system it is in every message (a chat that goes on was told the rules once,
     /// maybe before they named it, or that keys are looked up). It is in front of every message, so a message that begins with "-" is never read as a switch.
-    package static func prompt(_ text: String, front: String?, rules: Bool, on system: KeyCatalog.System = .current) -> String {
-        (rules ? Self.rules(on: system) + "\n\n" : "") + "[This computer runs \(system == .win ? "Windows" : "macOS"). The app in front: \(front ?? "unknown"). Which button does what: look it up with `dsctl keys <word>`. Free Dive: you working this computer, with `dsctl pick` and `dsctl go`.]\n\n" + text
+    package static func prompt(_ text: String, front: String?, rules: Bool, on system: KeyCatalog.System = .current,
+                               local: LocalAidaSkill.Binding? = nil) -> String {
+        let setup = rules ? Self.rules(on: system, local: local != nil) + "\n\n" : ""
+        return setup + (local.map { $0.instructions + "\n\n" } ?? "") + "[This computer runs \(system == .win ? "Windows" : "macOS"). The app in front: \(front ?? "unknown"). Which button does what: look it up with `dsctl keys <word>`. Free Dive: you working this computer, with `dsctl pick` and `dsctl go`.]\n\n" + text
     }
     private static let nameMark = "[Chat name:"
     /// The user's words in a chat that has no name yet: the answer begins with one (`Reader.name`). No turn of its own for it.
@@ -73,7 +75,8 @@ package enum AidaTurn {
     /// where its sandbox takes DS Control's pipe away from its commands; it runs without one, for these turns only (the
     /// maintainer's decision for AIDA, 2026-12-23). Written as a setting: `exec resume` has no `--sandbox`.
     package static func arguments(_ agent: String, _ text: String, front: String?, thread: String?, dsctl: String, socket: String = ToolWire.socketPath(),
-                                  sandboxed: Bool = true, model: String? = nil, effort: String? = nil) -> [String]? {
+                                  sandboxed: Bool = true, model: String? = nil, effort: String? = nil, local: LocalAidaSkill.Binding? = nil) -> [String]? {
+        if let local, agent != "codex" || !sandboxed || local.dsctl != dsctl { return nil }
         switch agent {
         case "claude":
             // `dsctl` is added to what the user's own settings allow; anything else they would be asked about is refused.
@@ -83,13 +86,14 @@ package enum AidaTurn {
                 + (dsctl.lowercased().hasSuffix(".exe") ? ["--allowedTools", "PowerShell(\(AgentDoor.utf8))", "--allowedTools", "PowerShell(dsctl *)", "--allowedTools", "PowerShell(& \"\(dsctl)\" *)"] : [])
                 + (model.map { ["--model", $0] } ?? []) + (effort.map { ["--effort", $0] } ?? []) + (thread.map { ["--resume", $0] } ?? [])
         case "codex":
-            let settings = sandboxed ? MemoTidyAgents.codexSettings(profile: "ds-control-aida", agent: name(agent), socket: socket)
+            var settings = sandboxed ? MemoTidyAgents.codexSettings(profile: "ds-control-aida", agent: name(agent), socket: local?.socket ?? socket)
                 : ["-c", "sandbox_mode=\"danger-full-access\"", "-c", "shell_environment_policy.set.DSCTL_AGENT=\"\(name(agent))\""]
+            if let local { settings += ["-c", "shell_environment_policy.set.DS_CONTROL_TOOL_SOCKET=\"\(local.socket)\""] }
             let options = ["--json", "--skip-git-repo-check"] + settings + (model.map { ["-m", $0] } ?? [])
                 + (effort.map { ["-c", "model_reasoning_effort=\"\($0)\""] } ?? [])
             // Codex has no switch for added instructions: the first message carries them.
-            if let thread { return ["exec", "resume"] + options + [thread, prompt(text, front: front, rules: false)] }
-            return ["exec"] + options + [prompt(text, front: front, rules: true)]
+            if let thread { return ["exec", "resume"] + options + [thread, prompt(text, front: front, rules: false, local: local)] }
+            return ["exec"] + options + [prompt(text, front: front, rules: true, local: local)]
         case "zcode", "deepseek":
             return MemoTidyAgents.gatedArguments(agent, prompt(text, front: front, rules: thread == nil), model: model, effort: effort, thread: thread)
         default: return nil
@@ -183,10 +187,19 @@ package enum AidaTurn {
 
 extension MemoTidyAgents {
     /// The ids that can be used, in `known`'s order.
-    package var usableIDs: [String] { all.filter(\.available).map(\.id) }
+    package var usableIDs: [String] { aidaAgents.filter(\.available).map(\.id) }
     /// One turn of AIDA through the user's login shell, as the tidy job is started (`launch`).
     package func aida(_ id: String, text: String, front: String?, thread: String?, model: String? = nil, effort: String? = nil, shell: String) -> (executable: String, arguments: [String], environment: [String: String])? {
-        guard let dsctl, let words = AidaTurn.arguments(id, text, front: front, thread: thread, dsctl: dsctl, model: model, effort: effort) else { return nil }
-        return start(id, words, as: AidaTurn.name(id), shell: shell)
+        guard let dsctl else { return nil }
+        let local: LocalAidaSkill.Binding?
+        if let localAidaSkill {
+            guard id == "codex", !elsewhere.contains(id), !closed.contains(id), path(id) != nil,
+                  let binding = localAidaSkill.binding(for: dsctl) else { return nil }
+            local = binding
+        } else { local = nil }
+        guard let words = AidaTurn.arguments(id, text, front: front, thread: thread, dsctl: dsctl, model: model, effort: effort, local: local),
+              var launch = start(id, words, as: AidaTurn.name(id), shell: shell) else { return nil }
+        if let local { launch.environment[LocalAidaSkill.workspaceKey] = local.workspace.lastPathComponent }
+        return launch
     }
 }

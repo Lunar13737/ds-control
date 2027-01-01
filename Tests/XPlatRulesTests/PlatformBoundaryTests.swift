@@ -111,6 +111,9 @@ final class PlatformBoundaryTests: XCTestCase {
     /// Code written for one system on purpose. A program that is decided to stay on one system is added here with the
     /// reason, the way the platform modules are.
     static let oneSystemOnly: [String: String] = [
+        "Sources/PlatformXboxMac/": "Apple GameController and Core Audio adapter for Xbox on macOS",
+        "Sources/XboxDesk/": "the Xbox panel hosted inside the macOS app using AppKit and WebKit",
+        "Sources/ds-pad/XboxIntegration.swift": "connects the macOS delegate to the Xbox WebKit session and local launch diagnostics",
         "Sources/PlatformMac/": "the macOS implementation of the platform interfaces",
         "Sources/PlatformWindows/": "the Windows implementation of the platform interfaces",
         // XP-103: PlatformHost, one module name with one folder for each system (Package.swift picks the folder).
@@ -131,6 +134,7 @@ final class PlatformBoundaryTests: XCTestCase {
     /// What shared code may import: Foundation, Dispatch and the package's shared modules. A new shared module is added
     /// here when it is made (and to scripts/xplat/portable-targets.json once it builds and passes on Windows).
     static let portableModules: Set<String> = [
+        "XboxCore",
         "Foundation", "Dispatch",
         "DSBase", "PAL", "PALTesting", "DSProtocol", "DSRuntime", "DSConfig",
         "VoiceCoil", "AHAPConversion", "PadCodec", "COpus", "WebWire", "PadAudioShared", "AudioHelperCore",

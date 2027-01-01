@@ -100,6 +100,7 @@ final class AppBridgeCommandsTests: XCTestCase {
     ]
     private static let hapticCue: Set<String> = ["name", "cue", "materials", "voicing", "cues", "gain", "feel"]
     private let optionalAdded: [String: Set<String>] = [
+        "openGuide": ["practice"],
         "testReminder": ["voice"], "workshopPlay": ["from", "to", "output"], "workshopRecord": ["from"], "labCapture": ["effect", "touch"], "labEvent": ["pan", "gain", "material", "pitch"],
         "hapticRender": hapticCue, "hapticPreview": hapticCue, "hapticExport": ["name", "cue", "materials", "voicing", "cues"],
         "triggerAudition": ["l2", "r2"], "triggerCalibration": ["value"], "triggerFile": ["name", "text"],

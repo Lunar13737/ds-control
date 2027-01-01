@@ -1,11 +1,12 @@
 // ST-06 · 键位 › 手柄 的作用域对照（STAGE §4.1）：全局 → App → 全局，层、标签的位置和中间的结果不变；标签分清未设、沿用、
 // 覆盖和停用；差异总数打开明细，明细的一行进到那个键的编辑抽屉；长动作名不吃掉 App 数。
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { fixture } from '../test/setup'
 
 vi.mock('./DualSenseScene', () => ({ DualSenseScene: () => <div data-testid="scene" /> }))
 const { App } = await import('../App')
+const { shortName } = await import('./KeyOverview')
 
 async function page() {
   const f = fixture()
@@ -21,6 +22,13 @@ const layerSwitch = () => screen.getByRole('radiogroup', { name: '按法' })
 const result = () => document.querySelector('.keys-result')!.textContent
 
 describe('ST-06 键位 › 手柄: scope and differences', () => {
+  it('leaves a full unit for the ellipsis only when the app name would exceed the scope switch', () => {
+    expect(shortName('Google Chrome')).toBe('Google Chr…')
+    expect(shortName('abcdefghijkl')).toBe('abcdefghijkl')
+    expect(shortName('编辑器 abcde')).toBe('编辑器 abcde')
+    expect(shortName('这是很长的应用名称')).toBe('这是很长的…')
+  })
+
   it('Global: each label says what Global does, and how many apps differ in a short mark (◇N) the text cannot cut', async () => {
     const { f, view } = await page()
     expect(within(labelOf('base.cross')).getByRole('img', { name: '2 个 App 另设' }).textContent).toBe('2')
@@ -72,13 +80,23 @@ describe('ST-06 键位 › 手柄: scope and differences', () => {
     const { f, view } = await page()
     fireEvent.click(within(scopeSwitch()).getByRole('radio', { name: 'com.cut' }))
     fireEvent.click(within(layerSwitch()).getByRole('radio', { name: '长按' }))
-    fireEvent.click(screen.getByRole('button', { name: '1 处不同' }))
+    const count = screen.getByRole('button', { name: '1 处不同' })
+    act(() => count.focus())
+    fireEvent.click(count)
     const list = screen.getByRole('dialog', { name: 'com.cut 和全局的不同' })
     const row = within(list).getByRole('button', { name: 'Cross' })
     expect(row.textContent).toMatch(/全局/)
+    act(() => row.focus())
     fireEvent.click(row)
-    expect(screen.getByRole('dialog', { name: 'Cross' }), 'the key\'s own editing drawer').toBeTruthy()
+    const editor = screen.getByRole('dialog', { name: 'Cross' })
     expect(within(layerSwitch()).getByRole('radio', { name: '单按' }).getAttribute('aria-checked'), 'on the key\'s layer').toBe('true')
+    fireEvent(editor, new Event('cancel', { cancelable: true }))
+    await waitFor(() => expect(editor.isConnected).toBe(false))
+    expect(list.isConnected).toBe(true)
+    expect(document.activeElement).toBe(row)
+    fireEvent(list, new Event('cancel', { cancelable: true }))
+    await waitFor(() => expect(list.isConnected).toBe(false))
+    expect(document.activeElement).toBe(count)
     view.unmount(); f.client.dispose()
   })
 })

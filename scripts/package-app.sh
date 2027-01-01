@@ -8,7 +8,9 @@ build_inputs=(Sources Drivers Vendor scripts ui assets locales browser-extension
 if ! git -C "$root" diff --quiet HEAD -- "${build_inputs[@]}" || [ -n "$(git -C "$root" ls-files --others --exclude-standard -- "${build_inputs[@]}")" ]; then revision="$revision-dirty"; fi
 build_id="$build_stamp-$revision"
 product_name="DS Control Wireless"
-output="$root/dist/builds/$build_id"
+bundle_id="com.lunar13737.ds-control"
+local_build=false
+output=""
 identity=""
 identity_explicit=false
 # Apple silicon only by default (CFG-REMIND, 2026-11-24): an x86_64 slice doubles the main binaries. --arch universal
@@ -17,23 +19,49 @@ architectures="arm64"
 with_ui=true
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --local) local_build=true; shift ;;
     --no-ui) with_ui=false; shift ;;
     --output|--identity|--arch)
       [ "$#" -ge 2 ] || { echo "缺少参数值：$1" >&2; exit 64; }
       case "$1" in
         --output) output="$2" ;;
-        --identity) identity="$2"; identity_explicit=true ;;
+        --identity) [[ "$2" != --* ]] || { echo "Missing signing identity." >&2; exit 64; }
+                    identity="$2"; identity_explicit=true ;;
         --arch) architectures="$2" ;;
       esac
       shift 2 ;;
-    *) echo "用法：$0 [--output 目录] [--identity 签名身份] [--arch arm64|universal] [--no-ui]" >&2; exit 64 ;;
+    *) echo "用法：$0 [--local] [--output 目录] [--identity 签名身份] [--arch arm64|universal] [--no-ui]" >&2; exit 64 ;;
   esac
 done
 case "$architectures" in universal|arm64) ;; *) echo "架构必须为 universal 或 arm64" >&2; exit 64;; esac
-if $identity_explicit; then
-  identity="$(bash "$root/scripts/select-signing-identity.sh" "$identity")"
-else
-  identity="$(bash "$root/scripts/select-signing-identity.sh")"
+selection=()
+if $local_build; then
+  # A development build is a different TCC client. Never reuse the installed
+  # bundle's identifier, an ad hoc signature, or the release directory.
+  $with_ui || { echo "The local App requires the complete interface." >&2; exit 64; }
+  product_name="DS Control"
+  bundle_id="local.ds-control.unified"
+  output="${output:-$root/dist/local-builds/$build_id}"
+  selection+=(--local)
+fi
+if $identity_explicit; then selection+=("$identity"); fi
+identity="$(bash "$root/scripts/select-signing-identity.sh" "${selection[@]+"${selection[@]}"}")"
+output="${output:-$root/dist/builds/$build_id}"
+if $local_build; then
+  [[ ! -L "$output" && "$output/" != *.app/* ]] || { echo "Unsafe local output." >&2; exit 1; }
+  mkdir -p "$output"
+  destination="$(cd "$output" && pwd -P)"
+  case "$destination/" in
+    /Applications/*|"$HOME"/Applications/*|*.app/*) echo "Use a new local build folder outside Applications." >&2; exit 1 ;;
+  esac
+  for name in "DS Control.app" symbols SIGNING.txt; do
+    [[ ! -e "$destination/$name" && ! -L "$destination/$name" ]] || { echo "Preserving $destination/$name. Choose a new output folder." >&2; exit 1; }
+  done
+  # Publish a complete .app only after signing and verification. On failure
+  # remove only the unique staging directory created by this invocation.
+  staging="$(mktemp -d "$destination/.staging.XXXXXXXX")"
+  trap 'rm -rf "${staging:?}"' EXIT
+  output="$staging"
 fi
 if $with_ui; then
   required_node="$(tr -d '\r\n' < "$root/ui/.nvmrc")"
@@ -41,7 +69,28 @@ if $with_ui; then
     echo "打包界面需要 Node ${required_node} 和 npm。请使用 nvm install ${required_node}；仅显式 --no-ui 可跳过界面。" >&2
     exit 1
   fi
-  (cd "$root/ui" && npm ci && npm run typecheck && npm run build)
+  (
+    cd "$root/ui"
+    [[ ! -L dist ]] || { echo "Refusing linked UI output." >&2; exit 1; }
+    if $local_build && [[ -x node_modules/.bin/vite ]]; then
+      npm ls --depth=0 >/dev/null
+    else
+      npm ci --no-fund --no-audit
+    fi
+    npm run typecheck
+    if $local_build; then npm test -- --maxWorkers=3 src/xbox/SetupPanel.test.tsx src/rules/words.test.ts; fi
+    npm run build
+    test -s dist/index.html && test -s dist/xbox.html
+  )
+  if $local_build; then
+    # A skipped WKWebView round trip must not pass as a working dashboard.
+    (cd "$root" && swift test -j 5 --filter XboxTests) >"$output/onboarding.log" 2>&1 || {
+      tail -100 "$output/onboarding.log" >&2; exit 1;
+    }
+    grep -E 'Test Case .*testBundledDashboardActivation.* passed ' "$output/onboarding.log" || {
+      echo "No verified WebKit activation test." >&2; exit 1;
+    }
+  fi
 else
   # Remove stale build assets so a later copy cannot silently restore window entries.
   rm -rf "$root/ui/dist"
@@ -51,7 +100,7 @@ version="$(tr -d '\r\n' < "$root/VERSION")"
 mkdir -p "$output"
 output="$(cd "$output" && pwd -P)"
 app="$output/DS Control.app"
-[ ! -e "$app" ] || { echo "输出中已有 DS Control.app；请使用新的输出目录" >&2; exit 1; }
+[[ ! -e "$app" && ! -L "$app" ]] || { echo "输出中已有 DS Control.app；请使用新的输出目录" >&2; exit 1; }
 # Compiler and package caches are shared by every build (incremental, and about 1 GB less per build); only the
 # App, the installer image and its record stay in the build directory.
 cache="$root/dist/cache"
@@ -176,6 +225,9 @@ ditto "$root/assets/reminders" "$app/Contents/Resources/reminders"
 rm -rf "$app/Contents/Resources/locales"
 mkdir -p "$app/Contents/Resources/locales"
 cp "$root"/locales/*.json "$app/Contents/Resources/locales/"
+# XboxDesk is linked into ds-pad. Its native overlay dictionaries live in
+# Bundle.main next to the UI directory. No additional .app or executable.
+cp "$root"/Sources/XboxDesk/{Assistant,HUD,Overlays}.json "$app/Contents/Resources/"
 rm -rf "$app/Contents/Resources/input-icons"   # KEY-ICONS: a second copy, for the hint bars the App drew itself
 # The license texts that go with every copy, with or without the interface (scripts/check-package-licenses.mjs checks them).
 cp "$root/LICENSE" "$app/Contents/Resources/DS-Control-MIT.txt"
@@ -199,7 +251,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.lunar13737.ds-control</string>
+<key>CFBundleIdentifier</key><string>$bundle_id</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>DSControlLocalBuild</key><$local_build/>
 <key>CFBundleName</key><string>$product_name</string>
 <key>CFBundleDisplayName</key><string>$product_name</string>
 <key>CFBundleExecutable</key><string>DS Control</string>
@@ -211,13 +265,11 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSLocalNetworkUsageDescription</key><string>设置了配对口令后，在局域网内发现并连接你的另一台 Mac，把手柄的控制交给它。</string>
 <key>NSBonjourServices</key><array><string>_ds-control._tcp</string></array>
-<key>NSMicrophoneUsageDescription</key><string>按住说话时分析麦克风音量，让手柄灯条随人声变化；用手柄录音时把录音存在本机的随手记文件夹。</string>
-<key>NSSpeechRecognitionUsageDescription</key><string>在本机把你的录音转成文字，存进随手记；不上传。</string>
 </dict></plist>
 PLIST
-plutil -lint "$app/Contents/Info.plist"
+swift "$root/scripts/package-localizations.swift" "$app/Contents"
+plutil -lint "$app/Contents/Info.plist" "$app/Contents/Resources/"*.lproj/InfoPlist.strings
 # Local symbols (Swift's thunks, outlined copies, metadata accessors) are about 40% of each executable and nothing reads
 # them at run time (CFG-REMIND, 2026-11-24). Keep the unstripped executables beside the build to symbolicate crash
 # reports (`atos -o symbols/<name>`), then ship them stripped of local symbols.
@@ -269,6 +321,17 @@ if [ "$identity" != - ]; then
   done
 fi
 lipo -info "$app/Contents/MacOS/DS Control" "$app/Contents/MacOS/ds-control-audiod"
+if $local_build; then
+  # Same designated requirement across rebuilds, regardless of changes in
+  # code or resources. Actual permission grants are tested by the running App.
+  bash "$root/scripts/test-local-package.sh" "$app" "$identity" "$architectures" > "$output/SIGNING.txt"
+  cat "$output/SIGNING.txt"
+  mv -n "$output/symbols" "$output/SIGNING.txt" "$destination/"
+  mv -n "$app" "$destination/"
+  [[ ! -e "$app" ]] || { echo "Destination changed during build. No App replaced." >&2; exit 1; }
+  printf 'App: %s/DS Control.app\n' "$destination"
+  exit 0
+fi
 # The window of the DMG: the App, the Applications folder, and a picture that says to drag one onto the other.
 # DS_Store is that window as Finder saved it (scripts/dmg-window.sh); it finds the
 # picture by the volume's name, so the name stays the same for every version.

@@ -124,13 +124,16 @@ package final class ReminderSpeaker {
         return clip
     }
 
-    package func play(_ reminder: Reminder) -> Double {
+    /// A controller without a speaker can use the host's default output, with the same language,
+    /// library, per-item volume and global ceiling. Never redirect a remote computer's sound.
+    package func play(_ reminder: Reminder, computer: (([Float]) -> Double)? = nil) -> Double {
         // The speaker's ceiling is fixed: the item's volume times 「提醒音量」, never above 1, every sample clamped.
         let gain = Float(min(1, max(0, port.volume())) * min(1, max(0, reminder.volume)))
         guard gain > 0, var clip = clip(reminder.voice) else { return 0 }
         clip = clip.map { max(-1, min(1, $0 * gain)) }
         if port.transport() == .remote { return port.remotePlay(clip) ? Self.seconds(clip) : 0 }
-        return port.forwarding() ? 0 : playHere(clip)
+        guard !port.forwarding() else { return 0 }
+        return computer?(clip) ?? playHere(clip)
     }
 
     /// On the controller this Mac holds, whoever drives it.

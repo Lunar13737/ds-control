@@ -1,0 +1,102 @@
+{
+  "title": [
+    "AIDA   /   设备端对话",
+    "AIDA   /   On device"
+  ],
+  "input": [
+    "按住 View 说话，或点击输入",
+    "Hold View to dictate or click to type"
+  ],
+  "keys": [
+    "A 发送   B 关闭   双肩键隐藏",
+    "A Send   B Close   LB + RB Hide"
+  ],
+  "commands": [
+    "X 下滚一次   Y 选择方向   LT + RS 移动窗口",
+    "X Scroll down   Y Choose direction   LT + RS Move"
+  ],
+  "welcome": [
+    "对话仅保存在内存。输入 /up、/down 或 /guide 可请求一次滚动。每次都需要手柄确认。",
+    "Chat stays in memory. Request one scroll with /up, /down or /guide. Every action needs a fresh button press."
+  ],
+  "unavailable": [
+    "本机语言模型不可用。仍可使用手柄滚动指令。",
+    "On-device language model unavailable. Manual scroll commands still work."
+  ],
+  "failed": [
+    "本机模型未能回答。请尝试更短的问题。",
+    "The local model could not reply. Try a shorter question."
+  ],
+  "you": [
+    "你",
+    "You"
+  ],
+  "assistant": [
+    "AIDA",
+    "AIDA"
+  ],
+  "working": [
+    "AIDA 正在回答   ·   B 停止",
+    "AIDA responding   ·   B Stop"
+  ],
+  "hidden": [
+    "AIDA 运行中   ·   双肩键查看",
+    "AIDA running   ·   LB + RB Show"
+  ],
+  "stopped": [
+    "已停止本次回答",
+    "Response stopped"
+  ],
+  "blocked": [
+    "请先完成本地急停自检，再把指针移到前台窗口。",
+    "Check the stop chord and point at the foreground window first."
+  ],
+  "confirm": [
+    "Free Dive   /   单次确认",
+    "Free Dive   /   Confirm once"
+  ],
+  "guide": [
+    "Free Dive   /   选择方向",
+    "Free Dive   /   Guide"
+  ],
+  "up": [
+    "向上滚动 240 像素",
+    "Scroll up 240 px"
+  ],
+  "down": [
+    "向下滚动 240 像素",
+    "Scroll down 240 px"
+  ],
+  "choose": [
+    "方向键或左摇杆选择上 / 下",
+    "Choose up / down with D-pad or LS"
+  ],
+  "deny": [
+    "B 拒绝   ·   {s} 秒后失效",
+    "B Deny   ·   Expires in {s} s"
+  ],
+  "approve": [
+    "A 仅批准一次   ·   B 拒绝   ·   {s} 秒后失效",
+    "A Allow once   ·   B Deny   ·   Expires in {s} s"
+  ],
+  "cancelled": [
+    "本次操作已取消",
+    "Action cancelled"
+  ],
+  "requested": [
+    "已送出一次滚动请求",
+    "One scroll requested"
+  ],
+  "emergency": [
+    "View + Menu 实体急停",
+    "View + Menu Emergency stop"
+  ],
+  "stopCheck": [
+    "请先完成 View + Menu 急停自检。",
+    "Check View + Menu emergency stop first."
+  ],
+  "restricted": [
+    "仅允许 /up、/down、/guide。手柄无姿态证据，自动执行与放权已锁定。",
+    "Only /up, /down and /guide are available. Automatic execution and delegation require motion evidence."
+  ]
+}

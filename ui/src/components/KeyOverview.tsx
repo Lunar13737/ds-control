@@ -13,6 +13,8 @@ import { Ban, Diamond } from 'lucide-react'
 import type { DSControlModel } from '../hooks/useDSControl'
 import { slotInput, type ControllerInputId } from '../contracts'
 import { comboLabel, parseCombo } from '../core/combos'
+import { isXbox } from '../core/controllerFamily'
+import { canUseViewDictation } from '../core/xboxGestures'
 import { physicalInput } from '../core/controllerSurfaces'
 import { Button, Drawer, Hint, OpenRow, OptionGroup, OverviewFigure, Rows, Segmented, labelsReach, useSlabGeometry, type KeyLabel } from '../blocks'
 import { BindingEditor, actionText, useBindingApps, type BindingItem } from './BindingCards'
@@ -22,7 +24,7 @@ import { ControllerWorkspace, ResetViewButton, useControllerStand } from './Cont
 import { ScenePalette } from './ScenePalette'
 import { PadKey, isPadKey } from './input-icons/KeyGlyph'
 import { usePadButton, usePadCue } from '../pad/PadLayer'
-import { selfApp } from '../core/profiles'
+import { effective, selfApp } from '../core/profiles'
 import { t } from '../i18n'
 import './keys-overview.css'
 
@@ -41,7 +43,9 @@ export const keyOf = (path: string): string => path.startsWith('triggers.') ? pa
 export const inputOf = (key: string): ControllerInputId | undefined =>
   key === 'leftStick' ? 'leftStickClick' : key === 'rightStick' ? 'rightStickClick' : slotInput[key]
 export const glyphOf = (key: string) => {
-  const pad = key === 'home' ? 'ps' : key === 'leftStick' ? 'l3' : key === 'rightStick' ? 'r3' : key.replace(/Hold$/, '').replace(/^rightStick(Up|Down)$/, 'r3')
+  if (key === 'leftStick') return <PadKey id="l3" motion={key} />
+  if (key === 'rightStick' || key === 'rightStickUp' || key === 'rightStickDown') return <PadKey id="r3" motion={key} />
+  const pad = key === 'home' ? 'ps' : key.replace(/Hold$/, '')
   return isPadKey(pad) ? <PadKey id={pad} /> : null
 }
 
@@ -58,7 +62,9 @@ export function layerItems(model: DSControlModel, layer: KeyLayer, lists: { base
   const held = holdKeys.map(key => {
     const existing = triggers.find(trigger => { const combo = parseCombo(trigger); return combo.gesture === 'hold' && !combo.prefix.length && combo.inputs.length === 1 && combo.inputs[0] === key })
     const trigger = existing ?? `hold:${key}`, name = existing ? comboLabel(existing) : t('keys.hold.name', { key: comboLabel(`tap:${key}`) })
-    return { path: `triggers.${trigger}`, label: name, name, search: name, target: { allowedActions: actions }, holdAllowed: false }
+    const note = !isXbox() ? undefined : key === 'create' ? t('xbox.standard.voiceOverride.hint')
+      : key === 'r1' && !existing ? catalog.readOnlyGestures.find(gesture => gesture.id === 'r1Switcher')?.description : undefined
+    return { path: `triggers.${trigger}`, label: name, name, search: name, target: { allowedActions: actions }, holdAllowed: false, note }
   })
   return [...lists.base.filter(item => item.path.endsWith('Hold')), ...held]
 }
@@ -90,7 +96,7 @@ export function useKeyScope(model: DSControlModel): KeyScope {
   useEffect(() => { if (model.profile) setLast(model.profile) }, [model.profile])
   const pick = (id: string | null | undefined) => id && apps.includes(id) ? id : null
   const app = pick(model.profile) ?? pick(last) ?? pick(model.frontProfile) ?? apps[0] ?? null
-  return { scope: model.profile, app, setScope: model.setProfile }
+  return { scope: model.profile, app, setScope: model.chooseKeyProfile }
 }
 
 /** ST-06: the paths every layer of the overview shows, in the labels' order (left column, then right), for counting differences. */
@@ -123,6 +129,20 @@ export function labelReading(model: DSControlModel, item: BindingItem, scope: Sc
     return { text: actionText(model, reading.action), reading, source: model.appName(selfApp) }
   }
   const reading = readKey(config, item.path, scope), source = sourceOf(model, reading, scope)
+  // These holds are supplied by the runtime, not saved as combos. Keep the
+  // editable action and per-app differences intact when showing their effect.
+  if (isXbox() && reading.state === 'unset' && item.path.startsWith('triggers.hold:')) {
+    const { inputs } = parseCombo(item.path.slice('triggers.'.length))
+    const key = inputs.length === 1 ? inputs[0] : undefined
+    const fallback = key === 'create' && canUseViewDictation(effective(config, scope))
+      ? t('app.config.catalog.dictation.name')
+      : key === 'r1' && model.envelope!.catalog.readOnlyGestures.some(gesture => gesture.id === 'r1Switcher')
+        ? t('app.config.catalog.cmd_tab.name') : undefined
+    if (fallback) return {
+      text: fallback, reading, source: t('combos.factory.status'), quiet: !!scope,
+      mark: !scope && reading.apps ? <DiffMark state={reading.state} apps={reading.apps} /> : undefined,
+    }
+  }
   if (!scope) return { text: actionText(model, reading.global), reading, source, mark: reading.apps ? <DiffMark state={reading.state} apps={reading.apps} /> : undefined }
   if (reading.state === 'off') return { text: t('keys.scope.off.status'), reading, source, mark: <DiffMark state="off" /> }
   if (reading.state === 'own') return { text: actionText(model, reading.action), reading, source, mark: <DiffMark state="own" /> }
@@ -147,7 +167,7 @@ export function KeyOverview({ model, lists, active = true, onAll }: {
   /** Whether this section is the one shown: only then does □ belong to it. */
   active?: boolean
   /** ST-06: every difference of a profile, combos and macros included (the 方案 section). */
-  onAll?: () => void
+  onAll?: (closeList: () => void) => void
 }) {
   const [layer, setLayer] = useState<KeyLayer>('tap')
   const [open, setOpen] = useState<string | null>(null)
@@ -158,9 +178,12 @@ export function KeyOverview({ model, lists, active = true, onAll }: {
   const [shownKey, setShownKey] = useState<string | null>(null)
   const [listing, setListing] = useState(false)
   const cue = usePadCue()
+  const chooseLayer = (next: KeyLayer) => {
+    if (next !== layer) model.leaveKeys(() => { setLayer(next); setOpen(null) })
+  }
   const { scope, app, setScope } = useKeyScope(model)
   // □ switches to the next layer (单按 → 按住 L1 → 长按 → 单按) while the overview is up; with a drawer open it keeps its own mapping.
-  usePadButton('square', active && !open && !listing ? () => { setLayer(keyLayers[(keyLayers.indexOf(layer) + 1) % keyLayers.length]); cue('select') } : null)
+  usePadButton('square', active && !open && !listing ? () => { chooseLayer(keyLayers[(keyLayers.indexOf(layer) + 1) % keyLayers.length]); cue('select') } : null)
   const apps = useBindingApps(model)
   const geometry = useSlabGeometry()
   // R3-09: while the appearance sheet is open the controller moves up just enough to stand clear of it.
@@ -206,10 +229,14 @@ export function KeyOverview({ model, lists, active = true, onAll }: {
     <small>{t('keys.result.scope.line', { layer: layerName, scope: scopeName })}</small>
     <strong>{scope ? t('keys.diff.count.action', { count: diffs.length }) : t('keys.diff.apps.action', { count: diffs.length })}</strong>
   </>
+  const listTitle = scope ? t('keys.diff.app.title', { app: scopeName }) : t('keys.diff.global.title')
   const goTo = (diff: KeyDifference) => {
     const at = every.find(each => each.item.path === diff.path)
     if (!at) return
-    setListing(false); setLayer(at.layer); setShownKey(keyOf(diff.path)); setOpen(diff.path)
+    // Keep the calling row mounted so Back restores its focus and scroll position.
+    const visit = () => { setLayer(at.layer); setShownKey(keyOf(diff.path)); setOpen(diff.path) }
+    if (at.layer === layer) visit()
+    else model.leaveKeys(visit)
   }
   const scopes = app ? [{ value: '', label: t('profile.global.name') }, { value: app, label: shortName(model.appName(app)), name: model.appName(app), title: model.appName(app) }] : null
   return <>
@@ -221,7 +248,7 @@ export function KeyOverview({ model, lists, active = true, onAll }: {
       onPoint={point}
       onOpen={setOpen}
       below={<>
-        <Segmented label={t('keys.layer.label')} value={layer} onChange={next => { setLayer(next); setOpen(null) }}
+        <Segmented label={t('keys.layer.label')} value={layer} onChange={chooseLayer}
           options={keyLayers.map(id => ({ value: id, label: t.of('keys.layer', `${id}.name`) }))} />
         {scopes && <Segmented label={t('keys.scope.label')} value={scope ?? ''} options={scopes}
           onChange={next => { setScope(next || null); cue('select') }} />}
@@ -230,12 +257,12 @@ export function KeyOverview({ model, lists, active = true, onAll }: {
         <ScenePalette model={model} onOpen={making} />
         <ResetViewButton stand={stand} />
       </>} />
-    {shown && <Drawer key={shown.path} title={shown.name} onClose={() => setOpen(null)}>
-      <BindingEditor model={model} item={shown} prefix={t.of('keys.layer', `${layer}.name`)} apps={apps} back={shown.name} />
-    </Drawer>}
-    {listing && <Drawer title={scope ? t('keys.diff.app.title', { app: scopeName }) : t('keys.diff.global.title')} onClose={() => setListing(false)}>
+    {listing && <Drawer title={listTitle} onClose={() => setListing(false)}>
       <DiffList model={model} diffs={diffs} every={every} scope={scope} onOpen={goTo} />
-      {onAll && <Button onClick={() => { setListing(false); onAll() }}>{t('keys.diff.all.action')}</Button>}
+      {onAll && <Button onClick={() => onAll(() => setListing(false))}>{t('keys.diff.all.action')}</Button>}
+    </Drawer>}
+    {shown && <Drawer key={shown.path} title={shown.name} back={listing ? listTitle : undefined} onClose={() => setOpen(null)}>
+      <BindingEditor model={model} item={shown} prefix={t.of('keys.layer', `${layer}.name`)} apps={apps} back={shown.name} />
     </Drawer>}
     {apps.picker}
   </>
@@ -244,8 +271,12 @@ export function KeyOverview({ model, lists, active = true, onAll }: {
 /** A Segmented option is at most 6 wide (docs/ui-rules.md §选择): a longer app name is cut there, whole in its tooltip and name. */
 export const shortName = (name: string) => {
   let width = 0, out = ''
-  for (const char of name) { width += char.charCodeAt(0) > 0xff ? 1 : 0.5; if (width > 5.5) return out + '…'; out += char }
-  return out
+  for (const char of name) {
+    width += char.charCodeAt(0) > 0xff ? 1 : 0.5
+    if (width > 6) return out + '…'
+    if (width <= 5) out += char // The ellipsis itself takes a full unit.
+  }
+  return name
 }
 
 /** ST-06: the differences, one group per layer, in the labels' order; each row its key, what it does here and what 全局 does. */

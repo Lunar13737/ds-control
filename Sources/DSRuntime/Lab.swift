@@ -48,6 +48,7 @@ package final class Lab {
     /// LAB-DICE: the page has the touchpad (a finger in the box): it moves no pointer while this holds
     /// (`DesktopSession.receiveTouch`). Pressing the pad is still the pad's button.
     package private(set) var touchClaimed = false
+    private var xbox = false
     private var finger: SIMD2<Double> = .zero
     package private(set) var effect = "off"
     private var samples: [Sample] = []
@@ -61,7 +62,17 @@ package final class Lab {
     package var transport: () -> String? = { nil }
 
     /// Every decoded frame (`ConnectionLifecycle.onFrame`). Cheap when the Lab is not capturing.
-    package func frame(_ frame: PadFrame) { record(frame.state) }
+    package func frame(_ frame: PadFrame) {
+        guard capturing else { return }
+        // A new family has a different clock and no shared sensor history. Let the open page
+        // start a fresh capture on its next poll, as it does after a hidden window.
+        guard frame.isXbox == xbox else { stop(); return }
+        var state = frame.state
+        // The Xbox experiments use the same positive-up axes as the live model. Preserve the
+        // original HID rows consumed by the motion-based experiments.
+        if xbox { state.leftY = -state.leftY; state.rightY = -state.rightY }
+        record(state)
+    }
 
     package func record(_ state: InputState) {
         guard capturing else { return }
@@ -84,17 +95,19 @@ package final class Lab {
     }
 
     /// Starts (or keeps) capturing with R2's feel `effect` ("off" for none); `touch` also gives the page the touchpad.
-    package func start(effect: String, touch: Bool = false) -> Bool {
+    package func start(effect: String, touch: Bool = false, xbox: Bool = false) -> Bool {
         guard effect == "off" || Self.effects[effect] != nil else { return false }
-        if !capturing { samples.removeAll(); dropped = 0; last = nil; seconds = 0 }
-        capturing = true; lastRead = now(); self.effect = effect; touchClaimed = touch
-        setTrigger(effect == "off" ? nil : Self.effectBytes(effect))
+        if xbox != self.xbox { stop() }
+        if !capturing { samples.removeAll(); dropped = 0; last = nil; seconds = 0; finger = .zero }
+        self.xbox = xbox
+        capturing = true; lastRead = now(); self.effect = xbox ? "off" : effect; touchClaimed = !xbox && touch
+        if !xbox { setTrigger(effect == "off" ? nil : Self.effectBytes(effect)) }
         return true
     }
     package func stop() {
         guard capturing else { return }
         capturing = false; touchClaimed = false; effect = "off"; samples.removeAll(); last = nil
-        setTrigger(nil)
+        if !xbox { setTrigger(nil) }
     }
     /// What arrived since the last read, oldest first, as flat rows of 16 numbers (`Sample.flat`).
     package func read() -> [String: Any] {

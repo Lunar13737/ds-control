@@ -76,6 +76,35 @@ describe('ST-12: 音圈 with the controller', () => {
 
 describe('ST-12: 扳机 with the controller', () => {
   const lifted = async () => { await on(page().querySelector<HTMLElement>('.trigger-curve')!, 'confirm', 'up') }
+  it('preserves a trigger draft during an Xbox connection without offering incompatible previews', async () => {
+    await open('扳机')
+    const curve = page().querySelector<HTMLElement>('.trigger-curve')!
+    const family = (xbox: boolean) => act(() => { window.dispatchEvent(new CustomEvent('ds-xbox', { detail: xbox })) })
+    const tab = (name: string) => [...document.querySelectorAll<HTMLElement>('[data-pad-sections] [role="tab"]')].find(item => item.textContent === name)
+    try {
+      await lifted()
+      await rig.pad('back')
+      expect(off(giveUp)).toBe(false)
+      const before = curve.getAttribute('aria-label')
+      family(true)
+      await settle()
+      expect(tab(t('workshop.tool.trigger.name'))).toBeUndefined()
+      expect(tab(t('workshop.tool.light.name'))).toBeUndefined()
+      expect(curve.closest('[hidden]')).toBeTruthy()
+      act(() => { tab(t('workshop.tool.haptic.name'))!.click() })
+      expect(document.body.textContent).toContain(t('xbox.workshop.haptic.hint'))
+      await rig.pad('nextTab')
+      await settle()
+      expect(document.body.textContent).toContain(t('workshop.unsaved.question', { tool: '扳机' }))
+      await rig.pad('back')
+      family(false)
+      await settle()
+      expect(tab(t('workshop.tool.trigger.name'))).toBeTruthy()
+      expect(document.querySelector('.trigger-curve')).toBe(curve)
+      expect(curve.getAttribute('aria-label')).toBe(before)
+    } finally { family(false) }
+  })
+
   it('pick up the curve (on both triggers), move a point, put it down, give up; again and save', async () => {
     const native = await open('扳机')
     const curve = page().querySelector<HTMLElement>('.trigger-curve')!, before = curve.getAttribute('aria-label')

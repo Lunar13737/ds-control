@@ -11,7 +11,7 @@ extension BridgeContract {
         .mac: [.primary: "⌘", .control: "⌃", .alt: "⌥", .shift: "⇧", .fn: "fn", .capsLock: "caps"],
         .win: [.primary: "Ctrl", .control: "Ctrl", .alt: "Alt", .shift: "⇧", .system: "Win", .capsLock: "caps"],
     ]
-    /// Every request the page may send (121): its domain, required and optional payload fields.
+    /// Every request the page may send (122): its domain, required and optional payload fields.
     package static let requests: [String: Request] = [
         "agentSkill": Request(domain: "Agent", required: ["action"], optional: []),
         "agentPermissions": Request(domain: "AgentPick", required: ["action"], optional: []),
@@ -109,7 +109,7 @@ extension BridgeContract {
         "openPermissionPane": Request(domain: "System", required: ["pane"], optional: []),
         "playHaptic": Request(domain: "System", required: ["name"], optional: []),
         "previewReminder": Request(domain: "System", required: ["kind"], optional: []),
-        "openGuide": Request(domain: "System", required: [], optional: []),
+        "openGuide": Request(domain: "System", required: [], optional: ["practice"]),
         "relaunchApp": Request(domain: "System", required: [], optional: []),
         "restartAudio": Request(domain: "System", required: [], optional: []),
         "setFirstRunSeen": Request(domain: "System", required: [], optional: []),

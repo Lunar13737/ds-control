@@ -1,5 +1,19 @@
 # Third-party notices
 
+## Xbox controller support
+
+The Xbox controller drawing and button glyphs in this project are original vector artwork.
+The Xbox screenshots in `docs/readme` show DS Control's WebKit preview with sample data.
+Xbox and the Xbox marks belong to Microsoft. No affiliation or endorsement is implied.
+
+The macOS USB implementation uses Apple's IOKit. The public
+[SDL Xbox One driver](https://github.com/libsdl-org/SDL/blob/main/src/joystick/hidapi/SDL_hidapi_xboxone.c)
+and [SDL macOS transport](https://github.com/libsdl-org/SDL/blob/main/src/hidapi/mac/hid.c)
+document the output report selector and Xbox rumble packet format. The
+[xone gamepad driver](https://github.com/medusalix/xone/blob/master/driver/gamepad.c)
+documents individual motor bits. These protocol references are credited here for maintainers.
+Neither library is linked or distributed with DS Control.
+
 ## Input icons (Kenney Input Prompts)
 
 The 75 SVG key icons under `assets/icons/` (production copies in `ui/public/input-icons/`) are from

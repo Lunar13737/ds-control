@@ -1,9 +1,12 @@
-import { forwardRef, useEffect, useRef, useState } from 'react'
+import { inputName } from '../core/combos'
+import { same } from '../core/profiles'
+import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, FlaskConical } from 'lucide-react'
 import type { DSControlModel } from '../hooks/useDSControl'
 import { isKeyPlan, type Catalog, type KeyPlan, type Macro, type MacroStep } from '../contracts'
 import { ActionRow, AddButton, Button, Card, DeleteButton, FieldError, Hint, IconButton, Inline, IntegerField, ListDetail, Moment, Notice, OpenRow, Row, Rows, Segmented, Select, TextField, listDetailSlab } from '../blocks'
 import { t } from '../i18n'
+import { usePadCue } from '../pad/PadLayer'
 import { allMacKeyboardCodes, MacKeyboardPicker } from './MacKeyboardPicker'
 import { CardSearch, CardSort, TrashButton, TrashList, sortCards, useOrder } from './CardTools'
 import { ShortcutLabel, keySymbol } from './input-icons'
@@ -70,6 +73,10 @@ const voiceKeys = new Set(['dictation', 'dictation_toggle'])
 /** Design 14: one macro is a list of steps; a single key (tapped or held) is stored as `keyCodes`, as before. */
 const toSteps = (plan: Macro): MacroStep[] => isKeyPlan(plan) ? [{ key: plan }] : plan.steps
 const fromSteps = (steps: MacroStep[]): Macro => steps.length === 1 && 'key' in steps[0] ? { ...steps[0].key, mode: steps[0].key.mode ?? 'tap' } : { steps }
+// A tap can be implicit on disk. Merely restoring the original keys should not
+// leave an unsaved macro because of this or the bridge's asRead metadata.
+const content = (plan: Macro) => toSteps(plan).map(step =>
+  'key' in step ? { key: step.key.keyCodes, mode: step.key.mode ?? 'tap' } : step)
 const ready = (steps: MacroStep[]) => steps.length > 0 && steps.every(step => 'key' in step ? step.key.keyCodes.length > 0 : 'text' in step ? !!step.text : 'open' in step ? !!step.open.trim() : true)
 function testResult(steps: MacroStep[], result: { failedStep: number | null } | { error: string }): string {
   if ('error' in result) return result.error
@@ -88,37 +95,63 @@ function MacroKeys({ plan }: { plan: Macro }) {
 }
 
 /** The chosen macro, on the slab. Edits stay here until 保存 (checked, then in effect at once); 测试 runs what it shows. */
-const MacroCard = forwardRef<HTMLElement, { model: DSControlModel; id: string | null; plan: Macro; title?: string; note?: string; onDone?: () => void }>(
+const MacroCard = forwardRef<HTMLElement, { model: DSControlModel; id: string | null; plan: Macro; title?: string; note?: string; onDone?: (saved?: string) => void }>(
   function MacroCard({ model, id, plan, title, note, onDone }, ref) {
   const { catalog } = model.envelope!, user = id === null || id.startsWith('user:')
   const [edited, setEdited] = useState<Macro | null>(id === null ? plan : null)
   const [name, setName] = useState('')
   const [message, setMessage] = useState<{ text: string; alert: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
+  const saving = useRef(false)
+  const cue = usePadCue()
   const fresh = t('macro.new.title')
   const current = edited ?? plan, steps = toSteps(current), label = id === null ? fresh : id
-  const change = (next: Macro) => { setEdited(next); setMessage(null) }
+  const dirty = !!name.trim() || edited !== null && !same(content(plan), content(edited))
+  const change = (next: Macro) => { if (!saving.current) { setEdited(next); setMessage(null) } }
   const run = async (task: () => Promise<{ text: string; alert: boolean } | null>) => { setBusy(true); try { setMessage(await task()) } finally { setBusy(false) } }
-  const save = () => run(async () => {
-    const error = await model.saveMacro(id, current, name)
-    if (error) return { text: error, alert: true }
-    setEdited(null); onDone?.(); return null
-  })
+  const discard = () => {
+    if (saving.current) return
+    setEdited(null); setName(''); setMessage(null); onDone?.()
+  }
+  const failed = (text: string) => { setMessage({ text, alert: true }); cue('deny'); return false }
+  const save = async (): Promise<boolean> => {
+    if (busy || saving.current) return false
+    if (!ready(steps) || id === null && !name.trim()) return failed(t('keys.switch.macro.invalid.error'))
+    saving.current = true; setBusy(true)
+    try {
+      const error = await model.saveMacro(id, current, name)
+      if (error) return failed(error)
+      setEdited(null); setMessage(null); onDone?.(id ?? `user:${name.trim()}`)
+      return true
+    } catch {
+      return failed(t('model.failed.error'))
+    } finally { saving.current = false; setBusy(false) }
+  }
+  // Keep one registered editor across status ticks and confirmation renders,
+  // but use the very latest keys, steps and name when the user answers.
+  const editor = useRef({ save, discard })
+  const register = model.registerKeyEditor
+  useLayoutEffect(() => { editor.current = { save, discard } })
+  useLayoutEffect(() => {
+    if (!dirty) return
+    register({ save: () => editor.current.save(), discard: () => editor.current.discard(), busy: () => saving.current })
+    return () => register(null)
+  }, [dirty, register])
   const test = () => run(async () => ({ text: testResult(steps, await model.testMacro(current)), alert: false }))
   const held = id === null ? [] : (['base', 'macro'] as const).flatMap(group =>
     Object.entries(model.draft![group]).filter(([slot, action]) => action === id && catalog.holdUnsupportedSlots?.[group].includes(slot))
-      .map(([slot]) => `${t(group === 'base' ? 'macro.slot.base.label' : 'macro.slot.macro.label')} ${slot}`))
+      .map(([slot]) => `${t(group === 'base' ? 'macro.slot.base.label' : 'macro.slot.macro.label')} ${inputName(slot)}`))
   return <Card ref={ref} as="fieldset" label={id === null ? fresh : title} title={id === null ? fresh : title}
-    actions={id?.startsWith('user:') && <DeleteButton label={t('macro.delete.label', { name: title ?? id })} onClick={() => void model.deleteMacro(id)} />}
+    actions={id?.startsWith('user:') && <DeleteButton label={t('macro.delete.label', { name: title ?? id })} disabled={busy} onClick={() => model.leaveKeys(() => void model.deleteMacro(id))} />}
     foot={<ActionRow label={id === null ? fresh : title}>
       {(edited || id === null) && <>
         <Button kind="primary" size="default" disabled={busy || !ready(steps) || id === null && !name.trim()} onClick={() => void save()}>{t(id === null ? 'action.done.action' : 'action.save.action')}</Button>
-        <Button size="default" disabled={busy} onClick={() => { setEdited(null); setMessage(null); onDone?.() }}>{t('action.cancel.action')}</Button>
+        <Button size="default" disabled={busy} onClick={discard}>{t('action.cancel.action')}</Button>
       </>}
       <Button size="default" aria-label={t('macro.test.label', { name: title ?? label })} disabled={busy || !ready(steps)} icon={<FlaskConical size={14} aria-hidden="true" />} onClick={() => void test()}>{t('macro.test.action')}</Button>
     </ActionRow>}>
     {id === null && <Rows><Row title={t('macro.new.name.hint')}>
-      <TextField live autoFocus label={t('macro.new.name.label')} value={name} onCommit={next => { setName(next); setMessage(null) }} placeholder={t('macro.new.name.hint')} />
+      <TextField live autoFocus disabled={busy} label={t('macro.new.name.label')} value={name} onCommit={next => { setName(next); setMessage(null) }} placeholder={t('macro.new.name.hint')} />
     </Row></Rows>}
     {user
       ? <MacroSteps id={label} steps={steps} catalog={catalog} onChange={next => change(fromSteps(next))} />
@@ -147,9 +180,6 @@ export function MacroShortcuts({ model }: { model: DSControlModel }) {
   const [chosen, setChosen] = useState<string | null>(null)
   const [jump, setJump] = useState(0)
   const card = useRef<HTMLElement | null>(null)
-  // Somewhere else asked for a macro (a binding's 「编辑宏」): choose it.
-  const asked = model.focus?.path.startsWith('macros.') ? model.focus.path.slice('macros.'.length) : null
-  useEffect(() => { if (asked) { setChosen(asked); setCreating(false); setTrashOpen(false) } }, [asked, model.focus])
   // ✕ on a row: the focus goes into the macro it opened.
   useEffect(() => {
     if (!jump) return
@@ -157,38 +187,60 @@ export function MacroShortcuts({ model }: { model: DSControlModel }) {
   }, [jump])
   if (!model.draft || !model.envelope) return null
   const { draft } = model, { catalog } = model.envelope
-  const query = search.trim().toLocaleLowerCase()
   const heading = t('macro.title')
   const title = (id: string) => id.startsWith('user:') ? id.slice(5) : voiceKeys.has(id) ? t.of('macro.voice', `${id}.title`) : catalog.actions.find(action => action.id === id)?.label ?? id
-  const macros = [...new Set([...catalog.macroIDs, ...Object.keys(draft.macros)])].filter(id => {
+  const matches = (id: string, query: string) => {
     const plan = draft.macros[id]
     if (id.startsWith('binding:') || !plan) return false
     const searchable = [id, title(id), ...toSteps(plan).flatMap(step => 'key' in step ? step.key.keyCodes.map(code => keySymbol(code).label) : 'text' in step ? [step.text] : 'open' in step ? [step.open] : [])]
-    return searchable.join(' ').toLocaleLowerCase().includes(query)
-  })
+    return searchable.join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+  }
+  const macros = [...new Set([...catalog.macroIDs, ...Object.keys(draft.macros)])].filter(id => matches(id, search))
   const sorted = sortCards(macros, order, title, id => draft.editedAt?.[`macros.${id}`])
   const trash = Object.keys(draft.trash ?? {}).filter(key => key.startsWith('macros.'))
   // On entry, and when the chosen one is filtered out or deleted: the first in the list.
   const shown = chosen && sorted.includes(chosen) ? chosen : sorted[0] ?? null
-  const open = (id: string) => { setChosen(id); setCreating(false); setTrashOpen(false); setJump(count => count + 1) }
+  const selected = creating || trashOpen ? null : shown
+  const open = (id: string) => {
+    const enter = () => { setChosen(id); setCreating(false); setTrashOpen(false); setJump(count => count + 1) }
+    if (selected === id) enter()
+    else model.leaveKeys(enter)
+  }
+  const filter = (next: string) => {
+    if (selected && !matches(selected, next)) model.leaveKeys(() => setSearch(next))
+    else { if (selected) setChosen(selected); setSearch(next) }
+  }
+  // model.focus also reports a validation attempt or a write failure. Only a
+  // successful creation / restore may replace the editor with another macro.
+  const created = (saved?: string) => { if (saved) setChosen(saved); setCreating(false); setSearch('') }
+  const restore = async (key: string) => {
+    const error = await model.restoreMacro(key)
+    if (!error) { setChosen(key.slice('macros.'.length)); setTrashOpen(false); setSearch('') }
+    return error
+  }
+  const remove = (id: string) => {
+    const erase = () => void model.deleteMacro(id)
+    if (id === selected) model.leaveKeys(erase)
+    else erase()
+  }
   const list = <Rows label={heading}>
     {sorted.map(id => <OpenRow key={id} title={title(id)} value={<MacroKeys plan={draft.macros[id]!} />} onOpen={() => open(id)} current={!creating && !trashOpen && id === shown}
-      options={id.startsWith('user:') ? [{ label: t('action.delete.action'), onSelect: () => void model.deleteMacro(id) }] : undefined} />)}
+      options={id.startsWith('user:') ? [{ label: t('action.delete.action'), onSelect: () => remove(id) }] : undefined} />)}
     {macros.length === 0 && <Moment compact label={t('macro.empty.title')} title={t('macro.empty.title')} sentence={t('macro.empty.hint')} />}   {/* TASTE-521 */}
   </Rows>
   const detail = trashOpen
     ? <TrashList entries={trash.map(key => ({ key, label: key.slice('macros.user:'.length), removable: true }))} editedAt={draft.editedAt}
-      onRestore={model.restoreMacro} onForget={key => void model.forgetMacro(key)} />
-    : creating ? <MacroCard ref={card} model={model} id={null} plan={{ steps: [] }} onDone={() => { setCreating(false); setSearch('') }} />
+      onRestore={restore} onForget={key => void model.forgetMacro(key)} />
+    : creating ? <MacroCard ref={card} model={model} id={null} plan={{ steps: [] }} onDone={created} />
     : shown ? <MacroCard ref={card} key={shown} model={model} id={shown} plan={draft.macros[shown]!} title={title(shown)}
       note={voiceKeys.has(shown) ? t.of('macro.voice', `${shown}.hint`) : undefined} />
     : null
   return <section aria-label={heading}>
     <ListDetail listShare={macroListShare} detailOn="slab" list={list} detail={detail} bar={<>
-      <CardSearch title={heading} value={search} onChange={setSearch} placeholder={t('macro.search.hint')} />
-      <CardSort title={heading} order={order} onChange={setOrder} sorts={['name', 'time']} />
-      <AddButton kind="primary" onClick={() => { setCreating(true); setTrashOpen(false) }} disabled={creating}>{t('macro.add.action')}</AddButton>
-      <TrashButton open={trashOpen} count={trash.length} onClick={() => setTrashOpen(open => !open)} />
+      <CardSearch title={heading} value={search} onChange={filter} placeholder={t('macro.search.hint')} />
+      <CardSort title={heading} order={order} onChange={next => { if (selected) setChosen(selected); setOrder(next) }} sorts={['name', 'time']} />
+      <AddButton kind="primary" onClick={() => model.leaveKeys(() => { setCreating(true); setTrashOpen(false) })} disabled={creating}>{t('macro.add.action')}</AddButton>
+      <TrashButton open={trashOpen} count={trash.length} onClick={() => model.leaveKeys(() => setTrashOpen(!trashOpen))} />
     </>} />
   </section>
 }

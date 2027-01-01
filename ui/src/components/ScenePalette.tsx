@@ -1,3 +1,4 @@
+import { useXbox } from '../core/controllerFamily'
 // R3-09 · 键位页的外观 (design.md §3.13 E). A horizontal sheet on the page area's lower edge, two rows one line high:
 // the themes (the workshop's rack, R3-08; its last place goes to 工坊 › 主题), then the shell colours and 「跟着手柄转」.
 // Here it is dressing, not editing: the theme the focus comes to is worn at once, and ○ leaves the last one on.
@@ -25,6 +26,7 @@ const WEAR_AFTER = 120
 
 export function ScenePalette({ model, onOpen }: { model: Pick<DSControlModel, 'appearance' | 'setAppearance' | 'envelope' | 'snapshot' | 'wearTheme'>
   onOpen?: (panel: DOMRect | null) => void }) {
+  const xbox = useXbox()
   const { shell, follow } = model.appearance
   const preset = shellPresets.find(colour => colour.value === shell)
   const block = model.envelope?.config.theme
@@ -42,6 +44,6 @@ export function ScenePalette({ model, onOpen }: { model: Pick<DSControlModel, 'a
       <ThemeRack key="themes" label={t('scene.palette.themes.label')} themes={themeEntries(block)} looking={worn.id} worn={worn.id} onLook={wear} onPick={wear}
         end={openWorkshop ? { label: t('scene.palette.workshop.action'), icon: <SlidersHorizontal size={22} />, onPress: () => openWorkshop({ tool: 'theme' }) } : undefined} />,
       <><SwatchField named label={t('scene.palette.colors.label')} colors={shellPresets} value={shell} onCommit={colour => model.setAppearance({ shell: colour })} />
-        <Inline><span>{t('scene.follow.action')}</span><Switch label={t('scene.follow.action')} checked={follow} onChange={next => model.setAppearance({ follow: next })} /></Inline></>,
+        {!xbox && <Inline><span>{t('scene.follow.action')}</span><Switch label={t('scene.follow.action')} checked={follow} onChange={next => model.setAppearance({ follow: next })} /></Inline>}</>,
     ]} />
 }

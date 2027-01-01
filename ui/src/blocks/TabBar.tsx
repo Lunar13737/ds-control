@@ -83,7 +83,9 @@ const SectionShown = createContext(true)
 export const useSectionShown = (): boolean => useContext(SectionShown)
 
 export function Sections<T extends string>({ label, sections, value, onChange, panels, reset, end, hideBar }: {
-  label: string; sections: readonly Tab<T>[]; value: T; onChange: (next: T) => void; panels: Record<T, ReactNode>
+  label: string; value: T; onChange: (next: T) => void; panels: Record<T, ReactNode>
+  /** A draft on an unavailable device stays mounted but cannot be reached from the bar or pad. */
+  sections: readonly (Tab<T> & { hidden?: boolean })[]
   /** AC-SAFE: the open section's own 恢复默认, at the end of its bar (what it puts back is the page's). */
   reset?: { label: string; onReset: (section: T) => void; disabled?: boolean }
   /** TASTE-403: a mark at the right end of the bar that holds for every section (the keys page's 「方案 全局」). */
@@ -91,16 +93,22 @@ export function Sections<T extends string>({ label, sections, value, onChange, p
   /** blocks-bench-lab: the bar is put away (a scene full screen); every panel stays mounted, so nothing on the others is lost. */
   hideBar?: boolean
 }) {
+  const tabs = sections.filter(section => !section.hidden)
   return <>
     {hideBar ? null : reset || end ? <div className="b-sections-bar">
-      <TabBar level="section" label={label} tabs={sections} value={value} onChange={onChange} />
+      <TabBar level="section" label={label} tabs={tabs} value={value} onChange={onChange} />
       {/* Both stand at the right end on a strip of the page's paper (sectionsEnd.css): a slab may be under them, and ink
           on a slab of the ink's own colour (混凝土) cannot be read. */}
       {(reset || end) && <div className="b-sections-end">
         {reset && <Button kind="quiet" disabled={reset.disabled} onClick={() => reset.onReset(value)}>{reset.label}</Button>}
         {end}
       </div>}
-    </div> : <TabBar level="section" label={label} tabs={sections} value={value} onChange={onChange} />}
-    {sections.map(section => <div key={section.id} className="pad-section" data-pad-section={section.id} role="tabpanel" aria-label={typeof section.name === 'string' ? section.name : section.id} hidden={section.id !== value}><SectionShown.Provider value={section.id === value}>{panels[section.id]}</SectionShown.Provider></div>)}
+    </div> : <TabBar level="section" label={label} tabs={tabs} value={value} onChange={onChange} />}
+    {sections.map(section => {
+      const shown = !section.hidden && section.id === value
+      return <div key={section.id} className="pad-section" data-pad-section={section.id} role="tabpanel" aria-label={typeof section.name === 'string' ? section.name : section.id} hidden={!shown}>
+        <SectionShown.Provider value={shown}>{panels[section.id]}</SectionShown.Provider>
+      </div>
+    })}
   </>
 }

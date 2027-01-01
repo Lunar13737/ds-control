@@ -32,6 +32,9 @@ package final class HapticPlayback {
     private let catalog: HapticPresets
     private let gapMS: Double, sendDelayMS: Double, startDelayMS: Double, stopDelayMS: Double, scale: Double
     private let motorPlayer: HapticMotorPlayer?
+    /// A motor-only connection uses the normal motor timeline and priorities
+    /// but has no HID reports, trigger effects or adaptive trigger receipts.
+    private var rumble: HapticRumble?
     private var active=false, enabled=false, hapticsEnabled=true
     private var epoch:UInt64=0, speech:UInt64=0, motor:UInt64=0
     private var recording=false, waiting=false, pending:UInt64?
@@ -98,8 +101,15 @@ package final class HapticPlayback {
         suspend(); active=true; self.enabled=enabled
         _=publish()
     }
+    package func resumeRumble(_ motor: HapticRumble, enabled: Bool) {
+        suspend()
+        rumble = motor
+        active = true
+        self.enabled = enabled
+    }
     package func suspend() {
         active=false; epoch &+= 1; invalidateSpeech(); cancelMotor()
+        rumble?.stop(); rumble = nil
         clearTriggers(); frame=HapticFrame(); enabled=false
     }
     private func invalidateSpeech() {
@@ -126,6 +136,8 @@ package final class HapticPlayback {
     }
     @discardableResult private func publish() -> Bool {
         guard active else { return false }
+        // No HID transport to update. Motor playback checks its own receipt.
+        if rumble != nil { return true }
         let token=epoch
         let off=[UInt8](repeating:0,count:11)
         // CFG-TRIGGER §2.3: who wins on each trigger. The order of the uses that existed before is unchanged.
@@ -175,6 +187,14 @@ package final class HapticPlayback {
         guard active,enabled else {return false}
         guard let confirm=TriggerUse.sound("press-confirm",catalog:catalog) else {return false}
         let token=epoch
+        if let rumble {
+            guard hapticsEnabled, rightWall == nil else { return false }
+            cancelMotor()
+            guard active, enabled, epoch == token, self.rumble === rumble,
+                  rumble.warning(), active, enabled, epoch == token, self.rumble === rumble else { return false }
+            interaction = demand
+            return true
+        }
         if agentToken != nil { cancelMotor() }
         guard active, enabled, epoch == token else { return false }
         interactionTasks.cancel();interaction=demand
@@ -208,6 +228,7 @@ package final class HapticPlayback {
         guard active,enabled,hapticsEnabled else { return false }
         if let currentPriority,currentPriority.rawValue>priority.rawValue { return false }
         if let bytes=try preset.triggerBytes() {
+            guard rumble == nil else { return false }
             let token=epoch
             // Trigger-only requests own the same priority boundary as motor requests.
             // Retire Agent before writing this effect, while retaining current trigger demands.
@@ -257,6 +278,7 @@ package final class HapticPlayback {
 
     /// The trigger editor's audition (null clears a side); the page clears it when its dialog closes.
     package func audition(left:TriggerZoneEffect??, right:TriggerZoneEffect??) {
+        guard rumble == nil else { return }
         if let left { audition.left=left?.sound }
         if let right { audition.right=right?.sound }
         _=publish()
@@ -411,6 +433,7 @@ package final class HapticPlayback {
     package func setHapticsEnabled(_ value:Bool) {
         hapticsEnabled=value
         if !value {
+            if let rumble { rumble.stop(); interaction = nil }
             invalidateSpeech(); cancelMotor(); leftTasks.cancel(); rightTasks.cancel()
             leftGeneration &+= 1; rightGeneration &+= 1; leftEffect=nil; rightEffect=nil
             _=publish()
@@ -429,5 +452,8 @@ package final class HapticPlayback {
 }
 
 extension HapticPlayback: InteractionFeel {
-    package func returnArmed() { _ = try? play(event: "return-armed") }
+    package func returnArmed() {
+        // A motor-only connection already gave its warning in setInteraction.
+        if rumble == nil { _ = try? play(event: "return-armed") }
+    }
 }

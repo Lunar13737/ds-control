@@ -91,11 +91,14 @@ final class NativeAppWindow:NSObject,AppWindowFrame,NSWindowDelegate,WKNavigatio
         let config=WKWebViewConfiguration();config.websiteDataStore = .nonPersistent()
         config.setURLSchemeHandler(NativeSchemeHandler(resources),forURLScheme:"dscontrol")
         lightsEnd=WindowShell.placeLights(window)
-        for script in scripts+[WindowShell.script(lightsEnd:lightsEnd)] {
+        XboxPresentation.loading(diagnostics: checkXboxLaunch)
+        for script in [XboxPresentation.bootstrap, XboxPresentation.quickStart()]+scripts+[WindowShell.script(lightsEnd:lightsEnd)] {
             config.userContentController.addUserScript(WKUserScript(source:script,injectionTime:.atDocumentStart,forMainFrameOnly:true))
         }
         config.userContentController.add(WeakScriptHandler(self),name:"dsControlLifecycle")
+        config.userContentController.add(WeakScriptHandler(self),name:"dsXbox")
         let view=webKit.create(config)
+        XboxPresentation.track(view)
         view.navigationDelegate=self;web=view;window.contentView=view
         if let current=ThemeHub.shared.current {WindowShell.dress(window,view,current)}
         webKit.load(view,URLRequest(url:URL(string:AppWindowPage.address)!))
@@ -126,6 +129,39 @@ final class NativeAppWindow:NSObject,AppWindowFrame,NSWindowDelegate,WKNavigatio
         let origin=message.frameInfo.securityOrigin
         guard message.webView === web,origin.protocol=="dscontrol",origin.host=="app",origin.port==0,
               let url=message.frameInfo.request.url,AppResources.allowed(url) else {return}
+        if message.name=="dsControlLifecycle", message.frameInfo.isMainFrame,
+           (message.body as? [String:Any])?["type"] as? String == "ready", let web {
+            XboxPresentation.ready(web)
+        }
+        if message.name=="dsXbox" {
+            guard message.frameInfo.isMainFrame, let action = message.body as? String else { return }
+            if XboxPresentation.diagnostics { XboxPresentation.rendered(action) }
+            // Acknowledging the drawer can follow the guide taking focus.
+            if action == "quickStartSeen", listening { XboxPresentation.didReadQuickStart(); return }
+            // Apply may finish after this window leaves the foreground.
+            if action.hasPrefix("plan:"), listening {
+                ControllerPreferences().record(String(action.dropFirst(5)))
+                return
+            }
+            guard listening, inFront else { return }
+            MainActor.assumeIsolated {
+                switch action {
+                case "family:auto": xboxPanel?.choose(.auto)
+                case "family:xbox": xboxPanel?.choose(.xbox)
+                case "family:dualsense": xboxPanel?.choose(.dualsense)
+                case "open": xboxPanel?.show()
+                case "testGrips": xboxPanel?.testGrips()
+                case "pause": xboxPanel?.pause()
+                case "resume": xboxPanel?.resume()
+                case "desktop":
+                    guard xboxPanel?.connected == true, !connection.xboxIsPaused,
+                          connection.accepting, connection.xboxOutputAllowed() else { return }
+                    NSApp.hide(nil)
+                default: break
+                }
+            }
+            return
+        }
         if message.name=="dsControl" {guard listening else {return}}
         page?.message(message.name,message.body,mainFrame:message.frameInfo.isMainFrame,url:url)
     }

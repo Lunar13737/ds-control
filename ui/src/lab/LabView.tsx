@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { boardSlab, Button, centredSlab, Moment, sceneSlab, Sections, useSection, useSlab, useSlabGeometry } from '../blocks'
 import { labExperiments, type LabExperiment } from './registry'
+import { useXbox } from '../core/controllerFamily'
 import { FullButton } from './full'
 import './lab.css'
 import './frozen.css'
@@ -16,7 +17,9 @@ const labFoldedSlab = boardSlab()
 /** R3 checks: where the trial's middle is (page px from the top: under the section bar, title to button ≈ 420px tall). */
 const trialMiddle = 320
 
-export function LabView({ experiments = labExperiments }: { experiments?: LabExperiment[] }) {
+export function LabView({ experiments: all = labExperiments }: { experiments?: LabExperiment[] }) {
+  const xbox = useXbox()
+  const experiments = xbox ? all.filter(item => !item.requiresMotion) : all
   const labels = experiments.map(item => item.label)
   const [section, setSection] = useSection(t('lab.title'), labels)
   // TASTE-515: the scene full screen (the `FullScreen` block, over the whole window; the bottom bar stays). Leaving the

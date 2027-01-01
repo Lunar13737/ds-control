@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { BridgeClient, NativeError } from './bridge'
+import { BridgeClient, NativeError, isControllerFrame, xboxPost } from './bridge'
 import { fixture } from './test/setup'
 describe('native bridge transport', () => {
   it('installs a paused page interface before announcing ready and binds acknowledgements to that page', async () => {
@@ -118,5 +118,44 @@ describe('native bridge transport', () => {
     await cue
     expect(f.messages[0]).toMatchObject({ type: 'padCue', payload: { cue: 'select', pan: -0.6 } })
     f.client.dispose()
+  })
+})
+
+describe('standalone controller channel', () => {
+  it('accepts paired frames and rejects partial or invalid samples', () => {
+    const controller = { family: 'xbox', session: 'e2', link: 'bluetooth', state: 'connected' }
+    const liveInput = { buttons: ['a', 'view', 'menu'], lx: -1, ly: 1, rx: 0, ry: 0, lt: 0.2, rt: 0.92 }
+    expect(isControllerFrame({ controller, liveInput })).toBe(true)
+    expect(isControllerFrame({ liveInput })).toBe(false)
+    expect(isControllerFrame({ controller, liveInput: { ...liveInput, buttons: ['bogus'] } })).toBe(false)
+    for (const rt of [-1, 2, NaN, Infinity, '1']) {
+      expect(isControllerFrame({ controller, liveInput: { ...liveInput, rt } })).toBe(false)
+    }
+  })
+  it('keeps legacy live events intact with and without a descriptor', () => {
+    const f = fixture(), event = vi.fn()
+    f.client.subscribe(event)
+    const input = { sequence: 5, sampledAt: 8, buttons: ['cross'], sticks: { left: { x: 0, y: 0 }, right: { x: 0, y: 0 } }, triggers: { l2: 0, r2: 0 } }
+    const controller = { family: 'edge', session: 'e2', link: 'usb', state: 'connected' }
+    for (const payload of [input, { ...input, controller }]) {
+      const envelope = { version: 1, type: 'liveInput', payload }
+      f.client.receive(envelope)
+      expect(event).toHaveBeenLastCalledWith(envelope)
+    }
+    f.client.dispose()
+  })
+  it('uses only its dedicated handler even if another host is present', () => {
+    const previous = window.webkit, sony = vi.fn(), xbox = vi.fn()
+    try {
+      window.webkit = { messageHandlers: { dsControl: { postMessage: sony } } }
+      xboxPost('ready')
+      window.webkit.messageHandlers!.xbox = { postMessage: xbox }
+      xboxPost('ready')
+      xboxPost('step', '1')
+      expect(sony).not.toHaveBeenCalled()
+      expect(xbox.mock.calls).toEqual([[{ action: 'ready' }], [{ action: 'step', value: '1' }]])
+    } finally {
+      window.webkit = previous
+    }
   })
 })

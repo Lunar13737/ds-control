@@ -193,7 +193,7 @@ extension PageBridge {
                         try settings.set(place: place, for: agent, agents: tidy.agents); tidy.lookAgain()
                     }
                     let agents = tidy.agents
-                    request.finish(true, ["state": settings.state(agents, agents.all, tidy: tidy.settings.agent)])
+                    request.finish(true, ["state": settings.state(agents, agents.aidaAgents, tidy: tidy.settings.agent)])
                 } catch { request.fail("INVALID_MESSAGE", error.localizedDescription) }
             },
             /// MP-02 (design.md §3.16 #9): the whole file to copy; `title` / `tags` / `text` are the unsaved edits, if any.

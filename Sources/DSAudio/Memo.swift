@@ -90,7 +90,7 @@ package enum WAV {
 package struct MemoStore {
     package var folder: URL
     package init(folder: URL) { self.folder = folder }
-    package static let defaultFolder = URL(fileURLWithPath: AppFolders.own + "/Documents/DS Control/随手记", isDirectory: true)   // l10n: data (a name on disk and in note links, never translated)
+    package static let defaultFolder = URL(fileURLWithPath: AppFolders.own + "/Documents/" + AppFolders.name + "/随手记", isDirectory: true)   // l10n: data (a name on disk and in note links, never translated)
     package var audioFolder: URL { folder.appendingPathComponent("录音", isDirectory: true) }   // l10n: data (a name on disk and in note links, never translated)
 
     // AC-COVER B9: the header, the file name and the links are `MemoNote`'s (DSConfig), so `dsctl memo` reads notes

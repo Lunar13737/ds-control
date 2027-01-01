@@ -63,14 +63,20 @@
 .guide-foot { flex: none; display: flex; align-items: center; gap: var(--space-4); min-height: 44px; padding: 0 var(--space-8) var(--space-8) var(--space-16); }
 .guide-foot > span { flex: 1; min-width: 0; color: var(--ink-2); font-size: var(--text-legend); }
 .guide-foot > span[data-on] { color: var(--ink); font-weight: var(--weight-strong); }
+.guide-foot[data-chapters] { flex-wrap: wrap; justify-content: flex-end; }
+.guide-foot[data-chapters] > span { flex-basis: 100%; overflow-wrap: anywhere; }
+.guide-foot[data-chapters] > button:first-of-type { margin-right: auto; }
 /* While the keys are being learned, → from here is the only way to 「先收起」 above: a short word (Skip) must still reach under it
    (geometry.ts: no more than half a control's width of overlap). `walk-webkit.swift … en` holds it. */
 .guide-foot > button:last-child { min-width: 80px; }
 
 /* It flies in from the corner, turning over on the way (Companion.tsx); its canvas runs over the whole window, so nothing is cut. */
 .guide-body { position: absolute; z-index: 3; left: 78px; top: 20px; width: 300px; height: 205px; pointer-events: none; }
-.guide-body[data-target] { pointer-events: auto; cursor: pointer; }
-.guide-body > .aida-pad { width: 100%; height: 100%; }
+/* A fully painted target all the way around the model: otherwise transparent
+   points of the borderless window can send the click through to another app. */
+.guide-body[data-target] { pointer-events: auto; cursor: pointer; border-radius: var(--round-panel); background: var(--paper); box-shadow: inset 0 0 0 2px var(--rule); }
+.guide-body[data-target]:hover { background: color-mix(in srgb, var(--acid) 12%, var(--paper)); box-shadow: inset 0 0 0 3px var(--acid); }
+.guide-body > .aida-pad { inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .guide-body > .aida-pad * { pointer-events: none; }
 .guide-body[data-open] { animation: guide-fly 750ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 @keyframes guide-fly { from { transform: translate(260px, -180px) scale(0.4); } }

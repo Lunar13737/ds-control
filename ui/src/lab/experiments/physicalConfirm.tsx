@@ -19,6 +19,6 @@ function ConfirmTrial({ active }: { active: boolean }) {
 }
 
 export const experiment: LabExperiment = {
-  id: 'physical-confirm', label: t('lab.confirm.name'), order: 20,
+  id: 'physical-confirm', label: t('lab.confirm.name'), order: 20, requiresMotion: true,
   render: ({ active }) => <ConfirmTrial active={active} />,
 }

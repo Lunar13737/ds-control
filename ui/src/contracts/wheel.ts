@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+import { isXbox } from '../core/controllerFamily'
 // CFG-WHEEL · 技能轮: the `wheels` block and `apps.<id>.wheels` (Configuration+Wheel.swift), and the page's commands
 // (PageBridge+Wheel.swift). Bounds mirror the app's; the app checks again on every save.
 import type { WheelSlot } from '../core/wheel'
@@ -39,7 +41,14 @@ export type StoredWheel = Partial<Omit<WheelSpec, 'timing' | 'look'>> & { timing
 
 export const confirmKeys = ['cross', 'square', 'triangle', 'circle', 'l1', 'r1'] as const
 export type ConfirmKey = typeof confirmKeys[number]
-export const confirmKeyGlyph: Record<ConfirmKey, string> = { cross: '✕', square: '□', triangle: '△', circle: '○', l1: 'L1', r1: 'R1' }
+export const confirmKeyGlyph: Record<ConfirmKey, string> = {
+  get cross() { return isXbox() ? t('keycap.pad.cross.name') : '✕' },
+  get square() { return isXbox() ? t('keycap.pad.square.name') : '□' },
+  get triangle() { return isXbox() ? t('keycap.pad.triangle.name') : '△' },
+  get circle() { return isXbox() ? t('keycap.pad.circle.name') : '○' },
+  get l1() { return t('keycap.pad.l1.name') },
+  get r1() { return t('keycap.pad.r1.name') },
+}
 /** The button that cancels an open wheel: ○, or ✕ when ○ is the confirm key. */
 export const cancelKeyOf = (key: ConfirmKey): ConfirmKey => key === 'circle' ? 'cross' : 'circle'
 

@@ -21,6 +21,35 @@ final class MicrophoneLockRulesTests: XCTestCase {
         XCTAssertTrue(MicrophoneLock.allowsDictation(transport: .usb, defaultUID: nil))
     }
 
+    func testXboxUsesSelectedRecorderWithoutClaimingTheSystemOrTheControllerMicrophone() {
+        let headset = AudioInputDevice(id: 9, uid: "headset", name: "Headset")
+        let pin = FakeInputPin()
+        pin.devices = [pad, wireless, mac, headset]
+        pin.current = mac.id
+        let lock = MicrophoneLock(audio: .init(pin: pin))
+        lock.controllerHasMicrophone = { false }
+        lock.configure(enabled: true, fallback: headset.uid)
+        wait { lock.status["loaded"] as? Bool == true }
+        XCTAssertEqual(lock.lockedInput, headset)
+        XCTAssertNil(lock.hearing(.bluetooth))
+        XCTAssertEqual(lock.named(.bluetooth).name, mac.name)
+        XCTAssertTrue(lock.named(.bluetooth).listening)
+        lock.configure(enabled: true, fallback: nil)
+        XCTAssertNil(lock.lockedInput)
+        lock.configure(enabled: true, fallback: wireless.uid)
+        XCTAssertNil(lock.lockedInput)
+        lock.localInputOnly = true
+        lock.controllerHasMicrophone = { true }
+        lock.controllerChanged()
+        // Queue a read behind all checks. Neither Xbox nor the local build may pin a device.
+        let drained = expectation(description: "microphone queue")
+        lock.uses { _ in drained.fulfill() }
+        wait(for: [drained], timeout: 2)
+        XCTAssertEqual(pin.current, mac.id)
+        XCTAssertTrue(pin.sets.isEmpty)
+        XCTAssertEqual(lock.lockedInput, pad)
+    }
+
     /// The lock over PAL's pin puts the system input back on the controller, and keeps its settings where it is told.
     func testTheLockOverAPinMovesTheInputBackAndRemembersItsSettings() {
         let pin = FakeInputPin()

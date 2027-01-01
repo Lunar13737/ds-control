@@ -148,6 +148,34 @@ final class LocalChannelTests: XCTestCase {
         XCTAssertEqual(String(decoding: printed, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines), "stand-in App here")
     }
 
+    func testXboxCLIOnlyAdvertisesTheMacAdapterWhereItShips() throws {
+        // On macOS inspect only static capabilities, never a person's settings.
+        let queries = Runtime.windows ? ["capabilities", "--capabilities", "settings", "status"] : ["capabilities", "--capabilities"]
+        for query in queries {
+            let process = Process(), output = Pipe()
+            process.executableURL = DsctlBinary.url
+            process.arguments = ["--controller", "xbox", query, "--json"]
+            process.environment = DsctlBinary.environment(socket: address, home: folder.path)
+            process.standardInput = FileHandle.nullDevice
+            process.standardOutput = output
+            try process.run()
+            let bytes = output.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            let reply = try XCTUnwrap(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+            if Runtime.windows {
+                XCTAssertEqual(process.terminationStatus, 1, query)
+                XCTAssertEqual(reply["code"] as? String, "UNAVAILABLE")
+                XCTAssertEqual(reply["ok"] as? Bool, false)
+                XCTAssertNil(reply["backend"])
+                XCTAssertNil(reply["schemaVersion"])
+            } else {
+                XCTAssertEqual(process.terminationStatus, 0, query)
+                XCTAssertEqual(reply["backend"] as? String, "GameController")
+                XCTAssertEqual(reply["hardwareVerified"] as? Bool, false)
+            }
+        }
+    }
+
     /// The browser's native messaging host: frames from the browser reach the App, the App's reach the browser, and
     /// the browser is told when the App comes. The frames' lengths include 0x0A and 0x1A, which a text-mode standard
     /// input or output (Windows) would mangle.

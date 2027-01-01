@@ -15,7 +15,7 @@ extension PageParts {
                 case .unknown:return "unknown"
                 }
             }
-            var permissions:[String:Any]=["accessibility":access.accessibility() ? "authorized":"denied",
+            var permissions:[String:Any]=["accessibility":access.accessibilityState(),
                                           "inputMonitoring":access.inputMonitoringState(),"microphone":name(access.microphone())]
             // The packaged App's Bluetooth audio helper (AudioHelper.swift): installed once with a password, self-checked.
             if AudioHelper.shared.started { permissions["bluetoothAudio"]=AudioHelper.shared.permission }
@@ -27,7 +27,7 @@ extension PageParts {
         openLogs:{access.revealLogs(logs)},copyDiagnostics:{access.copyDiagnostics(logs)},relaunch:{access.relaunch()},
         notes:.init(dropped:{try access.dragFiles()},chosen:{try access.openFiles()},folder:{access.chooseFolder()},program:{access.chooseProgram()},reveal:{access.revealLogs($0)},open:{access.open($0)}),
         microphoneLock:MicrophoneLock.shared,
-        audioHelper:.here(.init(status:{AudioHelper.shared.started ? AudioHelper.shared.status:nil},restart:{AudioHelper.shared.restartAudio()},
+        audioHelper:AppPolicy.localBuild ? .absent(because:"local copies leave system audio untouched") : .here(.init(status:{AudioHelper.shared.started ? AudioHelper.shared.status:nil},restart:{AudioHelper.shared.restartAudio()},
                                 refresh:{AudioHelper.shared.refreshService()})),
         firewall:.absent(because:"macOS asks by itself the first time the other computer connects"),
         browsers:.thisMac,

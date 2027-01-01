@@ -1,3 +1,4 @@
+import { useXbox } from '../../core/controllerFamily'
 // TASTE-508 · 设置 › 光标与按键 (the 506 table, §2.2): the sticks, the keys' timing, the touchpad, the system gestures
 // and the web selection. An 「选项 + 情境」 page like 手柄: one list of option rows in groups, the context panel on the
 // slab; the system gestures, the browser extension and the rarely changed timings (「更多」) are one layer in, in place.
@@ -39,6 +40,7 @@ function StickTrialLayer({ model, children }: { model: DSControlModel; children:
 }
 
 function InputPage({ model }: { model: DSControlModel }) {
+  const xbox = useXbox()
   const built = useOptionPage(model), parameter = useParameterRow(model), trialOpen = useTrialOpen()
   if (!built) return null
   const { items, has, option, layer, more, rest } = built
@@ -66,13 +68,14 @@ function InputPage({ model }: { model: DSControlModel }) {
     </OptionGroup>
     <OptionGroup title={t('settings.group.keys.title')}>
       {keyRows.map(path => option(path))}
+      {xbox && option('parameters.touchpadHoldThreshold')}
       {layer('input.gestures', t('gesture.title'), <SystemGestures model={model} bare />)}
       {more('more.keys', [...keyMore, ...typedTexts, ...unnamed('repeat')])}
     </OptionGroup>
-    <OptionGroup title={t('settings.group.touchpad.title')}>
+    {!xbox && <OptionGroup title={t('settings.group.touchpad.title')}>
       {padRows.map(path => option(path, 'touchpad'))}
       {more('more.touchpad', [...padMore, ...unnamed('touchpad')])}
-    </OptionGroup>
+    </OptionGroup>}
     <OptionGroup title={t('settings.group.web.title')}>
       {layer('webExtension', t('extension.title'), <WebExtensionCard model={model} bare />, undefined, 'web')}
       {web()}

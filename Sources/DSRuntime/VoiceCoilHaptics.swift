@@ -37,6 +37,9 @@ package final class VoiceCoilHaptics {
     private var output: Output
     /// The controller held now, for the coils over Bluetooth (nil: none).
     package var connection: () -> HIDConnection? = { nil }
+    /// A controller without voice coils. It owns the channel even when it
+    /// cannot play a particular cue, so neither Sony output is used instead.
+    package var rumble: () -> HapticRumble? = { nil }
     /// Whether another computer drives the controller: its cues play, this one's stay silent.
     package var forwarding: () -> Bool = { false }
     /// AUDIO-FREEZE: every Core Audio call of the output happens here. Starting it waits for coreaudiod, which can be
@@ -99,12 +102,20 @@ package final class VoiceCoilHaptics {
             guard let sound = HapticCueRouting.sound(for: preset, feel: feel, strength: strength * gain()) else { return nil }
             // While the other Mac drives the controller, its cues play and this Mac's stay silent.
             if forwarding() { return sound.ms }
+            if let motor = rumble() {
+                guard motor.play(sound.L, sound.R, preset: true) else { return nil }
+                return max(sound.ms, motor.playbackMS)
+            }
             return playOnController(left: sound.L, right: sound.R) ? sound.ms : nil
-        }, stop: { [self] in if !forwarding() { stopOnController() } })
+        }, stop: { [self] in
+            guard !forwarding() else { return }
+            if let motor = rumble() { motor.stopPreset() } else { stopOnController() }
+        })
     }
     /// 48 kHz PCM to the coils of the controller this Mac holds: USB audio, or the sender (Bluetooth, and a controller
     /// on another Mac, which forwards it there). Also plays the other Mac's cues while this Mac forwards to it.
     package func playOnController(left: [Float], right: [Float]) -> Bool {
+        if let motor = rumble() { return motor.play(left, right) }
         if let pad = connection(), pad.transport?.viaPlugin == true || pad.coilsThroughReports {
             return pad.playCoils(left: left, right: right) { result in
                 self.log("蓝牙音圈写入失败：\(result)，未回落到普通震动")
@@ -173,7 +184,10 @@ package final class VoiceCoilHaptics {
         return true
     }
     package func stopSpeaker() { send(.stop(id: "speaker")) }
-    package func stopOnController() { connection()?.stopCoils(); send(.stop(id: "feedback")) }
+    package func stopOnController() {
+        if let motor = rumble() { motor.stop(); return }
+        connection()?.stopCoils(); send(.stop(id: "feedback"))
+    }
 
     /// The preset as a buffer for both coils, and how long it lasts in milliseconds (never shorter than its timeline,
     /// so HapticPlayback's timing does not change with the feel).

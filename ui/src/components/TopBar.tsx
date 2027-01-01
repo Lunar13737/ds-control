@@ -1,5 +1,10 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
-import { Bell, Bluetooth, Gamepad2, GraduationCap, LaptopMinimal, Lock, LockOpen, RefreshCw, Usb } from 'lucide-react'
+import { acceptsFamily, useControllerPreference, useXbox, useXboxPaused } from '../core/controllerFamily'
+import { xboxControl, xboxMilestone } from '../bridge'
+import { usePadCue } from '../pad/PadLayer'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { XboxQuickStart } from './XboxQuickStart'
+import { ControllerSetup } from './ControllerSetup'
+import { Bell, Bluetooth, ChevronDown, Gamepad2, GraduationCap, LaptopMinimal, Lock, LockOpen, RefreshCw, Usb } from 'lucide-react'
 import type { DSControlModel } from '../hooks/useDSControl'
 import type { Snapshot } from '../contracts'
 import { Button, IconButton } from '../blocks'
@@ -102,39 +107,92 @@ export function TopBar({ model, count = 0, onNotices, noticesOpen, tabs }: { mod
   /** REFIT §1 页眉只有一行: the page tabs stand in the middle of this bar (design.md §3.5, the mock's `.top`). */
   tabs?: ReactNode }) {
   const { snapshot } = model
-  const state = snapshot?.connection.state
+  const xbox = useXbox(), paused = useXboxPaused(), cue = usePadCue()
+  const preference = useControllerPreference()
+  const state = acceptsFamily(snapshot?.controller, preference) ? snapshot?.connection.state : 'notDetected'
+  const [quick, setQuick] = useState<'basic' | 'train' | null>(null)
+  const canSelect = xbox || window.__dsControllerPreference !== undefined
+  useEffect(() => { xboxMilestone(xbox ? 'layoutXbox' : 'layoutSony') }, [xbox])
+  useEffect(() => { xboxMilestone(xbox && quick ? 'guideOpen' : 'guideClosed') }, [xbox, quick])
+  // An Xbox may be paired while working on a Sony draft. Never steal a
+  // recording or an open layer, and only acknowledge after explicit dismissal.
+  const ready = xbox && state === 'connected' && !!model.envelope && !model.busy &&
+    !model.dirty && !model.question && !snapshot?.recording?.active && !snapshot?.memo?.recording
+  useEffect(() => {
+    if (!xbox) setQuick(null)
+    else if (ready && window.__dsXboxFirstVisit && !document.querySelector('dialog[open]')) setQuick(current => current ?? 'basic')
+  }, [ready, xbox])
+  // Menu requests may arrive while the first controller is still attaching.
+  useEffect(() => {
+    if (!xbox || !model.active) return
+    const open = () => {
+      window.__dsXboxChapters = false
+      setQuick('train')
+    }
+    if (window.__dsXboxChapters) open()
+    window.addEventListener('ds-xbox-chapters', open)
+    return () => window.removeEventListener('ds-xbox-chapters', open)
+  }, [xbox, model.active])
+  const closeQuick = () => {
+    setQuick(null)
+    if (!window.__dsXboxFirstVisit) return
+    window.__dsXboxFirstVisit = false
+    xboxControl('quickStartSeen')
+  }
   const transport = state === 'connected' ? snapshot?.connection.transport ?? null : null
   const link = transport ? transports[transport] : null
   // B9: one lock that always stands in the corner, so the bar never shifts. Desktop control off (the controller moves
   // nothing) turns it deep orange; one press unlocks it. Open, it is quiet and does nothing.
-  const locked = snapshot?.desktopEnabled === false
+  const locked = snapshot?.desktopEnabled === false || xbox && paused
+  const toggle = () => {
+    if (model.busy) return
+    if (xbox && (paused || !locked)) {
+      cue(paused ? 'activate' : 'close')
+      xboxControl(paused ? 'resume' : 'pause')
+    } else if (locked) void model.enableDesktop()
+  }
   // SHAPE-09: the bar is the window's title bar; its empty parts drag the window (AppWindow.swift `TitleBarWebView`).
   const bar = useRef<HTMLDivElement>(null)
-  useTightBar(bar, [state, transport, snapshot?.battery?.level, snapshot?.battery?.charging, count])
+  useTightBar(bar, [state, transport, snapshot?.battery?.level, snapshot?.battery?.charging, count, xbox, paused, canSelect])
   const status = state ? connections[state] : t('topbar.loading.status')
-  return <header className="top-bar" data-window-drag="">
+  return <><header className="top-bar" data-window-drag="">
     <div ref={bar} className="tb-main">
       {/* The name, right of the window's traffic lights (`--lights-end`); it also balances the corner, so the tabs stay centred. */}
       <div className="tb-brand"><AppName /></div>
       {tabs}
       <div className="tb-corner" aria-label={t('topbar.controller.label')}>
-        {link ? <>
-          <span className="pad-item" title={link.label}><link.icon size={17} aria-hidden="true" /><span className="pad-item-name">{link.label}</span></span>
+        {canSelect ? <>
+          <Button className="tb-family" aria-haspopup="dialog" aria-label={t('controller.setup.title')} disabled={model.busy}
+            title={t('controller.setup.action')} size="sm"
+            icon={link ? <link.icon size={16} aria-hidden="true" /> : <Gamepad2 size={16} aria-hidden="true" />}
+            onClick={() => model.leaveKeys(() => { cue('open'); model.setControllerSetup(true) })}>
+            {xbox ? t('xbox.name.xbox') : link || preference === 'dualsense' ? t('xbox.name.dualsense') : t('controller.setup.action')}
+            <ChevronDown size={14} aria-hidden="true" />
+          </Button>
+          {link && <BatteryChip battery={snapshot?.battery} />}
+        </> : link ? <>
+          <span className="pad-item" title={link.label}><link.icon size={17} aria-hidden="true" /><span className="pad-item-name">{xbox ? t('xbox.name.xbox') : link.label}</span></span>
           <BatteryChip battery={snapshot?.battery} />
         </> : <span className="pad-item" title={status} data-tone={state === 'faulted' || state === 'ambiguous' ? 'warn' : 'off'}>
           <Gamepad2 size={17} aria-hidden="true" /><span className="tb-words">{status}</span></span>}
-        <IconButton className="tb-tool tb-lock" data-locked={locked || undefined} aria-disabled={!locked || undefined}
-          label={t(locked ? 'topbar.desktopLock.status' : 'topbar.desktopOpen.status')} hint={locked ? t('topbar.desktopLock.hint') : undefined}
+        <IconButton className="tb-tool tb-lock" data-locked={locked || undefined} aria-disabled={!locked && !xbox || undefined}
+          label={xbox ? t(locked ? 'app.xbox.resume.action' : 'app.xbox.pause.action') : t(locked ? 'topbar.desktopLock.status' : 'topbar.desktopOpen.status')}
+          hint={xbox ? t('xbox.standard.stop.hint') : locked ? t('topbar.desktopLock.hint') : undefined}
           icon={locked ? <Lock size={17} aria-hidden="true" /> : <LockOpen size={17} aria-hidden="true" />}
-          onClick={() => { if (locked && !model.busy) void model.enableDesktop() }} />
+          onClick={toggle} />
         {/* ONBOARD: the guide for someone new, one press away; its own window opens beside this one. */}
-        <Tool label={t('guide.title')} icon={<GraduationCap size={18} aria-hidden="true" />} onClick={() => void model.openGuide()} />
+        {xbox ? <Button className="tb-quick" aria-haspopup="dialog" icon={<GraduationCap size={17} aria-hidden="true" />}
+          onClick={() => setQuick('basic')}>{t('xbox.quick.open.action')}</Button>
+          : <Tool label={t('guide.title')} icon={<GraduationCap size={18} aria-hidden="true" />} onClick={() => void model.openGuide()} />}
         {onNotices && <button type="button" className="tb-count" data-count={count || undefined} aria-pressed={noticesOpen} data-pad-closes=""
           aria-label={count ? t('notices.count.label', { count }) : t('notices.none.label')} title={t('notices.title')} onClick={onNotices}>
           <Bell size={17} aria-hidden="true" />{count > 0 && <span>{count}</span>}</button>}
-        {link ? <Tool label={t('topbar.refresh.action')} icon={<RefreshCw size={17} aria-hidden="true" />} disabled={model.busy} onClick={() => void model.refresh()} />
+        {xbox ? null : link ? <Tool label={t('topbar.refresh.action')} icon={<RefreshCw size={17} aria-hidden="true" />} disabled={model.busy} onClick={() => void model.refresh()} />
           : <Button size="default" disabled={model.busy} icon={<RefreshCw size={15} aria-hidden="true" />} title={t('topbar.refresh.action')} onClick={() => void model.refresh()}><span className="tb-refresh-words">{t('topbar.refresh.action')}</span></Button>}
       </div>
     </div>
   </header>
+    {xbox && quick && <XboxQuickStart key={quick} initial={quick} model={model} onClose={closeQuick} />}
+    {model.controllerSetup && <ControllerSetup model={model} onClose={() => model.setControllerSetup(false)} />}
+  </>
 }

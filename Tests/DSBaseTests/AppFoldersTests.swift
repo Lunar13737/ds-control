@@ -3,6 +3,31 @@ import XCTest
 
 /// XP-202: where the app keeps its files, on each system.
 final class AppFoldersTests: XCTestCase {
+    func testLocalAppAndBundledHelpersUseOneIsolatedStore() throws {
+        let local: [String: Any] = ["CFBundleIdentifier": AppFolders.localBundleID, "DSControlLocalBuild": true]
+        let release: [String: Any] = ["CFBundleIdentifier": "com.lunar13737.ds-control"]
+        XCTAssertTrue(AppFolders.isLocalBuild(info: local, executable: nil))
+        XCTAssertTrue(AppFolders.isLocalBuild(info: ["DSControlLocalBuild": true], executable: nil))
+        XCTAssertTrue(AppFolders.isLocalBuild(info: ["CFBundleIdentifier": AppFolders.localBundleID], executable: nil))
+        XCTAssertFalse(AppFolders.isLocalBuild(info: release, executable: nil))
+        XCTAssertFalse(AppFolders.isLocalBuild(info: nil, executable: nil))
+
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let contents = root.appendingPathComponent("DS Control.app/Contents")
+        try files.createDirectory(at: contents, withIntermediateDirectories: true)
+        let plist = contents.appendingPathComponent("Info.plist")
+        for (info, expected) in [(local, true), (release, false)] {
+            try PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0).write(to: plist)
+            for program in ["DS Control", "dsctl", "ds-control-web-host"] {
+                let executable = contents.appendingPathComponent("MacOS/" + program)
+                XCTAssertEqual(AppFolders.isLocalBuild(info: nil, executable: executable), expected, program)
+            }
+            XCTAssertFalse(AppFolders.isLocalBuild(info: nil, executable: contents.appendingPathComponent("Resources/dsctl")))
+        }
+    }
+
     func testUnderAnotherHome() {
         #if os(Windows)
         XCTAssertEqual(AppFolders.configuration(home: "C:/用户/a b"), "C:/用户/a b/AppData/Roaming/DS Control")

@@ -1,0 +1,21 @@
+{
+        "emoji": ["表情","Emoji"], "keyboard": ["屏幕键盘","Keyboard"],
+        "keys": ["A 输入    X 空格    Y 删除    RT 回车    B 关闭","A Type    X Space    Y Delete    RT Enter    B Close"],
+        "keyMove": ["LT 换档    Menu 输入法    RS 移动    LT + RS 缩放","LT Shift    Menu Input source    RS Move    LT + RS Resize"],
+        "wheel": ["装备栏","Loadout"], "wheelHint": ["停留展开    松开执行","Hold to open · Release to run"],
+        "wheelReturn": ["回中返回上层","Center to go back"], "wheelCancel": ["B 取消","B Cancel"],
+        "home": ["首页","Home"], "edit": ["编辑","Edit"], "copy": ["复制","Copy"], "capture": ["截图","Capture"],
+        "paste": ["粘贴","Paste"], "nav": ["导航","Navigate"], "undo": ["撤销","Undo"], "find": ["查找","Find"],
+        "all": ["全选","Select all"], "bold": ["粗体","Bold"], "italic": ["斜体","Italic"],
+        "save": ["保存","Save"], "redo": ["重做","Redo"], "region": ["区域截图","Area"],
+        "window": ["截图工具","Tools"], "full": ["全屏截图","Full screen"],
+        "regionClip": ["复制区域","Copy area"], "fullClip": ["复制全屏","Copy screen"],
+        "zoomOut": ["缩小","Zoom out"], "zoom": ["放大","Zoom in"], "reset": ["原始大小","Actual size"],
+        "tab": ["新标签","New tab"], "next": ["下一页签","Next tab"], "forward": ["前进","Forward"],
+        "address": ["地址栏","Address"], "previous": ["上一页签","Prev tab"],
+        "back": ["后退","Back"], "new": ["新建","New"],
+        "reach": ["直达","Reach"], "target": ["控件","Control"],
+        "scanning": ["正在查找可操作的控件…","Finding accessible controls…"],
+        "empty": ["未找到控件，请检查辅助功能权限","No targets · Check Accessibility"],
+        "reachHint": ["A 打开    X 更多    Y 后退    LB/RB 切标签    B 取消","A Open    X More    Y Back    LB/RB Tabs    B Cancel"]
+    }

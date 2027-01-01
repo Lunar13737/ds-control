@@ -1,3 +1,4 @@
+import { isXbox } from '../core/controllerFamily'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { FolderOpen, Image as ImageIcon, ImagePlus } from 'lucide-react'
 import { openSettings } from '../settings/registry'
@@ -275,7 +276,7 @@ function SpecEditor({ spec, locked, onChange }: EditorProps) {
     <Card title={t('wheel.settings.group.open.title')}><Rows>
       <Row title={t('wheel.settings.open.label')} hint={spec.open === 'triggers' ? t('wheel.settings.open.triggers.hint') : undefined}>
         <Segmented label={t('wheel.settings.open.label')} value={spec.open} disabled={locked} onChange={open => onChange({ ...spec, open })}
-          options={pick(['triggers', 'L2 + R2'], ['gesture', t('wheel.settings.open.gesture.name')])} />
+          options={pick(['triggers', isXbox() ? t('xbox.standard.trigger.name') : 'L2 + R2'], ['gesture', t('wheel.settings.open.gesture.name')])} />
         {spec.open === 'gesture' && <Button onClick={() => openSettings('input')}>{t('wheel.settings.open.gesture.action')}</Button>}
       </Row>
       <Row title={t('wheel.settings.sticks.label')}>
