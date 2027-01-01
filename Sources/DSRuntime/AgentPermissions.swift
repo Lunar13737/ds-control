@@ -130,14 +130,22 @@ package final class AgentPermissions {
         "agent-permissions:" + SHA256.hex(Array(encode(agent).utf8)).prefix(16)   // the digest's first 8 bytes
     }
 
+    // The stillness guard asks on every HID report. Reuse only a successful parse of
+    // identical bytes. The live rules and confirmation checks still run on every call.
+    private var parsedBaseline: (raw: String, agent: Configuration.Agent)?
+
     /// Reads the physically confirmed baseline from `ConfirmedValues`. Missing -> shipped default (`confirm`, empty maps).
     /// Corrupt JSON -> logs explicitly once per distinct corrupt string and fails closed to strictest tier (`guide`).
     package func readBaseline() -> Configuration.Agent {
         guard let raw = environment.confirmed.value(Self.confirmedKey) else {
+            parsedBaseline = nil
             return Configuration.Agent()
         }
+        if let cached = parsedBaseline, cached.raw.utf8.elementsEqual(raw.utf8) { return cached.agent }
+        parsedBaseline = nil
         let wrapped = #"{"schemaVersion":1,"agent":\#(raw)}"#
         if let parsed = try? Configuration.validated(Data(wrapped.utf8)).agent {
+            parsedBaseline = (raw, parsed)
             loggedCorruptRaw = nil
             return parsed
         }
